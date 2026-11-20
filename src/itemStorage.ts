@@ -1,8 +1,9 @@
 import { getPool } from "./database.js";
-import Player, { type ExperienceResult } from "./classes/Player.js";
-import { BackpackUpgrade, backpacks, CraftableItem, describeToolBonus, getScavengeWeight, items, Tool, tools, type Item } from "./resources/items.js";
+import Player, { type Data, type ExperienceResult } from "./classes/Player.js";
+import { Backpack, BackpackUpgrade, backpacks, CraftableItem, describeConsumableBonus, describeToolBonus, getScavengeWeight, items, Tool, tools, type Item } from "./resources/items.js";
 import { Rarity } from "./resources/rarities.js";
 import type { PoolClient } from "pg";
+import { getRecipePinState, lockRecipePinState, pinnedIngredientKeys, recipeIngredients } from "./recipePins.js";
 
 export const scavengeCooldownMs = 5 * 60 * 1000;
 
@@ -52,6 +53,11 @@ export async function initializeItemStorage(): Promise<void> {
                 multiplier DOUBLE PRECISION NOT NULL CHECK (multiplier > 0),
                 expires_at TIMESTAMPTZ NOT NULL,
                 PRIMARY KEY (player_id, bonus_type)
+            );
+            CREATE TABLE IF NOT EXISTS player_recipe_pins (
+                player_id TEXT PRIMARY KEY,
+                pinned_recipes TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(pinned_recipes) <= 3),
+                protect_items BOOLEAN NOT NULL DEFAULT false
             );
             CREATE TABLE IF NOT EXISTS player_lootboxes (
                 id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -121,6 +127,11 @@ export async function getPlayerScavengeState(playerId: string, toolSlots?: numbe
         const client = await getPool().connect();
         try {
             await client.query("BEGIN");
+            const playerRow = await client.query<{ data: Partial<Data> }>(
+                "SELECT data FROM players WHERE id = $1 FOR UPDATE", [playerId],
+            );
+            if (!playerRow.rows[0]) throw new Error("Player does not exist");
+            const currentSlots = new Player(playerId, playerId, playerRow.rows[0].data).toolSlots;
             const result = await client.query<{ equipped_tools: string[]; next_scavenge_at: Date | null; backpack_key: string }>(
                 "SELECT equipped_tools, next_scavenge_at, backpack_key FROM player_scavenge_state WHERE player_id = $1 FOR UPDATE",
                 [playerId],
@@ -128,8 +139,8 @@ export async function getPlayerScavengeState(playerId: string, toolSlots?: numbe
             equippedTools = result.rows[0]?.equipped_tools ?? [];
             nextScavengeAt = result.rows[0]?.next_scavenge_at ?? null;
             backpackKey = result.rows[0]?.backpack_key ?? "small_pouch";
-            if (equippedTools.length > toolSlots) {
-                equippedTools = equippedTools.slice(0, toolSlots);
+            if (equippedTools.length > currentSlots) {
+                equippedTools = equippedTools.slice(0, currentSlots);
                 await client.query(
                     "UPDATE player_scavenge_state SET equipped_tools = $2 WHERE player_id = $1",
                     [playerId, equippedTools],
@@ -165,14 +176,18 @@ export async function getPlayerItemBonuses(playerId: string): Promise<ActiveItem
 export async function equipPlayerTool(
     playerId: string,
     toolKey: string,
-    toolSlots: number,
-): Promise<"equipped" | "unowned" | "already-equipped" | "full"> {
+    replace?: string,
+): Promise<"equipped" | "unowned" | "already-equipped" | "full" | "stale"> {
     const tool = tools[toolKey];
     if (!tool) throw new Error(`Unknown tool ${toolKey}`);
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [playerId]);
+        const playerRow = await client.query<{ data: Partial<Data> }>(
+            "SELECT data FROM players WHERE id = $1 FOR UPDATE", [playerId],
+        );
+        if (!playerRow.rows[0]) throw new Error("Player does not exist");
+        const toolSlots = new Player(playerId, playerId, playerRow.rows[0].data).toolSlots;
         const owned = await client.query(
             "SELECT 1 FROM player_items WHERE player_id = $1 AND item_key = $2 AND quantity > 0",
             [playerId, toolKey],
@@ -193,6 +208,18 @@ export async function equipPlayerTool(
         if (equipped.includes(toolKey)) {
             await client.query("ROLLBACK");
             return "already-equipped";
+        }
+        if (replace !== undefined) {
+            if (equipped.length !== toolSlots || !equipped.includes(replace)) {
+                await client.query("ROLLBACK");
+                return "stale";
+            }
+            await client.query(
+                "UPDATE player_scavenge_state SET equipped_tools = $2 WHERE player_id = $1",
+                [playerId, equipped.map(key => key === replace ? toolKey : key)],
+            );
+            await client.query("COMMIT");
+            return "equipped";
         }
         if (equipped.length >= toolSlots) {
             await client.query("ROLLBACK");
@@ -290,7 +317,7 @@ export type ScavengeResult =
     | { status: "cooldown"; remainingMs: number }
     | { status: "full"; used: number; capacity: number }
     | { status: "found"; key: string; item: Item; quantity: number; odds: number; experienceAwarded: number;
-        progression: ExperienceResult; equippedTools: string[]; nextScavengeAt: string };
+        progression: ExperienceResult; equippedTools: string[]; nextScavengeAt: string; pinnedIngredient: boolean };
 
 export async function scavengeForPlayer(
     playerId: string,
@@ -340,10 +367,8 @@ export async function scavengeForPlayer(
             return { status: "full", used, capacity: backpack.capacity };
         }
 
-        const circulationResult = await client.query<{ item_key: string; quantity: string }>(
-            "SELECT item_key, SUM(quantity)::text AS quantity FROM player_items GROUP BY item_key",
-        );
-        const circulation = new Map(circulationResult.rows.map(row => [row.item_key, Number(row.quantity)]));
+        const circulationTotals = await getItemCirculation(client);
+        const circulation = new Map([...circulationTotals].map(([key, quantity]) => [key, Number(quantity)]));
         const equippedTools = equippedToolKeys.map(key => tools[key]).filter((tool): tool is Tool => !!tool);
         const activeResult = await client.query<{ bonus_type: string; multiplier: number }>(
             "SELECT bonus_type, multiplier FROM player_item_bonuses WHERE player_id = $1 AND expires_at > now()",
@@ -364,6 +389,7 @@ export async function scavengeForPlayer(
         const item = chooseItem(candidates, weights, random);
         const selectedIndex = candidates.findIndex(candidate => candidate.item === item);
         const key = candidates[selectedIndex].key;
+        const pinnedIngredient = pinnedIngredientKeys((await getRecipePinState(playerId, client)).pinnedRecipes).has(key);
         const odds = scavengeOdds(weights)[selectedIndex];
         if (odds === null) throw new Error("Selected item has zero scavenging probability");
         const extraFindChance = Math.min(0.75, player.scavengeExtraFindChance
@@ -390,7 +416,7 @@ export async function scavengeForPlayer(
             console.error("Failed to invalidate player cache after scavenging:", error);
         }
         return { status: "found", key, item, quantity, odds, experienceAwarded, progression,
-            equippedTools: equippedToolKeys, nextScavengeAt: nextScavengeAt.toISOString() };
+            equippedTools: equippedToolKeys, nextScavengeAt: nextScavengeAt.toISOString(), pinnedIngredient };
     } catch (error) {
         await client.query("ROLLBACK");
         throw error;
@@ -432,7 +458,9 @@ export async function consumePlayerItem(
              VALUES ($1, $2, $3, now() + ($4 * interval '1 minute'))
              ON CONFLICT (player_id, bonus_type) DO UPDATE SET
                multiplier = CASE WHEN player_item_bonuses.expires_at > now()
-                   THEN player_item_bonuses.multiplier * EXCLUDED.multiplier
+                   THEN CASE WHEN EXCLUDED.bonus_type = 'extraFindChance'
+                       THEN player_item_bonuses.multiplier + EXCLUDED.multiplier
+                       ELSE player_item_bonuses.multiplier * EXCLUDED.multiplier END
                    ELSE EXCLUDED.multiplier END,
                expires_at = GREATEST(player_item_bonuses.expires_at, now()) + ($4 * interval '1 minute')`,
             [playerId, bonus.type, bonus.multiplier, bonus.durationMinutes],
@@ -538,40 +566,82 @@ export async function craftPlayerItem(
 export async function sellPlayerItem(
     playerId: string, itemKey: string, amount: number,
 ): Promise<{ status: "sold"; item: Item; amount: number; proceeds: number; unequipped: boolean }
-    | { status: "invalid" } | { status: "unowned"; owned: number }> {
-    const item = Object.hasOwn(items, itemKey) ? items[itemKey] : undefined;
-    if (!item || item.price <= 0 || !Number.isSafeInteger(amount) || amount < 1) return { status: "invalid" };
+    | { status: "invalid" } | { status: "unowned"; owned: number } | { status: "protected" } | { status: "protection-unavailable" }> {
+    const result = await sellPlayerItems(playerId, [{ item: itemKey, quantity: amount }]);
+    if (result.status === "sold") return { status: "sold", ...result.items[0] };
+    if (result.status === "unowned") return { status: "unowned", owned: result.owned };
+    if (result.status === "protected") return { status: "protected" };
+    if (result.status === "protection-unavailable") return { status: "protection-unavailable" };
+    return result;
+}
+
+export async function sellPlayerItems(
+    playerId: string, selections: readonly { item: string; quantity: number }[],
+): Promise<{ status: "sold"; items: { item: Item; amount: number; proceeds: number; unequipped: boolean }[]; proceeds: number }
+    | { status: "invalid" } | { status: "unowned"; key: string; owned: number } | { status: "protected"; key: string }
+    | { status: "protection-unavailable" }> {
+    if (!selections.length || selections.length > Object.keys(items).length) return { status: "invalid" };
+    const seen = new Set<string>();
+    const entries: { key: string; item: Item; amount: number; owned: number; proceeds: number; unequipped: boolean }[] = [];
+    for (const selection of selections) {
+        const item = Object.hasOwn(items, selection.item) ? items[selection.item] : undefined;
+        if (!item || item.price <= 0 || !Number.isSafeInteger(selection.quantity) || selection.quantity < 1 || seen.has(selection.item)) {
+            return { status: "invalid" };
+        }
+        seen.add(selection.item);
+        entries.push({ key: selection.item, item, amount: selection.quantity, owned: 0,
+            proceeds: item.price * selection.quantity, unequipped: false });
+    }
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
         const locked = await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [playerId]);
         if (!locked.rowCount) throw new Error("Player record not found");
+        const pinState = await lockRecipePinState(client, playerId);
+        if (pinState.protectItems && pinState.pinnedRecipes.some(key => recipeIngredients(key) === null)) {
+            await client.query("ROLLBACK");
+            return { status: "protection-unavailable" };
+        }
+        const protectedKeys = pinState.protectItems ? pinnedIngredientKeys(pinState.pinnedRecipes) : new Set<string>();
+        const protectedEntry = entries.find(entry => protectedKeys.has(entry.key));
+        if (protectedEntry) {
+            await client.query("ROLLBACK");
+            return { status: "protected", key: protectedEntry.key };
+        }
         const player = await Player.findById(playerId, client);
         if (!player) throw new Error("Player record not found");
-        const result = await client.query<{ quantity: number }>(
-            "SELECT quantity FROM player_items WHERE player_id = $1 AND item_key = $2 FOR UPDATE", [playerId, itemKey],
-        );
-        const owned = result.rows[0]?.quantity ?? 0;
-        if (amount > owned) {
-            await client.query("ROLLBACK");
-            return { status: "unowned", owned };
-        }
-        let unequipped = false;
-        if (amount === owned) {
-            await client.query("DELETE FROM player_items WHERE player_id = $1 AND item_key = $2", [playerId, itemKey]);
-            if (item instanceof Tool) {
-                const updated = await client.query(
-                    `UPDATE player_scavenge_state SET equipped_tools = array_remove(equipped_tools, $2)
-                     WHERE player_id = $1 AND $2 = ANY(equipped_tools)`, [playerId, itemKey],
-                );
-                unequipped = (updated.rowCount ?? 0) > 0;
+        let proceeds = 0;
+        for (const entry of entries) {
+            const result = await client.query<{ quantity: number }>(
+                "SELECT quantity FROM player_items WHERE player_id = $1 AND item_key = $2 FOR UPDATE", [playerId, entry.key],
+            );
+            entry.owned = result.rows[0]?.quantity ?? 0;
+            if (entry.amount > entry.owned) {
+                await client.query("ROLLBACK");
+                return { status: "unowned", key: entry.key, owned: entry.owned };
             }
-        } else {
-            await client.query("UPDATE player_items SET quantity = quantity - $3 WHERE player_id = $1 AND item_key = $2", [playerId, itemKey, amount]);
+            proceeds += entry.proceeds;
+            if (!Number.isSafeInteger(entry.proceeds) || !Number.isSafeInteger(proceeds)) {
+                throw new Error("Sale balance exceeds supported precision");
+            }
         }
-        const proceeds = item.price * amount;
-        if (!Number.isSafeInteger(proceeds) || !Number.isSafeInteger(player.balance + proceeds)) {
+        if (!Number.isSafeInteger(player.balance + proceeds)) {
             throw new Error("Sale balance exceeds supported precision");
+        }
+        for (const entry of entries) {
+            if (entry.amount === entry.owned) {
+                await client.query("DELETE FROM player_items WHERE player_id = $1 AND item_key = $2", [playerId, entry.key]);
+                if (entry.item instanceof Tool) {
+                    const updated = await client.query(
+                        `UPDATE player_scavenge_state SET equipped_tools = array_remove(equipped_tools, $2)
+                         WHERE player_id = $1 AND $2 = ANY(equipped_tools)`, [playerId, entry.key],
+                    );
+                    entry.unequipped = (updated.rowCount ?? 0) > 0;
+                }
+            } else {
+                await client.query("UPDATE player_items SET quantity = quantity - $3 WHERE player_id = $1 AND item_key = $2",
+                    [playerId, entry.key, entry.amount]);
+            }
         }
         player.addBalance(proceeds);
         await player.save(client);
@@ -581,7 +651,7 @@ export async function sellPlayerItem(
         } catch (error) {
             console.error("Failed to invalidate player cache after selling items:", error);
         }
-        return { status: "sold", item, amount, proceeds, unequipped };
+        return { status: "sold", items: entries.map(({ item, amount, proceeds, unequipped }) => ({ item, amount, proceeds, unequipped })), proceeds };
     } catch (error) {
         await client.query("ROLLBACK");
         throw error;
@@ -601,14 +671,18 @@ export async function getPlayerItemProfile(playerId: string, toolSlots = 1) {
     return {
         backpack: { key: state.backpackKey, name: backpack.name, capacity: backpack.capacity,
             used: inventory.reduce((sum, item) => sum + item.quantity, 0) },
-        items: inventory.map(({ key, quantity }) => ({
-            key,
-            name: items[key]?.name ?? key,
-            rarity: items[key]?.rarity ?? null,
-            category: items[key]?.category ?? null,
-            price: Object.hasOwn(items, key) ? items[key].price : null,
-            quantity,
-        })),
+        items: inventory.map(({ key, quantity }) => {
+            const item = Object.hasOwn(items, key) ? items[key] : undefined;
+            const consumable = item && describeConsumableBonus(item);
+            const effect = item instanceof Tool ? `When equipped: ${describeToolBonus(item)}.`
+                : consumable && item?.consumableBonus ? `When used: ${consumable} for ${item.consumableBonus.durationMinutes} minutes.`
+                : item instanceof Backpack || item instanceof BackpackUpgrade ? `When equipped: ${item.capacity} inventory slots.`
+                : null;
+            return {
+                key, name: item?.name ?? key, rarity: item?.rarity ?? null,
+                category: item?.category ?? null, price: item?.price ?? null, quantity, effect, usable: !!item?.consumableBonus,
+            };
+        }),
         equippedTools: state.equippedTools.map(key => ({ key, name: tools[key]?.name ?? key,
             description: tools[key] ? describeToolBonus(tools[key]) : `Details unavailable for tool ${key}.` })),
         bonuses,

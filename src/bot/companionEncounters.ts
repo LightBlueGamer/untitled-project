@@ -10,10 +10,11 @@ import {
     getOpenCompanionEncounters, saveCompanionChannelState, setEncounterMessage,
     type CompanionChannelState, type CompanionEncounter,
 } from "../companionStorage.js";
-import { companionSelectionWeights, getCompanion, type Companion } from "../resources/companions.js";
+import { companionSelectionWeights, getCompanion, rollCompanionVariant, type Companion } from "../resources/companions.js";
 import { debugLog } from "../debugSettings.js";
 import { companionSkillMultiplier, SkillEffect } from "../resources/skills.js";
 import { playerMention } from "./playerName.js";
+import { getCompanionAura, recordCompanionActivity } from "./companionAura.js";
 
 const denominator = 1_000;
 const catchQueues = new Map<string, Promise<void>>();
@@ -65,21 +66,21 @@ async function spawn(message: Message, player: Player | null): Promise<void> {
     let announcement: Message | undefined;
     try {
         const circulation = await getCompanionCirculation();
-        const equipped = player?.equippedCompanions ?? [];
-        const active = equipped.map(getCompanion).filter((companion): companion is Companion => companion !== undefined);
+        const aura = await getCompanionAura(message.channelId);
         const rareMultiplier = companionSkillMultiplier(player?.skills ?? [], SkillEffect.CompanionRarity)
             * (player?.prestigeCompanionRarityMultiplier ?? 1);
-        const key = chooseCompanion(circulation, active, Math.random(), rareMultiplier);
+        const key = rollCompanionVariant(chooseCompanion(circulation, undefined, Math.random(), aura * rareMultiplier));
         const companion = getCompanion(key);
         if (!companion) throw new Error(`Unknown selected companion: ${key}`);
+        const auraText = aura > 1 ? `\nChannel rarity aura: **${Number(aura.toPrecision(4))}×**` : "";
         id = randomUUID();
         await createCompanionEncounter(id, message.channelId, key);
         if (!message.channel.isSendable()) throw new Error("Cannot send a companion encounter in this channel");
-        announcement = await message.channel.send({ content: `A wild **${companion.name}** (${companion.rarity}) appeared!` });
+        announcement = await message.channel.send({ content: `A wild **${companion.name}** (${companion.rarity}) appeared!${auraText}` });
         const encounter = await setEncounterMessage(id, announcement.id);
         scheduleExpiry(message.client, encounter);
         await announcement.edit({
-            content: `A wild **${companion.name}** (${companion.rarity}) appeared! Catch it within 30 seconds!`,
+            content: `A wild **${companion.name}** (${companion.rarity}) appeared! Catch it within 30 seconds!${auraText}`,
             components: [catchButton(id)],
         });
     } catch (error) {
@@ -105,6 +106,7 @@ export async function handleEncounterMessage(message: Message): Promise<boolean>
     if (!message.guild || message.author.bot) return false;
     const previous = encounterQueues.get(message.channelId) ?? Promise.resolve();
     const operation = previous.then(async () => {
+        await recordCompanionActivity(message.channelId, message.author.id);
         const storedState = await getCompanionChannelState(message.channelId);
         const debugContext = {
             userId: message.author.id, username: message.author.username, guild: message.guild?.name,

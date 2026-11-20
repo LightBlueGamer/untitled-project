@@ -3,7 +3,7 @@ import { MessageFlags, PermissionFlagsBits, type ChatInputCommandInteraction } f
 
 const mocks = vi.hoisted(() => ({ set: vi.fn(), enabled: vi.fn() }));
 vi.mock("../src/debugSettings.js", () => ({
-    setDebugSetting: mocks.set, isDebugEnabled: mocks.enabled, debugTopics: ["chance", "rewards", "gambling", "lootboxes"],
+    setDebugSetting: mocks.set, isDebugEnabled: mocks.enabled, debugTopics: ["chance", "rewards", "gambling", "lootboxes", "reward_dm"],
 }));
 import command from "../src/bot/commands/debug.js";
 
@@ -26,6 +26,7 @@ describe("private debug command", () => {
         expect(command.data.default_member_permissions).toBe(PermissionFlagsBits.Administrator.toString());
         expect(command.data.contexts).toEqual([0]);
         expect(command.data.options?.[0].choices).toContainEqual({ name: "Lootbox chances and rewards (global)", value: "lootboxes" });
+        expect(command.data.options?.[0].choices).toContainEqual({ name: "Developer message reward DMs", value: "reward_dm" });
     });
 
     test("rejects administrators who are not the application owner", async () => {
@@ -51,6 +52,10 @@ describe("private debug command", () => {
         const lootboxes = interaction("owner", { id: "owner" }, "lootboxes", "on");
         await command.execute(lootboxes);
         expect(mocks.set).toHaveBeenCalledWith("lootboxes", true);
+        const dm = interaction("owner", { id: "owner" }, "reward_dm", "on");
+        await command.execute(dm);
+        expect(mocks.set).toHaveBeenCalledWith("reward_dm", true);
+        expect(dm.editReply).toHaveBeenCalledWith("Developer message reward DMs are enabled.");
     });
 
     test("reports database failures privately", async () => {

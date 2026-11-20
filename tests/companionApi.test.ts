@@ -15,7 +15,7 @@ vi.mock("../src/companionStorage.js", () => ({
 }));
 
 import router from "../src/api/routes/companions.js";
-import { companionSelectionWeights, companions } from "../src/resources/companions.js";
+import { companionSelectionWeights, companions, rarityWeightMultipliers } from "../src/resources/companions.js";
 
 let server: Server;
 let url: string;
@@ -74,8 +74,8 @@ describe("companion API", () => {
         expect(response.status).toBe(200);
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(await response.json()).toEqual({ companions: [
-            { key: "mossprout", name: "Mossprout", rarity: "Common", quantity: 3, equipped: true },
-            { key: "retired", name: null, rarity: null, quantity: 1, equipped: false },
+            { key: "mossprout", name: "Mossprout", rarity: "Common", quantity: 3, equipped: true, effect: companions.mossprout.description, stats: companions.mossprout.stats },
+            { key: "retired", name: null, rarity: null, quantity: 1, equipped: false, effect: null, stats: null },
         ] });
         expect(mocks.findById).toHaveBeenCalledWith("other");
         mocks.player = { companions: [], equippedCompanions: [] };
@@ -99,6 +99,30 @@ describe("companion API", () => {
         expect(data.percentage).toBeCloseTo(expected / weights.reduce((sum, item) => sum + item.weight, 0) * 100, 12);
         expect(data.weight).toBe(companions.mossprout.chanceWeight * 5 / 2);
         expect(data).not.toHaveProperty("chanceWeight");
+        expect(data).not.toHaveProperty("rawDetails");
+        const detailed = await (await fetch(`${url}/wiki/mossprout?details=1`)).json();
+        expect(detailed.rawDetails).toMatchObject({
+            key: "mossprout", baseWeight: companions.mossprout.chanceWeight,
+            rarityMultiplier: rarityWeightMultipliers[companions.mossprout.rarity],
+            weightBeforeCirculation: companions.mossprout.chanceWeight * 5,
+            circulationDivisor: 2, adjustedWeight: expected,
+            totalWeight: weights.reduce((sum, item) => sum + item.weight, 0),
+            bonus: companions.mossprout.bonus,
+        });
+        expect(detailed.rawDetails.probabilityPercent).toBe(data.percentage);
         expect((await fetch(`${url}/wiki/retired`)).status).toBe(404);
+    });
+
+    test("profile and wiki distinguish a variant while using species circulation and odds", async () => {
+        mocks.player = { companions: [{ key: "mossprout~gold", quantity: 1 }], equippedCompanions: ["mossprout~gold"] };
+        mocks.circulation.mockResolvedValue([{ key: "mossprout", quantity: "100" }]);
+        const inventory = await (await fetch(`${url}/player/other`)).json();
+        expect(inventory.companions[0]).toMatchObject({ name: "Gold Mossprout", equipped: true, effect: expect.stringContaining("6.25% more XP"), stats: { HP: 56.25 } });
+        const base = await (await fetch(`${url}/wiki/mossprout`)).json();
+        const variant = await (await fetch(`${url}/wiki/mossprout~gold?details=1`)).json();
+        expect(variant).toMatchObject({ name: "Gold Mossprout", quantity: "100", stats: { HP: 56.25 }, variant: { denominator: 5000 } });
+        expect(variant.weight).toBe(base.weight);
+        expect(variant.percentage).toBeCloseTo(base.percentage / 5000, 15);
+        expect(variant.rawDetails.bonus.multiplier).toBeCloseTo(1.0625);
     });
 });

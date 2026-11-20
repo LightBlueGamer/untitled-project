@@ -29,6 +29,8 @@ import {
 } from "../src/companionStorage.js";
 import Player, { PlayerConflictError } from "../src/classes/Player.js";
 import { getPrestigeBuff } from "../src/resources/functions.js";
+import { consumePlayerItem, equipPlayerTool, getPlayerItemBonuses, getPlayerScavengeState, initializeItemStorage, sellPlayerItem, sellPlayerItems, unequipPlayerTool } from "../src/itemStorage.js";
+import { initializeAuctionStorage } from "../src/auctionStorage.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const integration = databaseUrl ? describe : describe.skip;
@@ -44,6 +46,8 @@ integration("companion storage with PostgreSQL", () => {
         await mocks.pool.query("CREATE TABLE players (id TEXT PRIMARY KEY, data JSONB NOT NULL)");
         await initializeCompanionStorage();
         await initializeCompanionStorage();
+        await initializeItemStorage();
+        await initializeAuctionStorage();
         await mocks.pool.query(`INSERT INTO players (id, data) VALUES ('player-a', '{}'), ('player-b', '{}')`);
     });
 
@@ -234,6 +238,144 @@ integration("companion storage with PostgreSQL", () => {
         expect(await unequipCompanion("player-slots", expected[1])).toBe("unequipped");
         expect(await unequipCompanion("player-slots", expected[1])).toBe("not-equipped");
         expect((await Player.findById("player-slots"))?.equippedCompanions).toEqual([expected[0]]);
+    });
+
+    test("companion replacements preserve other slots and reject stale or unowned choices", async () => {
+        await mocks.pool!.query(`INSERT INTO players (id, data) VALUES
+            ('replace-companion', '{"prestigeCompanionSlot":true}')`);
+        for (const key of ["mossprout", "coinling", "sparkit", "runowl"]) await obtainCompanion("replace-companion", key);
+        await equipCompanion("replace-companion", "mossprout");
+        await equipCompanion("replace-companion", "coinling");
+        expect(await equipCompanion("replace-companion", "sparkit")).toBe("full");
+        expect(await equipCompanion("replace-companion", "sparkit", "coinling")).toBe("equipped");
+        expect((await Player.findById("replace-companion"))?.equippedCompanions).toEqual(["mossprout", "sparkit"]);
+        expect(await equipCompanion("replace-companion", "runowl", "coinling")).toBe("stale");
+        await loseCompanion("replace-companion", "runowl");
+        expect(await equipCompanion("replace-companion", "runowl", "mossprout")).toBe("unowned");
+        await obtainCompanion("replace-companion", "runowl");
+        await unequipCompanion("replace-companion", "sparkit");
+        expect(await equipCompanion("replace-companion", "runowl", "mossprout")).toBe("stale");
+        await equipCompanion("replace-companion", "coinling");
+        const concurrent = await Promise.all([
+            equipCompanion("replace-companion", "sparkit", "mossprout"),
+            equipCompanion("replace-companion", "runowl", "mossprout"),
+        ]);
+        expect(concurrent.sort()).toEqual(["equipped", "stale"]);
+        const equipped = (await Player.findById("replace-companion"))!.equippedCompanions;
+        expect(equipped).toHaveLength(2);
+        expect(equipped).toContain("coinling");
+    });
+
+    test("concurrent loss cannot leave an unowned companion equipped", async () => {
+        await mocks.pool!.query(`INSERT INTO players (id, data) VALUES ('replace-companion-loss', '{}')`);
+        await obtainCompanion("replace-companion-loss", "mossprout");
+        await obtainCompanion("replace-companion-loss", "sparkit");
+        await equipCompanion("replace-companion-loss", "mossprout");
+        const [result] = await Promise.all([
+            equipCompanion("replace-companion-loss", "sparkit", "mossprout"),
+            loseCompanion("replace-companion-loss", "sparkit"),
+        ]);
+        expect(["equipped", "unowned"]).toContain(result);
+        expect((await Player.findById("replace-companion-loss"))?.equippedCompanions).not.toContain("sparkit");
+    });
+
+    test("tool replacements are atomic and use current slots instead of stale profile data", async () => {
+        await mocks.pool!.query(`INSERT INTO players (id, data) VALUES
+            ('replace-tool', '{"skills":["tool_mastery"]}')`);
+        for (const key of ["iron_pick", "field_satchel", "moonlit_sieve", "amber_lantern"]) {
+            await mocks.pool!.query("INSERT INTO player_items VALUES ($1, $2, 1)", ["replace-tool", key]);
+        }
+        expect(await equipPlayerTool("replace-tool", "iron_pick")).toBe("equipped");
+        expect(await equipPlayerTool("replace-tool", "field_satchel")).toBe("equipped");
+        expect((await getPlayerScavengeState("replace-tool", 1)).equippedTools).toEqual(["iron_pick", "field_satchel"]);
+        expect(await equipPlayerTool("replace-tool", "moonlit_sieve")).toBe("full");
+        expect(await equipPlayerTool("replace-tool", "moonlit_sieve", "iron_pick")).toBe("equipped");
+        expect((await getPlayerScavengeState("replace-tool")).equippedTools).toEqual(["moonlit_sieve", "field_satchel"]);
+        expect(await equipPlayerTool("replace-tool", "amber_lantern", "iron_pick")).toBe("stale");
+        await mocks.pool!.query("DELETE FROM player_items WHERE player_id = $1 AND item_key = $2", ["replace-tool", "amber_lantern"]);
+        expect(await equipPlayerTool("replace-tool", "amber_lantern", "field_satchel")).toBe("unowned");
+        await mocks.pool!.query("INSERT INTO player_items VALUES ($1, $2, 1)", ["replace-tool", "amber_lantern"]);
+        await unequipPlayerTool("replace-tool", "field_satchel");
+        expect(await equipPlayerTool("replace-tool", "amber_lantern", "moonlit_sieve")).toBe("stale");
+        await equipPlayerTool("replace-tool", "iron_pick");
+        const concurrent = await Promise.all([
+            equipPlayerTool("replace-tool", "field_satchel", "iron_pick"),
+            equipPlayerTool("replace-tool", "amber_lantern", "iron_pick"),
+        ]);
+        expect(concurrent.sort()).toEqual(["equipped", "stale"]);
+        const equipped = (await getPlayerScavengeState("replace-tool")).equippedTools;
+        expect(equipped).toHaveLength(2);
+        expect(equipped).toContain("moonlit_sieve");
+        await mocks.pool!.query(`UPDATE players SET data = jsonb_set(data, '{skills}', '[]'::jsonb) WHERE id = 'replace-tool'`);
+        expect(await equipPlayerTool("replace-tool", "iron_pick", "moonlit_sieve")).toBe("stale");
+        expect((await getPlayerScavengeState("replace-tool", 2)).equippedTools).toHaveLength(1);
+    });
+
+    test("concurrent sale cannot leave an unowned tool equipped", async () => {
+        await mocks.pool!.query(`INSERT INTO players (id, data) VALUES ('replace-tool-sale', '{}')`);
+        await mocks.pool!.query("INSERT INTO player_items VALUES ($1, $2, 1), ($1, $3, 1)", ["replace-tool-sale", "iron_pick", "field_satchel"]);
+        await equipPlayerTool("replace-tool-sale", "iron_pick");
+        const [result, sale] = await Promise.all([
+            equipPlayerTool("replace-tool-sale", "field_satchel", "iron_pick"),
+            sellPlayerItem("replace-tool-sale", "field_satchel", 1),
+        ]);
+        expect(["equipped", "unowned"]).toContain(result);
+        expect(sale.status).toBe("sold");
+        expect((await getPlayerScavengeState("replace-tool-sale")).equippedTools).not.toContain("field_satchel");
+    });
+
+    test("bulk sale atomically credits inventory and unequips sold-out tools", async () => {
+        await mocks.pool!.query(`INSERT INTO players (id, data) VALUES ('bulk-sale', '{"balance":10}')`);
+        await mocks.pool!.query("INSERT INTO player_items VALUES ($1, $2, 1), ($1, $3, 3)", ["bulk-sale", "iron_pick", "wild_berries"]);
+        await equipPlayerTool("bulk-sale", "iron_pick");
+        const rejected = await sellPlayerItems("bulk-sale", [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 4 }]);
+        expect(rejected).toEqual({ status: "unowned", key: "wild_berries", owned: 3 });
+        expect((await getPlayerScavengeState("bulk-sale")).equippedTools).toEqual(["iron_pick"]);
+        expect((await Player.findById("bulk-sale"))?.balance).toBe(10);
+        const sale = await sellPlayerItems("bulk-sale", [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 2 }]);
+        expect(sale.status).toBe("sold");
+        if (sale.status !== "sold") throw new Error("Expected successful sale");
+        expect(sale.items.map(item => item.unequipped)).toEqual([true, false]);
+        expect((await getPlayerScavengeState("bulk-sale")).equippedTools).toEqual([]);
+        expect((await Player.findById("bulk-sale"))?.balance).toBe(10 + sale.proceeds);
+        expect((await mocks.pool!.query("SELECT item_key, quantity FROM player_items WHERE player_id = $1", ["bulk-sale"])).rows)
+            .toEqual([{ item_key: "wild_berries", quantity: 1 }]);
+    });
+
+    test("a concurrent consumable use and bulk sale cannot double-spend inventory", async () => {
+        await mocks.pool!.query(`INSERT INTO players (id, data) VALUES ('bulk-use-race', '{}')`);
+        await mocks.pool!.query("INSERT INTO player_items VALUES ($1, $2, 1), ($1, $3, 1)", ["bulk-use-race", "iron_pick", "wild_berries"]);
+        await equipPlayerTool("bulk-use-race", "iron_pick");
+        const [sale, used] = await Promise.all([
+            sellPlayerItems("bulk-use-race", [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 1 }]),
+            consumePlayerItem("bulk-use-race", "wild_berries"),
+        ]);
+        if (sale.status === "sold") {
+            expect(used).toBe("unowned");
+            expect((await getPlayerScavengeState("bulk-use-race")).equippedTools).toEqual([]);
+            expect(await getPlayerItemBonuses("bulk-use-race")).toEqual([]);
+        } else {
+            expect(sale).toEqual({ status: "unowned", key: "wild_berries", owned: 0 });
+            expect(used).toBe("used");
+            expect((await getPlayerScavengeState("bulk-use-race")).equippedTools).toEqual(["iron_pick"]);
+            expect(await getPlayerItemBonuses("bulk-use-race")).toMatchObject([{ type: "scavengeRarity", multiplier: 1.05 }]);
+        }
+    });
+
+    test("using overlapping consumables stacks chance bonuses additively and rarity bonuses multiplicatively", async () => {
+        await mocks.pool!.query(`INSERT INTO players (id, data) VALUES ('use-stack', '{}')`);
+        await mocks.pool!.query("INSERT INTO player_items VALUES ($1, $2, 3), ($1, $3, 2)", ["use-stack", "trail_rations", "wild_berries"]);
+        expect(await consumePlayerItem("use-stack", "trail_rations")).toBe("used");
+        expect(await consumePlayerItem("use-stack", "trail_rations")).toBe("used");
+        expect(await consumePlayerItem("use-stack", "wild_berries")).toBe("used");
+        expect(await consumePlayerItem("use-stack", "wild_berries")).toBe("used");
+        const bonuses = await getPlayerItemBonuses("use-stack");
+        expect(bonuses.find(bonus => bonus.type === "extraFindChance")?.multiplier).toBeCloseTo(0.10);
+        expect(bonuses.find(bonus => bonus.type === "scavengeRarity")?.multiplier).toBeCloseTo(1.05 * 1.05);
+        await mocks.pool!.query("UPDATE player_item_bonuses SET expires_at = now() - interval '1 minute' WHERE player_id = $1 AND bonus_type = 'extraFindChance'", ["use-stack"]);
+        expect(await consumePlayerItem("use-stack", "trail_rations")).toBe("used");
+        expect((await getPlayerItemBonuses("use-stack")).find(bonus => bonus.type === "extraFindChance")?.multiplier).toBeCloseTo(0.05);
+        expect(await consumePlayerItem("use-stack", "trail_rations")).toBe("unowned");
     });
 
     test("losing an equipped species removes only that species and stale reward saves conflict", async () => {

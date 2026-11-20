@@ -7,6 +7,59 @@ import { profileNameEvents } from '../../profileNameEvents.js'
 
 const router = Router()
 
+router.get('/me/settings', async (request, response) => {
+    response.setHeader('Cache-Control', 'no-store')
+    try {
+        const user = await loadSession(request.headers.cookie)
+        if (!user) {
+            response.status(401).json({ error: 'Login required' })
+            return
+        }
+        const result = await getPool().query<{ detailed_overview: boolean }>(
+            'SELECT detailed_overview FROM user_preferences WHERE user_id = $1', [user.id],
+        )
+        response.json({ detailedOverview: result.rows[0]?.detailed_overview ?? false })
+    } catch (error) {
+        console.error('Failed to load profile settings:', error)
+        response.status(500).json({ error: 'Could not load profile settings.' })
+    }
+})
+
+router.put('/me/settings', async (request, response, next) => {
+    try {
+        response.setHeader('Cache-Control', 'no-store')
+        const user = await loadSession(request.headers.cookie)
+        if (!user) {
+            response.status(401).json({ error: 'Login required' })
+            return
+        }
+        if (!request.is('application/json') || request.get('X-Requested-With') !== 'XMLHttpRequest') {
+            response.status(400).json({ error: 'Invalid request' })
+            return
+        }
+        response.locals.userId = user.id
+        next()
+    } catch (error) {
+        next(error)
+    }
+}, json({ limit: '4kb' }), async (request, response) => {
+    if (typeof request.body?.detailedOverview !== 'boolean') {
+        response.status(400).json({ error: 'Invalid detailed overview setting.' })
+        return
+    }
+    try {
+        await getPool().query(
+            `INSERT INTO user_preferences (user_id, detailed_overview) VALUES ($1, $2)
+             ON CONFLICT (user_id) DO UPDATE SET detailed_overview = EXCLUDED.detailed_overview`,
+            [response.locals.userId, request.body.detailedOverview],
+        )
+        response.json({ detailedOverview: request.body.detailedOverview })
+    } catch (error) {
+        console.error('Failed to save profile settings:', error)
+        response.status(500).json({ error: 'Could not save profile settings.' })
+    }
+})
+
 router.get('/', async (_request, response) => {
     try {
         const players = await Player.findAll()

@@ -3,6 +3,7 @@ import { debugTopics, getDebugLogs, isCasinoViewEnabled, isDebugEnabled, setCasi
 import { refreshBotShop } from "../botShop.js";
 import { getPool } from "../database.js";
 import { emptyProfile, houseLearningTactics, type PlayerProfile } from "../houseLearnsGame.js";
+import { contextualTactics, contextKey, showdownKey, type LearningStreet, type Observation } from "../houseLearnsLearning.js";
 
 const router = Router();
 
@@ -50,7 +51,24 @@ router.get("/house-learns/players/:id", async (request, response) => {
         }
         const player = row.player ?? emptyProfile();
         const global = row.global ?? emptyProfile();
-        response.json({ id: row.id, name: row.name, player, global, tactics: houseLearningTactics(player, global) });
+        const tactics = houseLearningTactics(player, global);
+        const streets: LearningStreet[] = ["preflop", "flop", "turn", "river"];
+        const situations = streets.flatMap(street => [false, true].flatMap(facing => [false, true].map(large => {
+            const observation: Observation = { street, facing, large, move: "raise" };
+            const key = showdownKey(observation);
+            return {
+                street, facing, large,
+                playerActions: player.context?.actions[contextKey(street, facing)] ?? null,
+                globalActions: global.context?.actions[contextKey(street, facing)] ?? null,
+                playerShowdowns: player.context?.showdowns[key] ?? null,
+                globalShowdowns: global.context?.showdowns[key] ?? null,
+                tactics: contextualTactics(player, global, observation, tactics.foldRate, tactics.bluffChance),
+                checkTactics: !facing && !large
+                    ? contextualTactics(player, global, { ...observation, move: "call" }, tactics.foldRate, tactics.bluffChance)
+                    : null,
+            };
+        })));
+        response.json({ id: row.id, name: row.name, player, global, tactics, situations });
     } catch (error) {
         console.error("Failed to load House Learns profile:", error);
         response.status(500).json({ error: "Could not load the learning profile." });

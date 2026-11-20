@@ -100,8 +100,9 @@ describe("companion command", () => {
         expect(respond).toHaveBeenCalledWith([{ name: "Mossprout", value: "mossprout" }]);
     });
 
-    test("reports full slots and lets the user unequip", async () => {
+    test("offers replacement when slots are full and still allows unequipping", async () => {
         vi.spyOn(Player, "get").mockResolvedValue(player);
+        vi.spyOn(Player, "findById").mockResolvedValue(player);
         vi.mocked(equipCompanion).mockResolvedValue("full");
         vi.mocked(unequipCompanion).mockResolvedValue("unequipped");
         let subcommand = "equip";
@@ -111,11 +112,13 @@ describe("companion command", () => {
             deferReply: vi.fn(), editReply,
         } as unknown as ChatInputCommandInteraction;
         await command.execute(interaction);
-        expect(editReply).toHaveBeenLastCalledWith({ content: expect.stringContaining("/companion unequip") });
+        expect(editReply).toHaveBeenLastCalledWith(expect.objectContaining({
+            content: expect.stringContaining("Confirm which equipped companion to replace"),
+            components: expect.any(Array),
+        }));
         subcommand = "unequip";
         await command.execute(interaction);
         expect(editReply).toHaveBeenLastCalledWith({ content: "Unequipped Mossprout." });
-        vi.spyOn(Player, "findById").mockResolvedValue(player);
         const respond = vi.fn();
         await autocomplete.execute({
             commandName: "companion", user: { id: "123" }, respond,

@@ -12,7 +12,7 @@ vi.mock("../src/database.js", () => ({
 import router from "../src/api/routes/items.js";
 import { CraftableItem, ItemCategory, items, Tool } from "../src/resources/items.js";
 import Player from "../src/classes/Player.js";
-import { calculateScavengeWeights, scavengeOdds } from "../src/itemStorage.js";
+import { calculateScavengeWeights, scavengeExperience, scavengeOdds } from "../src/itemStorage.js";
 
 let server: Server;
 let url: string;
@@ -91,9 +91,28 @@ describe("item API", () => {
             toolBonus: expect.stringContaining("Material"),
             recipe: expect.arrayContaining([{ key: "iron_ore", name: "Iron Ore", quantity: expect.any(Number) }]),
         });
+
         const missing = await fetch(`${url}/missing`);
         expect(missing.status).toBe(404);
         expect(await missing.json()).toEqual({ error: "Item not found" });
+    });
+
+    test("returns optional raw baseline weights and experience for scavengable and crafted items", async () => {
+        const normal = await (await fetch(`${url}/iron_ore`)).json();
+        expect(normal).not.toHaveProperty("rawDetails");
+        const detail = await (await fetch(`${url}/iron_ore?details=1`)).json();
+        const candidates = Object.entries(items).filter(([, item]) => item.canScavenge).map(([key, item]) => ({ key, item }));
+        const weights = calculateScavengeWeights(candidates, new Map([["iron_ore", 17]]), [], new Player("Test", "1"), []);
+        const weight = weights[candidates.findIndex(candidate => candidate.key === "iron_ore")];
+        expect(detail.rawDetails).toMatchObject({
+            key: "iron_ore", baseWeight: items.iron_ore.weight, adjustedWeight: weight,
+            totalWeight: weights.reduce((sum, value) => sum + value, 0),
+            baseScavengeExperience: scavengeExperience(items.iron_ore, 1),
+        });
+        expect(detail.rawDetails.probabilityPercent).toBeCloseTo(100 / detail.odds);
+        const crafted = await (await fetch(`${url}/iron_pick?details=1`)).json();
+        expect(crafted.rawDetails).toMatchObject({ adjustedWeight: 0, probabilityPercent: 0, baseScavengeExperience: null });
+        expect(crafted.rawDetails.toolBonus).toEqual(items.iron_pick.bonus);
     });
 
     test("item details list every recipe using the item with its required quantity", async () => {

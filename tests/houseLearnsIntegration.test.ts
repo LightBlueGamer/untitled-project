@@ -63,6 +63,7 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
         expect(duplicate.every(result => result.status === "rejected")).toBe(true);
         expect((await Player.findById("one"))?.balance).toBe(9900);
         expect((await house.houseStatus("one")).match?.id).toBe(start.match.id);
+        await db.pool.query("UPDATE house_learns_matches SET state=state-'observations' WHERE id=$1", [start.match.id]);
         await db.pool.query("UPDATE house_learns_matches SET deadline=now()-interval '1 minute' WHERE id=$1", [start.match.id]);
         await house.recoverHouseLearns();
         expect((await house.houseStatus("one")).match?.status).toBe("active");
@@ -95,11 +96,17 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
         expect(result.rows.map(row => row.id)).toEqual(["global", "player:four"]);
         expect(result.rows[0].data.actions).toBe(1);
         expect(result.rows[1].data.calls).toBe(1);
+        const ongoing = await db.pool.query("SELECT state FROM house_learns_matches WHERE id=$1", [game.match.id]);
+        expect(ongoing.rows[0].state.observations).toHaveLength(1);
+        expect(ongoing.rows[0].state.observations[0]).not.toHaveProperty("hole");
+        await house.recoverHouseLearns();
+        const recovered = await db.pool.query("SELECT state FROM house_learns_matches WHERE id=$1", [game.match.id]);
+        expect(recovered.rows[0].state.observations).toEqual(ongoing.rows[0].state.observations);
         const search = await (await fetch(`${url}/developer/house-learns/players?search=FOU`)).json();
         expect(search.players).toEqual([{ id: "four", name: "four", learned: true }]);
         expect((await (await fetch(`${url}/developer/house-learns/players?search=%25`)).json()).players).toEqual([]);
         const detail = await (await fetch(`${url}/developer/house-learns/players/four`)).json();
-        expect(detail.player).toEqual({ actions: 1, raises: 0, calls: 1, folds: 0 });
+        expect(detail.player).toMatchObject({ actions: 1, raises: 0, calls: 1, folds: 0 });
         expect(detail.global).toEqual(detail.player);
         expect(detail.tactics.foldAdjustment).toBeCloseTo((2 / 7.1) * 0.12);
         const unobserved = await (await fetch(`${url}/developer/house-learns/players/five`)).json();
@@ -107,6 +114,11 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
         expect(unobserved.global.actions).toBe(1);
         const current = await house.houseStatus("four");
         await house.moveHouseGame("four", game.match.id, "forfeit", undefined, current.match!.revision);
+        const finished = await db.pool.query("SELECT state FROM house_learns_matches WHERE id=$1", [game.match.id]);
+        expect(finished.rows[0].state.observations).toEqual([]);
+        const classified = await db.pool.query("SELECT data FROM house_learns_profiles WHERE id='player:four'");
+        const bands = classified.rows[0].data.context.showdowns["preflop:facing:small"];
+        expect(Object.values(bands).reduce<number>((sum, value) => sum + (value as { calls: number }).calls, 0)).toBe(1);
     });
 
     test("settles simultaneous winners against the pool once", async () => {
@@ -137,10 +149,22 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
     test("pays the minimum share for a large pool and leaves the rest", async () => {
         const match = await house.startHouseGame("nine", 100);
         await prepareWinningRiver(match.match.id);
+        await db.pool.query(
+            "UPDATE house_learns_matches SET state=jsonb_set(state,'{observations}',$2::jsonb) WHERE id=$1",
+            [match.match.id, JSON.stringify([{ street: "flop", move: "raise", facing: false, large: true }])],
+        );
         await db.pool.query("UPDATE house_learns_pool SET pool=100000000000 WHERE id=1");
         const result = await house.moveHouseGame("nine", match.match.id, "call", undefined, match.match.revision);
         expect(result.match?.payout).toBe("100000100");
         expect(result.stats.pool).toBe("99900000000");
+        const detail = await (await fetch(`${url}/developer/house-learns/players/nine`)).json();
+        const flop = detail.situations.find((s: { street: string; facing: boolean; large: boolean }) => s.street === "flop" && !s.facing && s.large);
+        expect(flop.playerShowdowns.medium.raises).toBe(1);
+        expect(flop.globalShowdowns.medium.raises).toBeGreaterThanOrEqual(1);
+        expect(result.match?.game).not.toHaveProperty("observations");
+        await expect(house.moveHouseGame("nine", match.match.id, "call", undefined, match.match.revision)).rejects.toThrow();
+        const stored = await db.pool.query("SELECT data FROM house_learns_profiles WHERE id='player:nine'");
+        expect(stored.rows[0].data.context.showdowns["flop:unopened:large"].medium.raises).toBe(1);
         const balance = await db.pool.query("SELECT data->>'balance' AS balance FROM players WHERE id='nine'");
         expect(balance.rows[0].balance).toBe("100010000");
     });
@@ -198,5 +222,44 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
         expect((await post(`/${started.match.id}/action`, { action: "forfeit", revision: started.match.revision })).status).toBe(200);
         auth.user = null;
         vi.unstubAllEnvs();
+    });
+
+    test("learns an unfinished hand on timeout once without inventing a fold", async () => {
+        const game = await house.startHouseGame("one", 100);
+        const journal = [{ street: "preflop", move: "raise", facing: true, large: true }];
+        await db.pool.query("UPDATE house_learns_matches SET state=jsonb_set(state,'{observations}',$2::jsonb), deadline=now()-interval '1 minute' WHERE id=$1", [game.match.id, JSON.stringify(journal)]);
+        const before = await db.pool.query("SELECT data FROM house_learns_profiles WHERE id='global'");
+        const previous = before.rows[0].data.context.showdowns["preflop:facing:large"];
+        const total = (bands: Record<string, { raises: number; folds: number }> | undefined, field: "raises" | "folds") =>
+            Object.values(bands ?? {}).reduce((sum, band) => sum + band[field], 0);
+        await house.tickHouseLearns();
+        await house.tickHouseLearns();
+        const learned = await db.pool.query("SELECT id,data FROM house_learns_profiles WHERE id = ANY($1::text[]) ORDER BY id", [["global", "player:one"]]);
+        expect(learned.rows).toHaveLength(2);
+        for (const row of learned.rows) {
+            const bands = row.data.context.showdowns["preflop:facing:large"];
+            expect(total(bands, "raises")).toBe(row.id === "global" ? total(previous, "raises") + 1 : 1);
+            expect(total(bands, "folds")).toBe(row.id === "global" ? total(previous, "folds") : 0);
+        }
+        const finished = await db.pool.query("SELECT state FROM house_learns_matches WHERE id=$1", [game.match.id]);
+        expect(finished.rows[0].state.observations).toEqual([]);
+    });
+
+    test("learns a fold and earlier bets exactly once, and diagnostics expose the new aggregates", async () => {
+        const game = await house.startHouseGame("two", 100);
+        const journal = [{ street: "preflop", move: "raise", facing: false, large: true }];
+        await db.pool.query("UPDATE house_learns_matches SET state=jsonb_set(state,'{observations}',$2::jsonb) WHERE id=$1", [game.match.id, JSON.stringify(journal)]);
+        const result = await house.moveHouseGame("two", game.match.id, "fold", undefined, game.match.revision);
+        expect(result.match?.game?.bot.hole).toEqual([]);
+        await expect(house.moveHouseGame("two", game.match.id, "fold", undefined, game.match.revision)).rejects.toThrow();
+        const profile = await db.pool.query("SELECT data FROM house_learns_profiles WHERE id='player:two'");
+        const sum = (bands: Record<string, { raises: number; folds: number }>, key: "raises" | "folds") =>
+            Object.values(bands).reduce((total, band) => total + band[key], 0);
+        const showdowns = profile.rows[0].data.context.showdowns;
+        expect(sum(showdowns["preflop:unopened:large"], "raises")).toBe(1);
+        expect(sum(showdowns["preflop:facing:small"], "folds")).toBe(1);
+        const details = await (await fetch(`${url}/developer/house-learns/players/two`)).json();
+        const situation = details.situations.find((s: { street: string; facing: boolean; large: boolean }) => s.street === "preflop" && !s.facing && s.large);
+        expect(sum(situation.playerShowdowns, "raises")).toBe(1);
     });
 });

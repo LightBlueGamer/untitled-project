@@ -23,19 +23,31 @@
             <p id="wikiDescription"></p>
             <h3>Stats</h3>
             <dl id="wikiStats" class="companion-stats"></dl>
+            <h3>Variants</h3>
+            <p class="status">Variants are rolled after a species is selected; bonuses and stats scale by the listed multiplier.</p>
+            <ul id="wikiVariants" class="item-recipe-list"></ul>
             <h3>Encounter odds</h3>
             <dl class="companion-stats">
-              <div><dt>In circulation</dt><dd id="wikiCount"></dd></div>
-              <div><dt>Adjusted weight</dt><dd id="wikiWeight"></dd></div>
+              <div><dt>Species in circulation (all variants)</dt><dd id="wikiCount"></dd></div>
+              <div><dt>Adjusted species weight</dt><dd id="wikiWeight"></dd></div>
               <div><dt>Chance when a companion appears</dt><dd id="wikiChance"></dd></div>
             </dl>
-            <p class="status">Odds are approximate and based on current circulation, without an equipped companion bonus. Actual odds can be affected by the spawning player's equipped companion.</p>
+            <p class="status">Odds are approximate and based on current species circulation, without player bonuses or the channel aura. The normal page shows species odds; variant pages include the separate variant roll. Actual odds can be affected by the channel aura and the triggering player's skill and prestige bonuses.</p>
+            <section id="wikiRawSection" class="hidden">
+              <h3>Detailed encounter breakdown</h3>
+              <p class="status">Baseline selection weights with no player bonuses. The percentage is conditional on a companion appearing.</p>
+              <dl id="wikiRawDetails" class="companion-stats"></dl>
+              <h4>Equipped bonus details</h4>
+              <dl id="wikiBonusDetails" class="companion-stats"></dl>
+            </section>
+            <p id="wikiSettingStatus" class="status" role="status"></p>
           </article>
           <button id="wikiRetry" class="btn hidden" type="button">Retry</button>
         </div>
       </main>
     </div>
     <script src="/scripts/nav.js"></script>
+    <script src="/scripts/detailed-overview.js"></script>
     <script src="/scripts/companion-wiki.js"></script>
   </body>
 </html>

@@ -19,6 +19,19 @@ export interface ConsumableBonus {
     readonly durationMinutes: number;
 }
 
+export function describeConsumableBonus(item: Item): string | null {
+    const bonus = item.consumableBonus;
+    if (!bonus) return null;
+
+    switch (bonus.type) {
+        case "scavengeRarity":
+            return `Increases Rare-or-better item weights by ${bonus.multiplier}×`;
+        case "extraFindChance":
+            return `Adds a ${Math.round(bonus.multiplier * 100)}% chance to find an extra item`;
+    }
+    throw new Error(`Unsupported consumable bonus: ${bonus.type}`);
+}
+
 export type Recipe = ReadonlyMap<Item, number>;
 
 const rarityRanks = Object.values(Rarity);

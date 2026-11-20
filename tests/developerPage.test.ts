@@ -25,7 +25,7 @@ describe("developer dashboard page", () => {
             if (!nodes.has(selector)) nodes.set(selector, new Element());
             return nodes.get(selector)!;
         };
-        const settings = { chance: true, rewards: false, gambling: false, lootboxes: false };
+        const settings = { chance: true, rewards: false, gambling: false, lootboxes: false, reward_dm: false };
         const entry = {
             timestamp: "2026-01-01T00:00:00.000Z", topic: "chance", username: "<img src=x>",
             userId: "123", guild: "Example server", channel: "general", message: "Chance: 1/1000",
@@ -45,8 +45,9 @@ describe("developer dashboard page", () => {
             fetch, window: { setInterval }, console, Date, encodeURIComponent,
         });
         runInContext(readFileSync("public/scripts/developer.js", "utf8"), context);
-        await vi.waitFor(() => expect(querySelector("#debugSettings").children).toHaveLength(4));
+        await vi.waitFor(() => expect(querySelector("#debugSettings").children).toHaveLength(5));
         expect(querySelector("#debugSettings").children[3].children[0].textContent).toBe("Lootbox chances and rewards");
+        expect(querySelector("#debugSettings").children[4].children[0].textContent).toBe("Developer message reward DMs");
         const logs = querySelector("#debugLogs").children;
         expect(logs).toHaveLength(1);
         expect(logs[0].children[1].textContent).toBe("User: <img src=x> (123) · Server: Example server · Channel: #general");

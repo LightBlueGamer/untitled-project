@@ -62,6 +62,7 @@ describe("lootbox command", () => {
 
     test.each([
         [{ type: "companion" as const, key: "mossprout" }, "companion Mossprout"],
+        [{ type: "companion" as const, key: "mossprout~gold" }, "companion Gold Mossprout"],
         [{ type: "boost" as const, bonus: "lootboxFind" as const, multiplier: 1.2, durationMinutes: 30 }, "boost item and companion lootbox reward odds x1.20 for 30 minutes"],
     ])("logs an opened lootbox reward", async (reward, description) => {
         vi.spyOn(Player, "get").mockResolvedValue(new Player("Test", "1"));

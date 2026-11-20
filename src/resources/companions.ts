@@ -173,8 +173,78 @@ for (const [key, companion] of Object.entries(createAdditionalCompanions())) {
 
 export const companions: Readonly<Record<string, Companion>> = catalog;
 
+export const companionVariants = {
+    silver: { name: "Silver", multiplier: 1.1, denominator: 1_000 },
+    gold: { name: "Gold", multiplier: 1.25, denominator: 5_000 },
+    shimmering: { name: "Shimmering", multiplier: 1.5, denominator: 25_000 },
+    rainbow: { name: "Rainbow", multiplier: 2, denominator: 50_000 },
+} as const;
+export type CompanionVariant = keyof typeof companionVariants;
+
+function isCompanionVariant(value: string): value is CompanionVariant {
+    return Object.hasOwn(companionVariants, value);
+}
+
+export function companionIdentity(key: string): { baseKey: string; variant: CompanionVariant | null } | null {
+    const [baseKey, variant, ...extra] = key.split("~");
+    if (extra.length || !Object.hasOwn(companions, baseKey)) return null;
+    if (variant === undefined) return { baseKey, variant: null };
+    if (!isCompanionVariant(variant)) return null;
+    return { baseKey, variant };
+}
+
+export function rollCompanionVariant(key: string, random: () => number = Math.random): string {
+    if (!Object.hasOwn(companions, key)) throw new Error(`Unknown companion: ${key}`);
+    const roll = random();
+    if (!Number.isFinite(roll) || roll < 0 || roll >= 1) throw new Error("Invalid companion variant roll");
+    let boundary = 0;
+    for (const variant of ["rainbow", "shimmering", "gold", "silver"] as const) {
+        boundary += 1 / companionVariants[variant].denominator;
+        if (roll < boundary) return `${key}~${variant}`;
+    }
+    return key;
+}
+
+function scaledBonus(bonus: CompanionBonus, multiplier: number): CompanionBonus {
+    if ("multiplier" in bonus) {
+        return { ...bonus, multiplier: Number((1 + (bonus.multiplier - 1) * multiplier).toPrecision(12)) };
+    }
+    return { ...bonus, amount: Number((bonus.amount * multiplier).toPrecision(12)) };
+}
+
+function describeBonus(bonus: CompanionBonus): string {
+    switch (bonus.type) {
+        case "experienceMultiplier": return `${Number(((bonus.multiplier - 1) * 100).toPrecision(8))}% more XP`;
+        case "balanceMultiplier": return `${Number(((bonus.multiplier - 1) * 100).toPrecision(8))}% more money`;
+        case "casinoPayoutMultiplier": return `${Number(((bonus.multiplier - 1) * 100).toPrecision(8))}% more casino payouts`;
+        case "rareEncounterWeightMultiplier": return `${bonus.multiplier}× Rare-or-higher encounter weights`;
+        case "experienceFlat": return `+${bonus.amount} XP`;
+        case "balanceFlat": return `+$${bonus.amount}`;
+        case "skillPointsFlat": return `+${bonus.amount} skill points per level`;
+    }
+}
+
 export function getCompanion(key: string): Companion | undefined {
-    return Object.hasOwn(companions, key) ? companions[key] : undefined;
+    const identity = companionIdentity(key);
+    if (!identity) return undefined;
+    const base = companions[identity.baseKey];
+    if (!identity.variant) return base;
+    const variant = companionVariants[identity.variant];
+    const bonus = scaledBonus(base.bonus, variant.multiplier);
+    const stat = (value: number) => Number((value * variant.multiplier).toPrecision(12));
+    return {
+        ...base,
+        name: `${variant.name} ${base.name}`,
+        description: `Base: ${base.description} ${variant.name} bonus: ${describeBonus(bonus)}.`,
+        stats: {
+            HP: stat(base.stats.HP),
+            DMG: stat(base.stats.DMG),
+            DEF: stat(base.stats.DEF),
+            SPD: stat(base.stats.SPD),
+            CRIT: stat(base.stats.CRIT),
+        },
+        bonus,
+    };
 }
 
 export type CompanionReward = "experience" | "balance" | "casino" | "skillPoints";

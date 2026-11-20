@@ -5,6 +5,7 @@ import {
 import Player from "../../classes/Player.js";
 import { equipCompanion, unequipCompanion } from "../../companionStorage.js";
 import { getCompanion } from "../../resources/companions.js";
+import { replacementPrompt } from "../equipmentInteractions.js";
 
 const pageSize = 10;
 
@@ -75,11 +76,15 @@ export default {
             const result = subcommand === "unequip"
                 ? await unequipCompanion(interaction.user.id, key)
                 : await equipCompanion(interaction.user.id, key);
+            if (result === "full") {
+                await interaction.editReply(await replacementPrompt("companion", interaction.user.id, key));
+                return;
+            }
             const messages = {
                 equipped: `Equipped ${companion.name}! ${companion.description}`,
                 unowned: "You do not own that companion.",
                 "already-equipped": "That companion is already equipped.",
-                full: "All companion slots are full. Use /companion unequip first.",
+                stale: "Your equipment changed. Please try again.",
                 unequipped: `Unequipped ${companion.name}.`,
                 "not-equipped": "That companion is not equipped.",
             };

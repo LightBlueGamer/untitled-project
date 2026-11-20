@@ -68,6 +68,12 @@ export async function initDatabase(): Promise<void> {
         )
     `);
         await client.query(`
+        CREATE TABLE IF NOT EXISTS user_preferences (
+            user_id TEXT PRIMARY KEY,
+            detailed_overview BOOLEAN NOT NULL DEFAULT false
+        )
+    `);
+        await client.query(`
             INSERT INTO debug_settings (topic, scope)
             SELECT DISTINCT topic, 'global' FROM debug_settings WHERE scope <> 'global'
             ON CONFLICT DO NOTHING

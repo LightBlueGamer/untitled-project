@@ -5,6 +5,7 @@ import { getPlayerItems, getPlayerScavengeState } from "../../itemStorage.js";
 import { CraftableItem, items, tools } from "../../resources/items.js";
 import { getLootboxInventory } from "../../lootboxStorage.js";
 import { describeLootboxBoost } from "../../resources/lootboxes.js";
+import { getCompanionTeam } from "../../teamStorage.js";
 
 export default {
     name: "autoCompleteInteraction",
@@ -12,6 +13,20 @@ export default {
     async execute(interaction: AutocompleteInteraction) {
         try {
             const search = interaction.options.getFocused().toLowerCase();
+            if (interaction.commandName === "team") {
+                if (interaction.options.getSubcommand() !== "add") return;
+                const player = await Player.findById(interaction.user.id);
+                const members = player ? await getCompanionTeam(player.id) : [];
+                const choices = (player?.companions ?? []).flatMap(({ key, quantity }) => {
+                    const companion = getCompanion(key);
+                    const name = companion?.name ?? `${key} (retired)`;
+                    const available = quantity - members.filter(member => member === key).length;
+                    if (available <= 0 || !`${name} ${key}`.toLowerCase().includes(search)) return [];
+                    return [{ name: `${name} · ${available} available`.slice(0, 100), value: key }];
+                }).slice(0, 25);
+                await interaction.respond(choices);
+                return;
+            }
             if (interaction.commandName === "lootbox") {
                 const action = interaction.options.getSubcommand();
                 const { boxes, boosts } = await getLootboxInventory(interaction.user.id);

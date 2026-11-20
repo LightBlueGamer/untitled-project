@@ -79,6 +79,7 @@ describe("item pages", () => {
             "itemPrice", "itemOdds", "itemCirculation", "itemScavenge", "itemRecipeSection", "itemRecipe",
             "itemUsedInSection", "itemUsedIn",
             "itemToolBonusSection", "itemToolBonusHeading", "itemToolBonus", "itemToolRulesSection", "itemToolRules",
+            "itemRawSection", "itemRawDetails", "itemSettingStatus", "itemPinRecipe", "itemPinStatus",
         ];
         const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
         const fetch = vi.fn()
@@ -95,9 +96,11 @@ describe("item pages", () => {
                     toolsWithBonus: [], blacklistTools: [],
                     toolBonus: "1.8× chance weight for Material items",
                 }),
-            });
+            })
+            .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ recipes: [], protectItems: false }) })
+            .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ recipes: [{ key: "iron_pick" }], protectItems: false }) });
         const context = createContext({
-            fetch, URLSearchParams, location: { search: "?key=iron_pick" },
+            fetch, URLSearchParams, location: { search: "?key=iron_pick" }, window: { detailedOverviewEnabled: vi.fn().mockResolvedValue(false) },
             document: {
                 querySelector: (selector: string) => nodes[selector.slice(1)],
                 createElement: () => new Element(),
@@ -123,6 +126,12 @@ describe("item pages", () => {
         expect(nodes.itemUsedIn.children[0].children[0].textContent).toBe("Better Pick");
         expect(nodes.itemUsedIn.children[0].className).toBe("item-recipe-card");
         expect(nodes.itemUsedIn.children[0].children[1].textContent).toBe("2 required");
+        await vi.waitFor(() => expect(nodes.itemPinRecipe.textContent).toBe("Pin recipe"));
+        nodes.itemPinRecipe.listeners.click();
+        await vi.waitFor(() => expect(nodes.itemPinRecipe.textContent).toBe("Unpin recipe"));
+        expect(fetch).toHaveBeenCalledWith("/api/items/pins", expect.objectContaining({
+            method: "POST", body: '{"action":"pin","recipe":"iron_pick"}',
+        }));
     });
 
     test("hides the used-in section when no recipes use an item", async () => {
@@ -130,7 +139,7 @@ describe("item pages", () => {
             "itemStatus", "itemDetails", "itemRetry", "itemName", "itemType", "itemDescription",
             "itemPrice", "itemOdds", "itemCirculation", "itemScavenge", "itemRecipeSection", "itemRecipe",
             "itemUsedInSection", "itemUsedIn", "itemToolBonusSection", "itemToolBonusHeading", "itemToolBonus",
-            "itemToolRulesSection", "itemToolRules",
+            "itemToolRulesSection", "itemToolRules", "itemRawSection", "itemRawDetails", "itemSettingStatus", "itemPinRecipe", "itemPinStatus",
         ];
         const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
         const context = createContext({
@@ -139,11 +148,68 @@ describe("item pages", () => {
                 circulation: "0", canScavenge: true, recipe: [], usedIn: [], toolsWithBonus: [], blacklistTools: [],
             }) }),
             URLSearchParams, location: { search: "?key=relic" },
+            window: { detailedOverviewEnabled: vi.fn().mockResolvedValue(false) },
             document: { querySelector: (selector: string) => nodes[selector.slice(1)], createElement: () => new Element() },
         });
         runInContext(readFileSync("public/scripts/item.js", "utf8"), context);
         await vi.waitFor(() => expect(nodes.itemName.textContent).toBe("Relic"));
         expect(nodes.itemUsedIn.children).toHaveLength(0);
         expect(nodes.itemUsedInSection.classList.toggle).toHaveBeenCalledWith("hidden", true);
+    });
+
+    test("renders styled item calculations and relevant effect values when enabled", async () => {
+        const names = [
+            "itemStatus", "itemDetails", "itemRetry", "itemName", "itemType", "itemDescription", "itemPrice",
+            "itemOdds", "itemCirculation", "itemScavenge", "itemRecipeSection", "itemRecipe", "itemUsedInSection",
+            "itemUsedIn", "itemToolBonusSection", "itemToolBonusHeading", "itemToolBonus", "itemToolRulesSection",
+            "itemToolRules", "itemRawSection", "itemRawDetails", "itemSettingStatus", "itemEffectDetails", "itemEffectDetailsSection", "itemPinRecipe", "itemPinStatus",
+        ];
+        const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
+        const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({
+            name: "Ore", rarity: "Common", category: "Material", description: "", price: 10,
+            circulation: "10", canScavenge: true, recipe: [], usedIn: [], toolsWithBonus: [], blacklistTools: [],
+            rawDetails: {
+                key: "ore", baseWeight: 100, adjustedWeight: 90, totalWeight: 900,
+                probabilityPercent: 10, baseScavengeExperience: 20,
+                toolBonus: { type: "categoryWeightMultiplier", category: "Material", multiplier: 1.8 },
+                consumableBonus: null,
+            },
+        }) });
+        const context = createContext({
+            fetch, URLSearchParams, location: { search: "?key=ore" }, window: {},
+            document: { querySelector: (selector: string) => nodes[selector.slice(1)], createElement: () => new Element() },
+        });
+        runInContext(readFileSync("public/scripts/detailed-overview.js", "utf8"), context);
+        context.window.detailedOverviewEnabled = vi.fn().mockResolvedValue(true);
+        runInContext(readFileSync("public/scripts/item.js", "utf8"), context);
+        await vi.waitFor(() => expect(nodes.itemRawDetails.children).toHaveLength(6));
+        const values = Object.fromEntries(nodes.itemRawDetails.children.map(row => [row.children[0].textContent, row.children[1].textContent]));
+        expect(values).toMatchObject({
+            "Item ID": "ore", "Base weight": "100", "Adjusted weight": "90",
+            "Total selection weight": "900", "Chance per selection": "10%", "Base XP per item": "20 XP",
+        });
+        expect(nodes.itemEffectDetails.children.map(row => row.children.map(child => child.textContent))).toEqual([
+            ["Tool affects", "Material items"], ["Tool weight multiplier", "1.8×"],
+        ]);
+        expect(nodes.itemEffectDetailsSection.classList.toggle).toHaveBeenCalledWith("hidden", false);
+        expect(runInContext('itemEffectDetails({ toolBonus: null, consumableBonus: { type: "extraFindChance", multiplier: 0.05, durationMinutes: 30 } })', context))
+            .toEqual([["Extra item chance added", "5%"], ["Effect duration", "30 minutes"]]);
+        expect(nodes.itemRawSection.classList.remove).toHaveBeenCalledWith("hidden");
+        expect(fetch).toHaveBeenCalledWith("/api/items/ore?details=1", { cache: "no-store" });
+
+        fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({
+            name: "Crafted", rarity: "Rare", category: "Tool", description: "", price: 10,
+            circulation: "0", canScavenge: false, recipe: [], usedIn: [], toolsWithBonus: [], blacklistTools: [],
+            rawDetails: {
+                key: "crafted", baseWeight: 0, adjustedWeight: 0, totalWeight: 900,
+                probabilityPercent: 0, baseScavengeExperience: null, toolBonus: null, consumableBonus: null,
+            },
+        }) });
+        await runInContext("loadItem()", context);
+        const craftedValues = Object.fromEntries(nodes.itemRawDetails.children.map(row => [row.children[0].textContent, row.children[1].textContent]));
+        expect(craftedValues["Base XP per item"]).toBe("Not scavengable");
+        expect(craftedValues["Chance per selection"]).toBe("0%");
+        expect(nodes.itemEffectDetails.children).toHaveLength(0);
+        expect(nodes.itemEffectDetailsSection.classList.toggle).toHaveBeenLastCalledWith("hidden", true);
     });
 });

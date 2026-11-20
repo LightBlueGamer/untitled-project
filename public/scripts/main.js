@@ -5,11 +5,17 @@ let currentPage = 1;
 let currentUser = null;
 let profileId = null;
 let salePending = false;
+let equipmentPending = false;
+let equipmentProfileVersion = 0;
 let profileTab = 'overview';
 let skillFrameProfile = null;
-const profileTabs = ['overview', 'companions', 'items', 'boosts', 'skills', 'settings'];
+const profileTabs = ['overview', 'companions', 'team', 'items', 'boosts', 'skills', 'settings'];
 let boostRequest = 0;
 let boostExpiryTimer = null;
+let detailSettingsRequest = 0;
+let detailSettingsSaving = false;
+let teamRequest = 0;
+let teamPending = false;
 
 window.addEventListener('message', event => {
   const frame = $('#profileSkillFrame');
@@ -284,6 +290,8 @@ function selectProfileTab(tab, focus = false) {
   }
   if (focus) $(`#profileTab-${tab}`).focus();
   if (tab === 'boosts' && profileId) void loadProfileBoosts(profileId);
+  if (tab === 'team' && profileId) void loadProfileTeam(profileId);
+  if (tab === 'settings' && profileId) void loadDetailedOverviewSetting(profileId);
   if (tab === 'skills' && skillFrameProfile !== profileId) {
     const tree = currentUser?.id === profileId
       ? '/skills?embed=1'
@@ -298,12 +306,21 @@ function selectProfileTab(tab, focus = false) {
 
 async function loadProfile(id, fresh = false) {
   if (profileId !== id) {
+    equipmentProfileVersion++;
     boostRequest++;
+    teamRequest++;
     window.clearTimeout(boostExpiryTimer);
     $('#profileBoosts').textContent = 'Open this tab to load active boosts.';
+    $('#profileTeamContent').textContent = 'Open this tab to load the team.';
+    $('#profileTeamStatus').textContent = '';
     skillFrameProfile = null;
     $('#profileSkillFrame').src = 'about:blank';
     profileTab = 'overview';
+    $('#profileCompanionEquipmentConfirm').replaceChildren();
+    $('#profileToolEquipmentConfirm').replaceChildren();
+    $('#profileCompanionEquipmentStatus').textContent = '';
+    $('#profileCompanionTeamStatus').textContent = '';
+    $('#profileToolEquipmentStatus').textContent = '';
     selectProfileTab('overview');
   }
   profileId = id;
@@ -316,7 +333,12 @@ async function loadProfile(id, fresh = false) {
   $('#profileEquippedTools').textContent = '';
   $('#profileItemBonuses').textContent = '';
   $('#profileSaleStatus').textContent = '';
+  $('#profileUseStatus').textContent = '';
+  $('#profileBulkSale').classList.add('hidden');
   $('#profileNameForm').classList.add('hidden');
+  $('#profileDetailSettings').classList.add('hidden');
+  $('#profileRecipePins').classList.add('hidden');
+  $('#protectRecipeItems').disabled = true;
   $('#profileNameStatus').textContent = '';
   $('#profileAuctionNotice').classList.add('hidden');
   try {
@@ -379,6 +401,7 @@ async function loadProfile(id, fresh = false) {
       $('#profileTab-settings').classList.remove('hidden');
       $('#profileNameInput').value = p.name || '';
       $('#profileNameForm').classList.remove('hidden');
+      $('#profileDetailSettings').classList.remove('hidden');
       void loadProfileAuctionNotifications(id);
     }
     $('#openSkillTree').href = ownProfile ? '/skills' : `/skills?player=${encodeURIComponent(p.id)}`;
@@ -393,6 +416,54 @@ async function loadProfile(id, fresh = false) {
       $('#profileItems').textContent = 'Could not load inventory because the profile could not be loaded.';
       $('#profileBoosts').textContent = 'Could not load boosts because the profile could not be loaded.';
     }
+  }
+}
+
+async function loadDetailedOverviewSetting(id) {
+  if (detailSettingsSaving) return;
+  const request = ++detailSettingsRequest;
+  const input = $('#detailedOverview');
+  input.disabled = true;
+  $('#detailedOverviewStatus').textContent = 'Loading setting…';
+  try {
+    const response = await fetch(`${API_BASE}/me/settings`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    const data = await response.json();
+    if (profileId !== id || request !== detailSettingsRequest) return;
+    input.checked = data.detailedOverview;
+    input.disabled = false;
+    $('#detailedOverviewStatus').textContent = '';
+  } catch (error) {
+    if (profileId === id && request === detailSettingsRequest) $('#detailedOverviewStatus').textContent = `Could not load setting. ${error.message}`;
+  }
+}
+
+async function saveDetailedOverviewSetting() {
+  if (!currentUser || profileId !== currentUser.id) return;
+  const id = profileId;
+  const input = $('#detailedOverview');
+  const enabled = input.checked;
+  detailSettingsRequest++;
+  detailSettingsSaving = true;
+  input.disabled = true;
+  $('#detailedOverviewStatus').textContent = 'Saving…';
+  try {
+    const response = await fetch(`${API_BASE}/me/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ detailedOverview: enabled }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    if (profileId === id) $('#detailedOverviewStatus').textContent = 'Setting saved.';
+  } catch (error) {
+    if (profileId === id) {
+      input.checked = !enabled;
+      $('#detailedOverviewStatus').textContent = `Could not save setting. ${error.message}`;
+    }
+  } finally {
+    detailSettingsSaving = false;
+    if (profileId === id) input.disabled = false;
   }
 }
 
@@ -451,30 +522,309 @@ async function loadProfileItems(id) {
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     const data = await response.json();
     if (profileId !== id) return;
+    const ownProfile = currentUser?.id === id;
+    let pins = null;
+    if (ownProfile) {
+      $('#profileRecipePins').classList.remove('hidden');
+      $('#profileRecipePinsList').innerHTML = '';
+      $('#profileRecipePinsStatus').textContent = 'Loading pinned recipes…';
+      $('#protectRecipeItems').disabled = true;
+      try {
+        const pinResponse = await fetch('/api/items/pins', { cache: 'no-store' });
+        if (!pinResponse.ok) throw new Error(`Request failed (${pinResponse.status})`);
+        pins = await pinResponse.json();
+        if (!Array.isArray(pins.recipes) || typeof pins.protectItems !== 'boolean') throw new Error('Invalid recipe pin data.');
+        if (profileId !== id) return;
+        $('#protectRecipeItems').checked = pins.protectItems;
+        $('#protectRecipeItems').disabled = false;
+        $('#protectRecipeItemsStatus').textContent = '';
+        const missingRecipes = pins.recipes.some(recipe => !Array.isArray(recipe.ingredients));
+        $('#profileRecipePinsStatus').textContent = `${pins.recipes.length}/3 recipes pinned.${missingRecipes ? ` A recipe is no longer available.${pins.protectItems ? ' Unpin it or disable protection to enable sales.' : ''}` : ''}`;
+        $('#profileRecipePinsList').innerHTML = pins.recipes.length ? `<ul class="item-recipe-list">${pins.recipes.map(recipe =>
+          `<li class="item-recipe-card rarity-retired"><div><a class="item-recipe-name" href="/item?key=${encodeURIComponent(recipe.key)}">${esc(recipe.name)}</a>
+          <p>${recipe.ingredients ? recipe.ingredients.map(ingredient => `${esc(ingredient.name)} × ${fmt(ingredient.quantity)}`).join(', ') : 'Recipe no longer available.'}</p></div>
+          <button type="button" class="btn secondary-btn" data-unpin-recipe="${esc(recipe.key)}">Unpin</button></li>`).join('')}</ul>`
+          : '<p>Pin recipes from an item’s crafting recipe page.</p>';
+      } catch (error) {
+        if (profileId !== id) return;
+        pins = null;
+        $('#profileRecipePinsStatus').textContent = `Could not load pinned recipes. Selling is unavailable. ${error.message}`;
+        $('#protectRecipeItemsStatus').textContent = `Could not load setting. ${error.message}`;
+      }
+    }
+    const ingredients = new Set(pins?.recipes.flatMap(recipe => (recipe.ingredients ?? []).map(ingredient => ingredient.key)) ?? []);
+    const saleSettingsKnown = pins && (!pins.protectItems || pins.recipes.every(recipe => Array.isArray(recipe.ingredients)));
     $('#profileBackpack').textContent = `${data.backpack.name}: ${data.backpack.used}/${data.backpack.capacity} slots used`;
     $('#profileLootboxes').textContent = `Lootboxes: ${data.lootboxes.boxes} · Unused lootbox boosts: ${data.lootboxes.boosts}`;
     $('#profileEquippedTools').textContent = `Equipped tools (${data.equippedTools.length}/${data.toolSlots}): ${data.equippedTools.map(tool => tool.name).join(', ') || 'None'}`;
     $('#profileItemBonuses').textContent = 'See the Boosts tab for active temporary effects.';
+    $('#profileBulkSale').classList.add('hidden');
     $('#profileItems').innerHTML = data.items.length
       ? `<ul class="profile-collection-list">${data.items.map(item => {
         const name = esc(item.name);
         const rarity = String(item.rarity ?? '').toLowerCase();
-        const sellForm = currentUser?.id === id && Number.isSafeInteger(item.price) && item.price > 0
-          ? `<form class="profile-sell-form" data-item="${esc(item.key)}">
+        const equipped = data.equippedTools.some(tool => tool.key === item.key);
+        const equipmentButton = currentUser?.id === id && item.category === 'Tool'
+          ? equipmentControl('tool', item.key, item.name, equipped)
+          : '';
+        const ingredient = ingredients.has(item.key);
+        const sellable = ownProfile && saleSettingsKnown && !(pins.protectItems && ingredient) && Number.isSafeInteger(item.price) && item.price > 0;
+        const sellForm = sellable
+          ? `<form class="profile-sell-form" data-item="${esc(item.key)}" data-price="${item.price}">
               <label>Quantity <input type="number" name="quantity" min="1" max="${item.quantity}" step="1" value="1" required></label>
-              <button type="submit" class="btn"${salePending ? ' disabled' : ''}>Sell for $${item.price.toLocaleString()} each</button>
+              <button type="submit" class="btn">Sell for $${item.price.toLocaleString()} each</button>
             </form>`
           : '';
-        return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
+        const useButton = currentUser?.id === id && item.usable
+          ? `<button type="button" class="btn secondary-btn profile-use-button" data-use-item="${esc(item.key)}">Use ${name}</button>`
+          : '';
+        return `<li class="profile-collection-card${sellable ? ' profile-sale-card' : ''} rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
+          ${sellable ? `<button type="button" class="profile-sale-select-button" aria-label="Select ${name} for sale" aria-pressed="false" aria-keyshortcuts="Control+A Meta+A"></button>` : ''}
           <a class="profile-collection-name" href="/item?key=${encodeURIComponent(item.key)}">${name}</a>
+          ${ingredient ? '<span title="Needed for a pinned recipe" aria-label="Needed for a pinned recipe">⭐</span>' : ''}
           <span class="profile-collection-kind">${esc(item.category ?? 'Unknown')}</span>
-          <span class="profile-collection-count">${fmt(item.quantity)} owned</span>
+          <span class="profile-collection-count">${fmt(item.quantity)} owned${equipped ? ' · Equipped' : ''}</span>
+          ${item.effect ? `<p class="profile-collection-effect">${esc(item.effect)}</p>` : ''}
+          ${equipmentButton}
+          ${useButton}
           ${sellForm}
         </li>`;
       }).join('')}</ul>`
       : '<p>No items yet. Use <code>/scavenge</code> to find some.</p>';
   } catch (error) {
     if (profileId === id) $('#profileItems').textContent = `Could not load item inventory. ${error.message}`;
+  }
+}
+
+async function updateRecipePins(body) {
+  const id = profileId;
+  if (!currentUser || currentUser.id !== id) return;
+  $('#protectRecipeItems').disabled = true;
+  try {
+    const response = await fetch('/api/items/pins', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    if (profileId === id) await loadProfileItems(id);
+  } catch (error) {
+    if (profileId === id) {
+      await loadProfileItems(id);
+      $('#profileRecipePinsStatus').textContent = `Could not update pinned recipes. ${error.message}`;
+      $('#protectRecipeItemsStatus').textContent = `Could not update setting. ${error.message}`;
+    }
+  }
+}
+
+$('#protectRecipeItems').addEventListener('change', () => {
+  void updateRecipePins({ action: 'protection', protectItems: $('#protectRecipeItems').checked });
+});
+$('#profileRecipePinsList').addEventListener('click', event => {
+  const button = event.target.closest('button[data-unpin-recipe]');
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  void updateRecipePins({ action: 'unpin', recipe: button.dataset.unpinRecipe });
+});
+
+function selectedSaleForms() {
+  return [...$('#profileItems').querySelectorAll('.profile-sale-select-button[aria-pressed="true"]')]
+    .map(button => button.closest('.profile-sale-card').querySelector('.profile-sell-form'));
+}
+
+function updateSaleSelection() {
+  const forms = selectedSaleForms();
+  const button = $('#sellSelectedItems');
+  $('#profileBulkSale').classList.toggle('hidden', forms.length === 0);
+  let total = 0;
+  let valid = true;
+  for (const form of forms) {
+    const quantity = Number(form.elements.quantity.value);
+    const maximum = Number(form.elements.quantity.max);
+    const price = Number(form.dataset.price);
+    const value = quantity * price;
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > maximum ||
+        !Number.isSafeInteger(value) || !Number.isSafeInteger(total + value)) {
+      valid = false;
+      break;
+    }
+    total += value;
+  }
+  button.disabled = salePending || !valid;
+  button.textContent = valid ? `Sell selected items · $${total.toLocaleString()}` : 'Sell selected items · Check quantities';
+}
+
+function setSaleSelection(button, selected) {
+  button.setAttribute('aria-pressed', String(selected));
+  button.closest('.profile-sale-card').classList.toggle('is-selected', selected);
+}
+
+function toggleSaleSelection(event) {
+  const button = event.target.closest('.profile-sale-select-button');
+  if (!button || salePending || currentUser?.id !== profileId) return;
+  setSaleSelection(button, button.getAttribute('aria-pressed') !== 'true');
+  updateSaleSelection();
+}
+
+function selectAllSaleItems(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'a' ||
+      profileTab !== 'items' || $('#profileView').classList.contains('hidden') ||
+      !currentUser || currentUser.id !== profileId || salePending ||
+      event.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+  const buttons = $('#profileItems').querySelectorAll('.profile-sale-select-button');
+  if (!buttons.length) return;
+  event.preventDefault();
+  buttons.forEach(button => setSaleSelection(button, true));
+  updateSaleSelection();
+}
+
+async function useProfileItem(event) {
+  const button = event.target.closest('button[data-use-item]');
+  const id = profileId;
+  if (!button || salePending || !currentUser || currentUser.id !== id) return;
+  const version = equipmentProfileVersion;
+  salePending = true;
+  button.disabled = true;
+  $('#profileUseStatus').textContent = 'Using item…';
+  try {
+    let message;
+    try {
+      const response = await fetch('/api/items/use', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ item: button.dataset.useItem }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      message = `Used ${data.item}: ${data.effect} for ${data.durationMinutes} minutes. See Boosts for active effects.`;
+    } catch (error) {
+      message = `Use could not be confirmed: ${error.message}. Check your inventory before trying again.`;
+    }
+    if (profileId !== id || equipmentProfileVersion !== version) return;
+    await loadProfile(id, true);
+    if (profileId === id && equipmentProfileVersion === version) $('#profileUseStatus').textContent = message;
+  } finally {
+    salePending = false;
+    button.disabled = false;
+  }
+}
+
+async function sellSelectedProfileItems() {
+  const id = profileId;
+  if (salePending || !currentUser || currentUser.id !== id) return;
+  const version = equipmentProfileVersion;
+  const forms = selectedSaleForms();
+  if (!forms.length) {
+    $('#profileSaleStatus').textContent = 'Select at least one item to sell.';
+    return;
+  }
+  const selections = forms.map(form => ({ item: form.dataset.item, quantity: Number(form.elements.quantity.value),
+    maximum: Number(form.elements.quantity.max) }));
+  if (selections.some(entry => !Number.isSafeInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > entry.maximum)) {
+    $('#profileSaleStatus').textContent = 'Choose a whole number between 1 and the number you own for each selected item.';
+    return;
+  }
+  const button = $('#sellSelectedItems');
+  salePending = true;
+  button.disabled = true;
+  $('#profileSaleStatus').textContent = 'Selling selected items…';
+  try {
+    let message;
+    try {
+      const response = await fetch('/api/items/sell-batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ items: selections.map(({ item, quantity }) => ({ item, quantity })) }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      const unequipped = data.items.filter(item => item.unequipped).map(item => item.item);
+      const sold = data.items.map(item => `${item.quantity} × ${item.item}`).join(', ');
+      message = `Sold ${sold} for $${Number(data.proceeds).toLocaleString()}.${unequipped.length ? ` Unequipped: ${unequipped.join(', ')}.` : ''}`;
+    } catch (error) {
+      message = `Sale could not be confirmed: ${error.message}. Check your inventory before trying again.`;
+    }
+    if (profileId !== id || equipmentProfileVersion !== version) return;
+    await loadPlayers(true);
+    if (profileId !== id || equipmentProfileVersion !== version) return;
+    await loadProfile(id, true);
+    if (profileId === id && equipmentProfileVersion === version) $('#profileSaleStatus').textContent = message;
+  } finally {
+    salePending = false;
+    button.disabled = false;
+  }
+}
+
+function equipmentControl(kind, key, name, equipped) {
+  return `<button type="button" class="btn secondary-btn profile-equipment-button"
+    data-equipment-kind="${kind}" data-equipment-key="${esc(key)}" data-equipment-name="${esc(name)}"
+    data-equipment-action="${equipped ? 'unequip' : 'equip'}">${equipped ? 'Unequip' : 'Equip'}</button>`;
+}
+
+function showEquipmentConfirmation(kind, key, name, equipped) {
+  const panel = kind === 'companion' ? $('#profileCompanionEquipmentConfirm') : $('#profileToolEquipmentConfirm');
+  if (!Array.isArray(equipped) || !equipped.length) {
+    throw new Error('Equipment changed. Refresh your profile and try again.');
+  }
+  panel.innerHTML = `<div class="profile-equipment-confirm">
+    <p>All ${kind} slots are full. Confirm which equipped ${kind} to replace with <strong>${esc(name)}</strong>:</p>
+    ${equipped.map(old => `<button type="button" class="btn secondary-btn"
+      data-equipment-kind="${kind}" data-equipment-key="${esc(key)}" data-equipment-name="${esc(name)}"
+      data-equipment-action="replace" data-equipment-replace="${esc(old.key)}">Replace ${esc(old.name)}</button>`).join(' ')}
+    <button type="button" class="btn secondary-btn" data-equipment-kind="${kind}"
+      data-equipment-action="cancel">Cancel</button></div>`;
+  panel.querySelector('button')?.focus();
+}
+
+async function changeProfileEquipment(event) {
+  const button = event.target.closest('button[data-equipment-action]');
+  if (!button) return;
+  const { equipmentKind: kind, equipmentAction: action, equipmentKey: key, equipmentName: name, equipmentReplace: replace } = button.dataset;
+  const id = profileId;
+  if (!currentUser || currentUser.id !== id || !['companion', 'tool'].includes(kind)) return;
+  const version = equipmentProfileVersion;
+  const panel = kind === 'companion' ? $('#profileCompanionEquipmentConfirm') : $('#profileToolEquipmentConfirm');
+  const status = kind === 'companion' ? $('#profileCompanionEquipmentStatus') : $('#profileToolEquipmentStatus');
+  if (action === 'cancel') {
+    if (!equipmentPending) panel.replaceChildren();
+    return;
+  }
+  if (equipmentPending || !['equip', 'unequip', 'replace'].includes(action)) return;
+  if (action !== 'replace') panel.replaceChildren();
+  equipmentPending = true;
+  button.disabled = true;
+  status.textContent = 'Updating equipment…';
+  try {
+    let message;
+    try {
+      const response = await fetch('/api/equipment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ kind, action: action === 'replace' ? 'equip' : action, key,
+          ...(action === 'replace' ? { replace } : {}) }),
+      });
+      const data = await response.json();
+      if (profileId !== id || equipmentProfileVersion !== version) return;
+      if (response.status === 409 && data.status === 'full' && action === 'equip') {
+        showEquipmentConfirmation(kind, key, name, data.equipped);
+        status.textContent = '';
+        return;
+      }
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      panel.replaceChildren();
+      message = `${action === 'unequip' ? 'Unequipped' : 'Equipped'} ${name}.`;
+    } catch (error) {
+      if (profileId !== id || equipmentProfileVersion !== version) return;
+      panel.replaceChildren();
+      message = `Could not confirm equipment change: ${error.message}. Check your equipment before trying again.`;
+    }
+    if (profileId !== id || equipmentProfileVersion !== version) return;
+    await loadProfile(id, true);
+    if (profileId === id && equipmentProfileVersion === version) status.textContent = message;
+  } finally {
+    equipmentPending = false;
+    button.disabled = false;
   }
 }
 
@@ -611,11 +961,103 @@ async function loadProfileCompanions(id) {
           ${label}
           <span class="profile-collection-kind">${esc(companion.rarity ?? 'Retired')}</span>
           <span class="profile-collection-count">${fmt(companion.quantity)} owned${companion.equipped ? ' · Equipped' : ''}</span>
+          <p class="profile-collection-effect"><strong>Stats:</strong> ${formatCompanionStats(companion.stats)}</p>
+          ${companion.effect ? `<p class="profile-collection-effect"><strong>When equipped:</strong> ${esc(companion.effect)}</p>` : ''}
+          ${currentUser?.id === id && companion.name ? equipmentControl('companion', companion.key, companion.name, companion.equipped) : ''}
+          ${currentUser?.id === id ? `<button type="button" class="btn secondary-btn profile-team-button" data-team-companion="${esc(companion.key)}" aria-label="Add ${name} to team">Add to team</button>` : ''}
         </li>`;
       }).join('')}</ul>`
       : '<p>No companions yet.</p>';
   } catch (error) {
     if (profileId === id) $('#profileCompanions').textContent = `Could not load companions. ${error.message}`;
+  }
+}
+
+function formatCompanionStats(stats) {
+  return stats ? Object.entries(stats).map(([name, value]) => `${esc(name)} ${esc(value)}`).join(' · ') : 'Unavailable';
+}
+
+async function loadProfileTeam(id) {
+  const request = ++teamRequest;
+  const own = currentUser?.id === id;
+  $('#profileTeamContent').textContent = 'Loading team…';
+  try {
+    const response = await fetch(`/api/teams/${encodeURIComponent(id)}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    const data = await response.json();
+    let inventory = [];
+    if (own) {
+      const inventoryResponse = await fetch(`/api/companions/player/${encodeURIComponent(id)}`, { cache: 'no-store' });
+      if (!inventoryResponse.ok) throw new Error(`Could not load your companions (${inventoryResponse.status})`);
+      inventory = (await inventoryResponse.json()).companions;
+    }
+    if (profileId !== id || request !== teamRequest) return;
+    const counts = new Map();
+    for (const member of data.members) counts.set(member.key, (counts.get(member.key) ?? 0) + 1);
+    const available = inventory.filter(companion => companion.quantity > (counts.get(companion.key) ?? 0));
+    const members = data.members.map(member => {
+      const name = esc(member.name ?? `${member.key} (retired)`);
+      const rarity = String(member.rarity ?? '').toLowerCase();
+      const label = member.name ? `<a class="profile-collection-name" href="/companion?key=${encodeURIComponent(member.key)}">${name}</a>` : `<span class="profile-collection-name">${name}</span>`;
+      const stats = formatCompanionStats(member.stats);
+      return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
+        ${label}<span class="profile-collection-kind">${esc(member.rarity ?? 'Retired')} · Slot ${member.slot}</span>
+        <p class="profile-collection-effect">${stats}</p>
+        ${own ? `<button type="button" class="btn secondary-btn" data-team-remove="${member.slot}" data-team-key="${esc(member.key)}">Remove from team</button>` : ''}
+      </li>`;
+    }).join('');
+    const add = own ? `<div class="profile-team-add">
+      <label for="profileTeamChoice">Add a companion</label>
+      <select id="profileTeamChoice" ${!available.length || data.members.length >= data.capacity ? 'disabled' : ''}>
+        ${available.length ? available.map(companion => `<option value="${esc(companion.key)}">${esc(companion.name ?? `${companion.key} (retired)`)} (${fmt(companion.quantity - (counts.get(companion.key) ?? 0))} available)</option>`).join('') : '<option value="">No available companions</option>'}
+      </select>
+      <button type="button" class="btn" data-team-add ${!available.length || data.members.length >= data.capacity ? 'disabled' : ''}>Add to team</button>
+      <p class="profile-settings-hint">Companions on your team cannot be traded unless you own enough copies to keep on the team.</p>
+    </div>` : '';
+    $('#profileTeamContent').innerHTML = `<p>${data.members.length}/${data.capacity} companions</p>
+      ${members ? `<ol class="profile-collection-list">${members}</ol>` : '<p>No companions on this team yet.</p>'}${add}`;
+  } catch (error) {
+    if (profileId === id && request === teamRequest) $('#profileTeamContent').textContent = `Could not load the team. ${error.message}`;
+  }
+}
+
+async function changeProfileTeam(event) {
+  const button = event.target.closest('button[data-team-add], button[data-team-remove], button[data-team-companion]');
+  const id = profileId;
+  if (!button || teamPending || !currentUser || currentUser.id !== id) return;
+  const version = equipmentProfileVersion;
+  const fromCompanion = button.hasAttribute('data-team-companion');
+  const status = fromCompanion ? $('#profileCompanionTeamStatus') : $('#profileTeamStatus');
+  const body = fromCompanion
+    ? { action: 'add', key: button.dataset.teamCompanion }
+    : button.hasAttribute('data-team-add')
+    ? { action: 'add', key: $('#profileTeamChoice').value }
+    : { action: 'remove', slot: Number(button.dataset.teamRemove), key: button.dataset.teamKey };
+  if (!body.key) return;
+  teamPending = true;
+  teamRequest++;
+  button.disabled = true;
+  status.textContent = 'Updating team…';
+  try {
+    let message;
+    try {
+      const response = await fetch('/api/teams', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      message = body.action === 'add' ? 'Companion added to your team.' : 'Companion removed from your team.';
+    } catch (error) {
+      message = `Could not update team. ${error.message}`;
+    }
+    if (profileId !== id || equipmentProfileVersion !== version) return;
+    if (profileTab === 'team') await loadProfileTeam(id);
+    if (profileId === id && equipmentProfileVersion === version) status.textContent = message;
+  } finally {
+    teamPending = false;
+    button.disabled = false;
   }
 }
 
@@ -715,10 +1157,27 @@ $('#search').addEventListener('input', () => {
 $('#returnToLedger').addEventListener('click', showLeaderboard);
 $('#jumpToPlayer').addEventListener('click', jumpToCurrentPlayer);
 $('#profileItems').addEventListener('submit', sellProfileItem);
+$('#profileItems').addEventListener('click', toggleSaleSelection);
+$('#profileItems').addEventListener('input', event => {
+  if (event.target.matches('.profile-sell-form input[name="quantity"]')) updateSaleSelection();
+});
+$('#profileItems').addEventListener('click', changeProfileEquipment);
+$('#profileItems').addEventListener('click', useProfileItem);
+$('#sellSelectedItems').addEventListener('click', sellSelectedProfileItems);
+document.addEventListener('keydown', selectAllSaleItems);
+$('#profileCompanions').addEventListener('click', changeProfileEquipment);
+$('#profileCompanions').addEventListener('click', changeProfileTeam);
+$('#profileTeamContent').addEventListener('click', changeProfileTeam);
+$('#refreshProfileTeam').addEventListener('click', () => {
+  if (profileId) void loadProfileTeam(profileId);
+});
+$('#profileCompanionEquipmentConfirm').addEventListener('click', changeProfileEquipment);
+$('#profileToolEquipmentConfirm').addEventListener('click', changeProfileEquipment);
 $('#refreshProfileBoosts').addEventListener('click', () => {
   if (profileId) void loadProfileBoosts(profileId);
 });
 $('#profileNameForm').addEventListener('submit', saveProfileName);
+$('#detailedOverview').addEventListener('change', saveDetailedOverviewSetting);
 for (const [index, tab] of profileTabs.entries()) {
   $(`#profileTab-${tab}`).addEventListener('click', () => selectProfileTab(tab));
   $(`#profileTab-${tab}`).addEventListener('keydown', event => {

@@ -38,6 +38,24 @@ describe("scavenging", () => {
         expect(withPick[0]).toBeGreaterThan(withoutPick[0]);
     });
 
+    test("circulation changes normalized odds and preserves a minimum item weight", () => {
+        const player = new Player("Test", "1");
+        const candidates = [
+            { key: "wild_berries", item: items.wild_berries },
+            { key: "sunstone", item: items.sunstone },
+        ];
+        const base = calculateScavengeWeights(candidates, new Map(), [], player, []);
+        const scarce = calculateScavengeWeights(candidates, new Map([["wild_berries", 100]]), [], player, []);
+        const abundant = calculateScavengeWeights(candidates, new Map([["wild_berries", 9_900]]), [], player, []);
+        const capped = calculateScavengeWeights(candidates, new Map([["wild_berries", 100_000]]), [], player, []);
+        expect(scarce[0]).toBeCloseTo(base[0] / Math.sqrt(2));
+        expect(abundant[0]).toBeCloseTo(base[0] * 0.1);
+        expect(capped[0]).toBeCloseTo(abundant[0]);
+        expect(1 / scavengeOdds(scarce)[0]!).toBeLessThan(1 / scavengeOdds(base)[0]!);
+        expect(1 / scavengeOdds(abundant)[0]!).toBeLessThan(1 / scavengeOdds(scarce)[0]!);
+        expect(scarce[1]).toBe(base[1]);
+    });
+
     test("tool mastery adds a tool slot and cooldown responses show remaining time", () => {
         expect(new Player("Test", "1").toolSlots).toBe(1);
         expect(new Player("Test", "2", { skills: ["scavenging_efficiency", "rare_finder", "extra_find", "tool_mastery"] }).toolSlots)

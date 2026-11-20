@@ -2,6 +2,7 @@ import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } f
 import Player from "../../classes/Player.js";
 import { equipPlayerTool, getPlayerScavengeState, unequipPlayerTool } from "../../itemStorage.js";
 import { tools } from "../../resources/items.js";
+import { replacementPrompt } from "../equipmentInteractions.js";
 
 export default {
     devMode: false,
@@ -42,12 +43,16 @@ export default {
                     : `**${tool.name}** is not equipped.`);
                 return;
             }
-            const result = await equipPlayerTool(player.id, key, player.toolSlots);
+            const result = await equipPlayerTool(player.id, key);
+            if (result === "full") {
+                await interaction.editReply(await replacementPrompt("tool", player.id, key));
+                return;
+            }
             const messages = {
                 equipped: `Equipped **${tool.name}**. ${tool.description} (${player.toolSlots} tool slot${player.toolSlots === 1 ? "" : "s"} available.)`,
                 unowned: "You do not own that tool. Find it by scavenging or craft it from the item catalog.",
                 "already-equipped": "That tool is already equipped.",
-                full: `You have used all ${player.toolSlots} tool slot${player.toolSlots === 1 ? "" : "s"}. Unlock Tool Mastery to equip another.`,
+                stale: "Your equipment changed. Please try again.",
             };
             await interaction.editReply(messages[result]);
         } catch (error) {

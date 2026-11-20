@@ -41,6 +41,40 @@ describe("profile identity API", () => {
     const rename = (name: unknown, extraHeaders = headers) => fetch(`${url}/me/name`, {
         method: "PUT", headers: extraHeaders, body: JSON.stringify({ name }),
     });
+    const settings = (value: unknown, extraHeaders = headers) => fetch(`${url}/me/settings`, {
+        method: "PUT", headers: extraHeaders, body: JSON.stringify({ detailedOverview: value }),
+    });
+
+    test("persists detailed overview separately for the signed-in account", async () => {
+        expect((await fetch(`${url}/me/settings`)).status).toBe(401);
+        expect((await settings(true)).status).toBe(401);
+        mocks.session.mockResolvedValue({ id: "owner" });
+        const values = new Map<string, boolean>();
+        mocks.query.mockImplementation(async (sql: string, args: [string, boolean?]) => {
+            if (sql.startsWith("INSERT")) values.set(args[0], args[1]!);
+            return { rows: values.has(args[0]) ? [{ detailed_overview: values.get(args[0]) }] : [] };
+        });
+        const read = async () => (await (await fetch(`${url}/me/settings`)).json()).detailedOverview;
+        expect(await read()).toBe(false);
+        expect((await settings("true")).status).toBe(400);
+        expect((await settings(true, { ...headers, "X-Requested-With": "" })).status).toBe(400);
+        expect(await (await settings(true)).json()).toEqual({ detailedOverview: true });
+        expect(await read()).toBe(true);
+        mocks.session.mockResolvedValue({ id: "other" });
+        expect(await read()).toBe(false);
+        mocks.session.mockResolvedValue({ id: "owner" });
+        expect(await (await settings(false)).json()).toEqual({ detailedOverview: false });
+        expect(await read()).toBe(false);
+    });
+
+    test("reports profile settings storage errors", async () => {
+        mocks.session.mockResolvedValue({ id: "owner" });
+        mocks.query.mockRejectedValue(new Error("offline"));
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        expect((await fetch(`${url}/me/settings`)).status).toBe(500);
+        expect((await settings(true)).status).toBe(500);
+        expect(error).toHaveBeenCalledTimes(2);
+    });
 
     test("only updates the logged-in account and invalidates its cache", async () => {
         expect((await rename("Hero")).status).toBe(401);

@@ -4,7 +4,7 @@ import {
 } from "discord.js";
 import Player, { PlayerConflictError, type MessageRewardResult } from "../../classes/Player.js";
 import { handleEncounterMessage } from "../companionEncounters.js";
-import { debugLog } from "../../debugSettings.js";
+import { debugLog, isDebugEnabled } from "../../debugSettings.js";
 import { expireLevelUpMessage, levelUpMessage } from "../levelUp.js";
 import { getLootboxBonuses, savePlayerWithLootbox } from "../../lootboxStorage.js";
 import { lootboxDropChance, rollLootboxRarity } from "../../resources/lootboxes.js";
@@ -72,6 +72,18 @@ export default {
                 `Message lootbox chance: ${Number((dropChance * 100).toPrecision(6))}% (1 in ${Number((1 / dropChance).toPrecision(6))}); ${lootbox ? `awarded ${lootbox} lootbox` : "no lootbox"}`,
                 { userId: member.id, username: member.user.username, guild: message.guild?.name,
                     channel: message.channel && "name" in message.channel ? message.channel.name ?? undefined : undefined });
+
+            if (process.env.DEVELOPER_ID && member.id === process.env.DEVELOPER_ID) {
+                try {
+                    if (await isDebugEnabled("reward_dm")) {
+                        await member.user.send(
+                            `Message reward in ${message.guild?.name ?? "server"} (channel ${message.channelId}): ${result.experienceAwarded.toLocaleString()} XP and $${result.balanceAwarded.toLocaleString()}.`,
+                        );
+                    }
+                } catch (error) {
+                    console.error("Failed to send developer message reward DM:", error);
+                }
+            }
 
             if (lootbox) {
                 try {

@@ -1,7 +1,7 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
 import { getLootboxInventory, openLootbox, useLootboxBoost } from "../../lootboxStorage.js";
-import { companions } from "../../resources/companions.js";
+import { getCompanion } from "../../resources/companions.js";
 import { items } from "../../resources/items.js";
 import { describeLootboxBoost } from "../../resources/lootboxes.js";
 import { websiteUrl } from "../website.js";
@@ -38,7 +38,7 @@ export default {
                     const description = reward.type === "item"
                         ? `item ${items[reward.key].name} (${reward.key}, ${items[reward.key].rarity})`
                         : reward.type === "companion"
-                            ? `companion ${companions[reward.key].name} (${reward.key}, ${companions[reward.key].rarity})`
+                            ? `companion ${getCompanion(reward.key)?.name ?? reward.key} (${reward.key}, ${getCompanion(reward.key)?.rarity ?? "unknown"})`
                             : `boost ${describeLootboxBoost(reward.bonus)} x${reward.multiplier.toFixed(2)} for ${reward.durationMinutes} minutes`;
                     debugLog("lootboxes", interaction.channelId,
                         `${result.rarity} lootbox #${boxId}: ${description}; ${result.status === "full" ? "reward saved, backpack full" : "reward awarded"}${result.previouslyPending ? " (previously saved reward)" : ""}`,
@@ -54,7 +54,9 @@ export default {
                     if (reward.type === "item") {
                         await interaction.editReply(`You found **${items[reward.key].name}**! ${websiteUrl(`/item?key=${encodeURIComponent(reward.key)}`)}`);
                     } else if (reward.type === "companion") {
-                        await interaction.editReply(`You found **${companions[reward.key].name}**! ${websiteUrl(`/companion?key=${encodeURIComponent(reward.key)}`)}`);
+                        const companion = getCompanion(reward.key);
+                        if (!companion) throw new Error(`Unknown lootbox companion reward ${reward.key}`);
+                        await interaction.editReply(`You found **${companion.name}**! ${websiteUrl(`/companion?key=${encodeURIComponent(reward.key)}`)}`);
                     } else {
                         await interaction.editReply(`You found a boost: **${describeLootboxBoost(reward.bonus)} ×${reward.multiplier.toFixed(2)}** for ${reward.durationMinutes} minutes. Activate it with \`/lootbox boost\`.`);
                     }

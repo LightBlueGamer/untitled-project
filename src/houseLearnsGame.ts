@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { bestHand, compareScores, currentHandName, POKER_RANKS, POKER_SUITS, type PokerCard } from "./pokerHands.js";
+import { contextualTactics, recordAction, recordCompletedHand, type LearningProfile, type LearningStreet, type Observation } from "./houseLearnsLearning.js";
 
 type Seat = 0 | 1;
 type Stage = "preflop" | "flop" | "turn" | "river" | "between" | "finished";
@@ -28,14 +29,10 @@ export interface HouseGame {
     message: string;
     revealBot: boolean;
     winner: "player" | "house" | null;
+    observations?: Observation[];
 }
 
-export interface PlayerProfile {
-    actions: number;
-    raises: number;
-    calls: number;
-    folds: number;
-}
+export type PlayerProfile = LearningProfile;
 
 export const emptyProfile = (): PlayerProfile => ({ actions: 0, raises: 0, calls: 0, folds: 0 });
 
@@ -49,6 +46,10 @@ export function isRecoverableHouseGame(game: HouseGame, wager: number): boolean 
         !Number.isSafeInteger(game.minRaise) || game.minRaise < 1 ||
         !Array.isArray(game.deck) || !Array.isArray(game.board) || !Array.isArray(game.seats) || game.seats.length !== 2 ||
         game.winner !== null || typeof game.message !== "string" || typeof game.revealBot !== "boolean") return false;
+    if (game.observations !== undefined && (!Array.isArray(game.observations) ||
+        game.observations.some(item => !item || !["preflop", "flop", "turn", "river"].includes(item.street) ||
+            !["fold", "call", "raise"].includes(item.move) || typeof item.facing !== "boolean" ||
+            typeof item.large !== "boolean"))) return false;
     for (const seat of game.seats) {
         if (!seat || !Number.isSafeInteger(seat.chips) || seat.chips < 0 ||
             !Number.isSafeInteger(seat.bet) || seat.bet < 0 ||
@@ -198,6 +199,17 @@ export function houseLearningTactics(player: PlayerProfile, global: PlayerProfil
     };
 }
 
+export function houseBotDecision(
+    strength: number, call: number, pot: number, canRaise: boolean, bluffRoll: number,
+    player: PlayerProfile, global: PlayerProfile, observation: Observation,
+): PlayerAction {
+    const { foldAdjustment, bluffChance, foldRate } = houseLearningTactics(player, global);
+    const learned = contextualTactics(player, global, observation, foldRate, bluffChance);
+    if (canRaise && (strength > 0.7 || (call === 0 && bluffRoll < learned.bluffChance))) return "raise";
+    if (call > 0 && strength + foldAdjustment + learned.adjustment < call / (pot + call)) return "fold";
+    return "call";
+}
+
 function botMove(game: HouseGame, player: PlayerProfile, global: PlayerProfile) {
     const bot = game.seats[1];
     const opponent = game.seats[0];
@@ -205,15 +217,17 @@ function botMove(game: HouseGame, player: PlayerProfile, global: PlayerProfile) 
     const call = Math.min(current - bot.bet, bot.chips);
     const pot = bot.total + opponent.total;
     const strength = botStrength(game);
-    const { foldAdjustment, bluffChance } = houseLearningTactics(player, global);
+    const last = game.observations?.at(-1);
+    const observation: Observation = last?.street === game.stage
+        ? last : { street: game.stage as LearningStreet, move: "fold", facing: false, large: false };
     const cap = Math.min(bot.bet + bot.chips, opponent.bet + opponent.chips);
     const canRaise = cap > current;
-    const bluff = randomInt(1000) / 1000 < bluffChance;
-    if (canRaise && (strength > 0.7 || (call === 0 && bluff))) {
+    const decision = houseBotDecision(strength, call, pot, canRaise, randomInt(1000) / 1000, player, global, observation);
+    if (decision === "raise") {
         const target = Math.min(cap, current + Math.max(game.minRaise, Math.floor(pot * 0.5)));
         action(game, 1, "raise", target);
         game.message = `Prestigious raised to ${target}.`;
-    } else if (call > 0 && strength + foldAdjustment < call / (pot + call)) {
+    } else if (decision === "fold") {
         action(game, 1, "fold");
     } else {
         action(game, 1, "call");
@@ -230,6 +244,7 @@ export function nextHouseHand(game: HouseGame, profile: PlayerProfile, global: P
     game.board = [];
     game.stage = "preflop";
     game.revealBot = false;
+    game.observations = [];
     game.message = `Hand ${game.hand}.`;
     game.minRaise = game.blind;
     for (const seat of game.seats) {
@@ -266,13 +281,37 @@ export function playBot(game: HouseGame, profile: PlayerProfile, global: PlayerP
 
 export function playHouseAction(game: HouseGame, move: PlayerAction, amount: number | undefined, profile: PlayerProfile, global: PlayerProfile) {
     if (game.stage === "between" || game.stage === "finished" || game.turn !== 0) throw new HouseGameError("It is not your turn.");
+    const current = Math.max(game.seats[0].bet, game.seats[1].bet);
+    const pot = game.seats[0].total + game.seats[1].total;
+    const observation: Observation = {
+        street: game.stage,
+        move,
+        facing: current > game.seats[0].bet,
+        large: move === "raise" && amount !== undefined && amount - current >= pot / 2,
+    };
     action(game, 0, move, amount);
     profile.actions++;
     global.actions++;
     const property = move === "raise" ? "raises" : move === "fold" ? "folds" : "calls";
     profile[property]++;
     global[property]++;
+    recordAction(profile, observation);
+    recordAction(global, observation);
+    (game.observations ??= []).push(observation);
     playBot(game, profile, global);
+    if (isHandOver(game)) completeHouseLearning(game, profile, global);
+}
+
+function isHandOver(game: HouseGame): boolean {
+    return game.stage === "between" || game.stage === "finished";
+}
+
+export function completeHouseLearning(game: HouseGame, profile: PlayerProfile, global: PlayerProfile): void {
+    if (!isHandOver(game)) throw new HouseGameError("Cannot learn hand strength during an active hand.");
+    if (!game.observations?.length) return;
+    recordCompletedHand(profile, game.observations, game.seats[0].hole, game.board);
+    recordCompletedHand(global, game.observations, game.seats[0].hole, game.board);
+    game.observations = [];
 }
 
 export function houseGameView(game: HouseGame) {

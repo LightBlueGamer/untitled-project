@@ -27,6 +27,17 @@ describe("House Learns developer diagnostics", () => {
                 id: "123", name: "<img>", player: { actions: 10, raises: 4, calls: 4, folds: 2 },
                 global: { actions: 100, raises: 30, calls: 50, folds: 20 },
                 tactics: { aggression: 0.3, foldRate: 0.2, foldAdjustment: 0.036, bluffChance: 0.08 },
+                situations: [{
+                    street: "flop", facing: false, large: true,
+                    playerActions: { actions: 3, raises: 2, calls: 1, folds: 0 }, globalActions: null,
+                    playerShowdowns: {
+                        weak: { raises: 2, calls: 1, folds: 0 },
+                        medium: { raises: 0, calls: 0, folds: 0 },
+                        strong: { raises: 1, calls: 0, folds: 0 },
+                    },
+                    globalShowdowns: null,
+                    tactics: { weakRaiseRate: 0.4, revealedRaises: 3, adjustment: 0.02, bluffChance: 0.08 },
+                }],
             }) };
             if (url.includes("after=")) return { ok: true, json: async () => ({ players: [{ id: "456", name: "Other", learned: false }], next: null }) };
             return { ok: true, json: async () => ({ players: [{ id: "123", name: "<img>", learned: true }], next: "123" }) };
@@ -46,6 +57,8 @@ describe("House Learns developer diagnostics", () => {
         expect(children[4].textContent).toContain("100 actions");
         expect(children[6].textContent).toContain("3.60%");
         expect(children[7].textContent).toContain("8.00%");
+        expect(children.some(child => child.textContent.includes("weak: 2 raises, 1 calls/checks"))).toBe(true);
+        expect(children.some(child => child.textContent.includes("+2.00%"))).toBe(true);
         node("#houseLearnMore").handlers.click({ preventDefault() {} });
         await vi.waitFor(() => expect(node("#houseLearnPlayers").children).toHaveLength(2));
         expect(node("#houseLearnPlayers").children[1].textContent).toContain("no observations");

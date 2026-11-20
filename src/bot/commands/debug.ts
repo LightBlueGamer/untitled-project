@@ -17,6 +17,7 @@ export default {
                 { name: "Message XP and money (global)", value: "rewards" },
                 { name: "Casino outcomes (all players)", value: "gambling" },
                 { name: "Lootbox chances and rewards (global)", value: "lootboxes" },
+                { name: "Developer message reward DMs", value: "reward_dm" },
             ))
         .addStringOption(option => option.setName("action").setDescription("Enable, disable, or view status").setRequired(true)
             .addChoices({ name: "Enable", value: "on" }, { name: "Disable", value: "off" }, { name: "Status", value: "status" }))
@@ -40,7 +41,9 @@ export default {
             }
             if (action !== "status") await setDebugSetting(selected, action === "on");
             const enabled = await isDebugEnabled(selected);
-            await interaction.editReply(`${selected} debug logging is ${enabled ? "enabled" : "disabled"} globally.`);
+            await interaction.editReply(selected === "reward_dm"
+                ? `Developer message reward DMs are ${enabled ? "enabled" : "disabled"}.`
+                : `${selected} debug logging is ${enabled ? "enabled" : "disabled"} globally.`);
         } catch (error) {
             console.error("Failed to configure debug logging:", error);
             await interaction.editReply("Could not configure debug logging. Please try again.");

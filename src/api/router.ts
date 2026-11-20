@@ -6,6 +6,8 @@ import homeRouter from './routes/home.js'
 import itemsRouter from './routes/items.js'
 import auctionsRouter from './routes/auctions.js'
 import botShopRouter from './routes/botShop.js'
+import equipmentRouter from './routes/equipment.js'
+import teamsRouter from './routes/teams.js'
 
 const router = Router()
 
@@ -20,5 +22,7 @@ router.use('/companions', companionsRouter)
 router.use('/items', itemsRouter)
 router.use('/auctions', auctionsRouter)
 router.use('/bot-shop', botShopRouter)
+router.use('/equipment', equipmentRouter)
+router.use('/teams', teamsRouter)
 
 export default router

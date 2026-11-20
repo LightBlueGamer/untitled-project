@@ -110,6 +110,18 @@ describe("companion catalog", () => {
         }
     });
 
+    test("more circulating companions reduce their normalized encounter probability", () => {
+        const base = companionSelectionWeights([]);
+        const some = companionSelectionWeights([{ key: "mossprout", quantity: "100" }]);
+        const more = companionSelectionWeights([{ key: "mossprout", quantity: "300" }]);
+        const probability = (weights: typeof base, key: string) =>
+            weights.find(entry => entry.key === key)!.weight / weights.reduce((sum, entry) => sum + entry.weight, 0);
+        expect(probability(some, "mossprout")).toBeLessThan(probability(base, "mossprout"));
+        expect(probability(more, "mossprout")).toBeLessThan(probability(some, "mossprout"));
+        expect(some.find(entry => entry.key === "coinling")!.weight)
+            .toBe(base.find(entry => entry.key === "coinling")!.weight);
+    });
+
     test("multiple equipped rarity bonuses multiply only rare-or-higher weights", () => {
         const baseline = companionSelectionWeights([]);
         const boosted = companionSelectionWeights([], [companions.glimmerfox, companions.prismoth]);

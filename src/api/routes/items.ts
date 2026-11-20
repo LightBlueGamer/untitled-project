@@ -1,31 +1,23 @@
 import { json, Router } from "express";
 import { loadSession } from "../../auth.js";
 import Player from "../../classes/Player.js";
-import { calculateScavengeWeights, getItemCirculation, getPlayerItemProfile, scavengeOdds, sellPlayerItem } from "../../itemStorage.js";
-import { Backpack, BackpackUpgrade, CraftableItem, describeToolBonus, items, ItemCategory, Tool, type Item } from "../../resources/items.js";
+import { calculateScavengeWeights, consumePlayerItem, getItemCirculation, getPlayerItemProfile, scavengeExperience, scavengeOdds, sellPlayerItem, sellPlayerItems } from "../../itemStorage.js";
+import { Backpack, BackpackUpgrade, CraftableItem, describeConsumableBonus, describeToolBonus, items, ItemCategory, Tool } from "../../resources/items.js";
 import { getLootboxInventory } from "../../lootboxStorage.js";
+import { changeRecipePin, describePinnedRecipes, getRecipePinState, recipeIngredients, setRecipeSaleProtection } from "../../recipePins.js";
 
 const router = Router();
-const itemKeys = new Map(Object.entries(items).map(([key, item]) => [item, key]));
 
-function describeConsumableBonus(item: Item): string | null {
-    const bonus = item.consumableBonus;
-    if (!bonus) return null;
-
-    switch (bonus.type) {
-        case "scavengeRarity":
-            return `Increases Rare-or-better item weights by ${bonus.multiplier}×`;
-        case "extraFindChance":
-            return `Adds a ${Math.round(bonus.multiplier * 100)}% chance to find an extra item`;
-    }
-    throw new Error(`Unsupported consumable bonus: ${bonus.type}`);
-}
-
-function itemOdds(circulation: ReadonlyMap<string, string>): Map<string, number | null> {
+function baselineItemWeights(circulation: ReadonlyMap<string, string>) {
     const candidates = Object.entries(items).filter(([, item]) => item.canScavenge)
         .map(([key, item]) => ({ key, item }));
     const counts = new Map([...circulation].map(([key, quantity]) => [key, Number(quantity)]));
     const weights = calculateScavengeWeights(candidates, counts, [], new Player("Baseline", ""), []);
+    return { candidates, weights };
+}
+
+function itemOdds(circulation: ReadonlyMap<string, string>): Map<string, number | null> {
+    const { candidates, weights } = baselineItemWeights(circulation);
     const odds = scavengeOdds(weights);
     return new Map(candidates.map(({ key }, index) => [key, odds[index]]));
 }
@@ -50,13 +42,7 @@ function serializeItem(key: string, circulation: ReadonlyMap<string, string>, od
         canScavenge: item.canScavenge,
         source: item instanceof Backpack ? "Starter" : item.canScavenge ? "Scavengable" : "Crafted",
         capacity: item instanceof Backpack || item instanceof BackpackUpgrade ? item.capacity : null,
-        recipe: item instanceof CraftableItem
-            ? [...item.recipe].map(([ingredient, quantity]) => {
-                const ingredientKey = itemKeys.get(ingredient);
-                if (!ingredientKey) throw new Error(`Crafting ingredient ${ingredient.name} is missing from the item catalog`);
-                return { key: ingredientKey, name: ingredient.name, quantity };
-            })
-            : [],
+        recipe: recipeIngredients(key) ?? [],
         toolsWithBonus: item.toolsWithBonus.map(tool => tool.name),
         blacklistTools: item.blacklistTools.map(tool => tool.name),
         toolBonus: item instanceof Tool ? describeToolBonus(item) : null,
@@ -75,6 +61,52 @@ router.get("/", async (_request, response) => {
         categories: Object.values(ItemCategory),
         items: Object.keys(items).map(key => serializeItem(key, circulation, odds)),
     });
+});
+
+router.get("/pins", async (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    const user = await loadSession(request.headers.cookie);
+    if (!user) {
+        response.status(401).json({ error: "Login required." });
+        return;
+    }
+    response.json(describePinnedRecipes(await getRecipePinState(user.id)));
+});
+
+router.post("/pins", async (request, response, next) => {
+    response.setHeader("Cache-Control", "no-store");
+    const user = await loadSession(request.headers.cookie);
+    if (!user) {
+        response.status(401).json({ error: "Login required." });
+        return;
+    }
+    if (!request.is("application/json") || request.get("X-Requested-With") !== "XMLHttpRequest") {
+        response.status(400).json({ error: "Invalid request." });
+        return;
+    }
+    response.locals.userId = user.id;
+    next();
+}, json({ limit: "4kb" }), async (request, response) => {
+    const { action, recipe, protectItems } = request.body ?? {};
+    if (action === "protection" && typeof protectItems === "boolean") {
+        await setRecipeSaleProtection(response.locals.userId, protectItems);
+    } else if ((action === "pin" || action === "unpin") && typeof recipe === "string") {
+        const result = await changeRecipePin(response.locals.userId, recipe, action);
+        if (result !== "updated") {
+            const errors = {
+                invalid: "That item does not have a recipe.",
+                full: "You can pin up to three recipes.",
+                "already-pinned": "That recipe is already pinned.",
+                "not-pinned": "That recipe is not pinned.",
+            };
+            response.status(result === "invalid" ? 400 : 409).json({ error: errors[result] });
+            return;
+        }
+    } else {
+        response.status(400).json({ error: "Invalid recipe pin request." });
+        return;
+    }
+    response.json(describePinnedRecipes(await getRecipePinState(response.locals.userId)));
 });
 
 router.get("/player/:id", async (request, response) => {
@@ -116,8 +148,75 @@ router.post("/sell", async (request, response, next) => {
         response.status(400).json({ error: "That item cannot be sold." });
     } else if (result.status === "unowned") {
         response.status(409).json({ error: `You only own ${result.owned} of that item.`, owned: result.owned });
+    } else if (result.status === "protected") {
+        response.status(409).json({ error: "That item is protected as an ingredient in a pinned recipe." });
+    } else if (result.status === "protection-unavailable") {
+        response.status(409).json({ error: "A pinned recipe is no longer available. Unpin it or disable ingredient protection before selling." });
     } else {
         response.json({ item: result.item.name, quantity: result.amount, proceeds: result.proceeds, unequipped: result.unequipped });
+    }
+});
+
+router.post(["/use", "/sell-batch"], async (request, response, next) => {
+    response.setHeader("Cache-Control", "no-store");
+    try {
+        const user = await loadSession(request.headers.cookie);
+        if (!user) {
+            response.status(401).json({ error: "Login required." });
+            return;
+        }
+        if (!request.is("application/json") || request.get("X-Requested-With") !== "XMLHttpRequest") {
+            response.status(400).json({ error: "Invalid request." });
+            return;
+        }
+        response.locals.userId = user.id;
+        next();
+    } catch (error) {
+        next(error);
+    }
+}, json({ limit: "64kb" }), async (request, response) => {
+    try {
+        if (request.path === "/use") {
+            const key = request.body?.item;
+            const item = typeof key === "string" && Object.hasOwn(items, key) ? items[key] : undefined;
+            const bonus = item?.consumableBonus;
+            if (!item || !bonus) {
+                response.status(400).json({ error: "That item cannot be used as a consumable." });
+                return;
+            }
+            const result = await consumePlayerItem(response.locals.userId, key);
+            if (result === "unowned") {
+                response.status(409).json({ error: "You no longer own that item." });
+            } else if (result === "not-consumable") {
+                response.status(400).json({ error: "That item cannot be used as a consumable." });
+            } else {
+                response.json({ item: item.name, effect: describeConsumableBonus(item), durationMinutes: bonus.durationMinutes });
+            }
+            return;
+        }
+        const selections = request.body?.items;
+        if (!Array.isArray(selections) || !selections.length || selections.length > Object.keys(items).length ||
+            selections.some(entry => !entry || typeof entry.item !== "string" || !Number.isSafeInteger(entry.quantity) || entry.quantity < 1)) {
+            response.status(400).json({ error: "Choose items and positive whole-number quantities." });
+            return;
+        }
+        const result = await sellPlayerItems(response.locals.userId, selections);
+        if (result.status === "invalid") {
+            response.status(400).json({ error: "The selection contains an invalid, duplicate, or unsellable item." });
+        } else if (result.status === "unowned") {
+            response.status(409).json({ error: `You only own ${result.owned} of ${items[result.key].name}. Nothing was sold.`, item: result.key, owned: result.owned });
+        } else if (result.status === "protected") {
+            response.status(409).json({ error: `${items[result.key].name} is protected as an ingredient in a pinned recipe. Nothing was sold.`, item: result.key });
+        } else if (result.status === "protection-unavailable") {
+            response.status(409).json({ error: "A pinned recipe is no longer available. Unpin it or disable ingredient protection. Nothing was sold." });
+        } else {
+            response.json({ proceeds: result.proceeds, items: result.items.map(entry => ({
+                item: entry.item.name, quantity: entry.amount, proceeds: entry.proceeds, unequipped: entry.unequipped,
+            })) });
+        }
+    } catch (error) {
+        console.error("Failed to use or sell items:", error);
+        response.status(500).json({ error: "Could not confirm the item change. Check your inventory before trying again." });
     }
 });
 
@@ -135,7 +234,23 @@ router.get("/:key", async (request, response) => {
         const quantity = candidate.recipe.get(ingredient);
         return quantity === undefined ? [] : [{ key, name: candidate.name, quantity }];
     }).sort((a, b) => a.name.localeCompare(b.name));
-    response.json({ ...item, usedIn });
+    const rawDetails = request.query.details === "1" ? (() => {
+        const { candidates, weights } = baselineItemWeights(circulation);
+        const index = candidates.findIndex(candidate => candidate.key === request.params.key);
+        const adjustedWeight = index < 0 ? 0 : weights[index];
+        const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+        return {
+            key: request.params.key,
+            baseWeight: ingredient.weight,
+            adjustedWeight,
+            totalWeight,
+            probabilityPercent: adjustedWeight / totalWeight * 100,
+            baseScavengeExperience: ingredient.canScavenge ? scavengeExperience(ingredient, 1) : null,
+            consumableBonus: ingredient.consumableBonus ?? null,
+            toolBonus: ingredient instanceof Tool ? ingredient.bonus : null,
+        };
+    })() : undefined;
+    response.json({ ...item, usedIn, ...(rawDetails ? { rawDetails } : {}) });
 });
 
 export default router;

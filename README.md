@@ -3,6 +3,63 @@
 Updates are listed newest first. Each entry summarizes the features and changes
 introduced in that release.
 
+## Companion teams
+
+- Each player can build one team of up to five owned companions on the profile
+  Companions and Team tabs or with `/team add` and `/team remove`; `/team view`
+  can also show another player's team. Duplicate species and variants can be added up to
+  the number owned. Teams are separate from equipment and grant no bonuses.
+- Trading a companion is blocked if it would leave fewer copies than the team
+  uses. Remove the required team member first. Rebuild and run
+  `npm run deploy:commands` to register the new Discord command.
+
+Companion encounter rarity bonuses also form a channel aura: equipped bonuses
+from players who messaged in the last five minutes multiply together, up to 5×
+Rare-or-higher encounter weights. The triggering player's skill and prestige
+bonuses still apply separately.
+
+## Companion variants
+
+- Wild and lootbox companions can be Silver (1 in 1,000; 1.10×), Gold
+  (1 in 5,000; 1.25×), Shimmering (1 in 25,000; 1.50×), or Rainbow
+  (1 in 50,000; 2×). These are separate, non-overlapping outcomes rolled
+  after selecting the species.
+- Variants scale combat stats and the additional effect of equipped bonuses.
+  Fractional variant skill-point bonuses accumulate across level-ups until
+  they award whole points. Variants remain distinct when equipped or traded;
+  circulation and species selection count all variants together.
+- Visit a companion's wiki page to compare its variants and their odds.
+
+## Equipment management
+
+- Pin up to three crafting recipes from their item pages. Their direct
+  ingredients are starred in your inventory and when found by `/scavenge`.
+  Your profile Settings can protect those item types from all website and
+  Discord sales; unpin a recipe or disable protection to sell them.
+- Profile collection cards describe companion bonuses and applicable item
+  effects, including tool bonuses and consumable duration.
+- Equip or unequip owned companions and tools from your profile's Companions
+  and Items tabs. Other players' profiles remain read-only.
+- Use consumables from the Items tab, or select several items and quantities
+  to sell together in one atomic sale. Selling the last equipped tool unequips it.
+  Click an item card or use Tab and Enter to select it; Ctrl+A (Cmd+A on Mac)
+  selects all sellable items while the Items tab is open.
+  Active extra-find consumables add their chances; rarity bonuses multiply.
+- If all slots are occupied, the website and Discord equip commands ask which
+  equipped companion or tool to replace; cancel leaves equipment unchanged.
+  Confirmations are rechecked against current slots, equipment and ownership.
+
+## Discord profile and leaderboard
+
+- `/profile` privately displays a profile image with prestige, level, XP
+  progress, skill points and balance, with a link to that player's website
+  profile. Optionally select another player.
+- `/leaderboard` privately displays ten players per page in the website's
+  prestige-first ranking, with Previous, Next and My page buttons. The list
+  refreshes when a button is pressed, and links to the website leaderboard;
+  use `/profile` to create your own entry.
+- Rebuild the bot and run `npm run deploy:commands` to register the commands.
+
 ## The House Learns
 
 - Challenge Prestigious in heads-up Texas Hold'em on the casino page. Entry is
@@ -21,13 +78,20 @@ introduced in that release.
   get a fresh five minutes, and unrecoverable games have their entry returned.
   Amounts exceeding the supported balance remain owed and are credited when
   there is room on a subsequent visit to the game.
-- Prestigious uses persistent player-specific and shared action frequencies to
-  adjust a heuristic poker strategy. This is not a guarantee of continual
-  improvement. Casino payout boosts and developer hidden-card previews do not
-  apply to this mode.
+- Prestigious uses persistent player-specific and shared action frequencies,
+  street, whether a player faced a bet, and raise size to adjust its heuristic
+  strategy. After each hand ends, including folds, forfeits and timeouts, actions
+  are grouped into rough weak/medium/strong hand bands based on the player's
+  cards and board at the time. Weak raises influence calls against raises; weak
+  checks influence bluffs after checks. The bot cannot use the player's hidden
+  cards while a hand is active. Weak raises are not necessarily bluffs.
+  Existing counts are preserved, but previously unclassified folded hands
+  cannot be reconstructed. This does not guarantee continual improvement.
+  Casino payout boosts and developer hidden-card previews do not apply.
 - The private developer dashboard can search players and inspect their stored
-  raise, call/check, and fold counts, shared counts, and the resulting strategy
-  adjustments. It does not expose hidden cards or individual hand histories.
+  raise, call/check, and fold counts, shared counts, completed-hand bands by
+  street and raise size, and resulting strategy adjustments. It does not expose
+  hidden cards or individual hand histories.
 - Poker games visually deal hole and community cards in sequence with card
   sounds. The casino sound toggle applies, and reduced-motion preferences skip
   the animation. Rejoining an existing hand does not replay its earlier deals.
@@ -90,6 +154,9 @@ introduced in that release.
   and alongside Discord mentions in bot announcements. The website service
   needs `DISCORD_TOKEN` to look up Discord profiles; lookups are cached for
   one hour and profiles show a fallback if Discord is unavailable.
+- Profile settings include an account-wide, opt-in detailed overview. Companion
+  and item pages show detailed baseline weights, probabilities, and bonus values
+  when enabled; the calculations exclude player equipment and bonuses.
 - Added a global lootbox debug topic for eligible message drop chances and
   outcomes, prestige awards, and opened or saved item, companion, and boost
   rewards. Message drop rolls only happen on cooldown-eligible messages.

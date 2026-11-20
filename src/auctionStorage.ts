@@ -3,6 +3,7 @@ import Player from "./classes/Player.js";
 import { getPool } from "./database.js";
 import { backpacks, items, ItemCategory, Tool } from "./resources/items.js";
 import { getCompanion } from "./resources/companions.js";
+import { canRemoveCompanionCopies } from "./teamStorage.js";
 
 type AssetKind = "item" | "companion" | "lootbox" | "boost";
 interface Asset { kind: AssetKind; key: string; name: string; quantity: number; details?: Record<string, unknown> }
@@ -176,6 +177,9 @@ export async function createAuction(seller: string, input: { kind: AssetKind; ke
             const column = isItem ? "item_key" : "companion_key";
             const owned = await client.query<{ quantity: number }>(`SELECT quantity FROM ${table} WHERE player_id = $1 AND ${column} = $2 FOR UPDATE`, [seller, input.key]);
             if (!owned.rows[0] || owned.rows[0].quantity < input.quantity) throw new AuctionError("Not enough assets owned.", 409);
+            if (!isItem && !await canRemoveCompanionCopies(client, seller, input.key, owned.rows[0].quantity - input.quantity)) {
+                throw new AuctionError("Remove this companion from your team before listing it.", 409);
+            }
             if (owned.rows[0].quantity === input.quantity) {
                 await client.query(`DELETE FROM ${table} WHERE player_id = $1 AND ${column} = $2`, [seller, input.key]);
                 if (isItem && items[input.key] instanceof Tool)

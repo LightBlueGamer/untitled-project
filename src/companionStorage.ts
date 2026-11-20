@@ -1,6 +1,7 @@
 import { getPool } from "./database.js";
 import { getCompanion } from "./resources/companions.js";
 import Player, { type Data } from "./classes/Player.js";
+import { canRemoveCompanionCopies } from "./teamStorage.js";
 
 export interface OwnedCompanion {
     readonly key: string;
@@ -18,6 +19,10 @@ export async function initializeCompanionStorage(): Promise<void> {
                 companion_key TEXT NOT NULL,
                 quantity INTEGER NOT NULL CHECK (quantity > 0),
                 PRIMARY KEY (player_id, companion_key)
+            );
+            CREATE TABLE IF NOT EXISTS player_companion_teams (
+                player_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE RESTRICT,
+                members TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(members) <= 5)
             );
             CREATE TABLE IF NOT EXISTS companion_events (
                 id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -213,6 +218,9 @@ export async function loseCompanion(playerId: string, key: string): Promise<numb
         );
         if (!existing.rows[0]) throw new Error("Player does not own this companion");
         const quantity = existing.rows[0].quantity - 1;
+        if (!await canRemoveCompanionCopies(client, playerId, key, quantity)) {
+            throw new Error("Remove this companion from your team before transferring it.");
+        }
         if (quantity === 0) {
             await client.query("DELETE FROM player_companions WHERE player_id = $1 AND companion_key = $2", [playerId, key]);
             const player = new Player(playerId, playerId, playerRow.rows[0].data);
@@ -233,7 +241,7 @@ export async function loseCompanion(playerId: string, key: string): Promise<numb
     }
 }
 
-type EquipmentResult = "equipped" | "unowned" | "already-equipped" | "full" | "unequipped" | "not-equipped";
+type EquipmentResult = "equipped" | "unowned" | "already-equipped" | "full" | "stale" | "unequipped" | "not-equipped";
 
 async function writeEquipment(client: import("pg").PoolClient, playerId: string, equipment: string[]): Promise<void> {
     await client.query(
@@ -243,7 +251,7 @@ async function writeEquipment(client: import("pg").PoolClient, playerId: string,
     );
 }
 
-export async function equipCompanion(playerId: string, key: string): Promise<EquipmentResult> {
+export async function equipCompanion(playerId: string, key: string, replace?: string): Promise<EquipmentResult> {
     assertCompanion(key);
     const client = await getPool().connect();
     try {
@@ -258,6 +266,14 @@ export async function equipCompanion(playerId: string, key: string): Promise<Equ
         let result: EquipmentResult;
         if (!owned.rows[0]) result = "unowned";
         else if (player.equippedCompanions.includes(key)) result = "already-equipped";
+        else if (replace !== undefined) {
+            const equipped = player.equippedCompanions;
+            if (equipped.length !== player.companionSlots || !equipped.includes(replace)) result = "stale";
+            else {
+                await writeEquipment(client, playerId, equipped.map(item => item === replace ? key : item));
+                result = "equipped";
+            }
+        }
         else if (player.equippedCompanions.length >= player.companionSlots) result = "full";
         else {
             await writeEquipment(client, playerId, [...player.equippedCompanions, key]);
@@ -308,7 +324,7 @@ export async function getPlayerCompanions(playerId: string): Promise<OwnedCompan
 
 export async function getCompanionCirculation(): Promise<{ key: string; quantity: string }[]> {
     const result = await getPool().query<{ key: string; quantity: string }>(
-        `SELECT key, sum(quantity)::text AS quantity FROM (
+        `SELECT regexp_replace(key, '~(silver|gold|shimmering|rainbow)$', '') AS key, sum(quantity)::text AS quantity FROM (
             SELECT companion_key AS key, quantity_change::bigint AS quantity FROM companion_events
             UNION ALL
             SELECT asset->>'key', (asset->>'quantity')::bigint FROM auctions
@@ -316,7 +332,7 @@ export async function getCompanionCirculation(): Promise<{ key: string; quantity
             UNION ALL
             SELECT asset->>'key', (asset->>'quantity')::bigint FROM auction_claims
                 WHERE claimed_at IS NULL AND asset->>'kind' = 'companion'
-         ) circulation GROUP BY key ORDER BY key`,
+         ) circulation GROUP BY regexp_replace(key, '~(silver|gold|shimmering|rainbow)$', '') ORDER BY key`,
     );
     return result.rows;
 }

@@ -10,6 +10,8 @@ import { rollLootboxRarity } from "../../resources/lootboxes.js";
 import { type Rarity } from "../../resources/rarities.js";
 import { debugLog } from "../../debugSettings.js";
 import { handleSkillButton } from "../commands/skills.js";
+import { handleLeaderboardButton } from "../commands/leaderboard.js";
+import { handleEquipmentReplacement } from "../equipmentInteractions.js";
 
 export default {
     name: "buttonInteraction",
@@ -17,6 +19,29 @@ export default {
     async execute(interaction: ButtonInteraction) {
         const { user, client } = interaction;
         if (user.bot) return;
+
+        if (interaction.customId.startsWith("equip_replace:")) {
+            try {
+                await handleEquipmentReplacement(interaction);
+            } catch (error) {
+                console.error("Failed to replace equipment:", error);
+                const content = "Could not confirm the equipment change. Check your equipment before trying again.";
+                if (interaction.deferred) await interaction.editReply({ content, components: [] });
+                else if (!interaction.replied) await interaction.reply({ content, flags: [MessageFlags.Ephemeral] });
+            }
+            return;
+        }
+
+        if (interaction.customId.startsWith("leaderboard:")) {
+            try {
+                await handleLeaderboardButton(interaction);
+            } catch (error) {
+                console.error("Failed to load leaderboard:", error);
+                if (interaction.deferred) await interaction.editReply({ content: "Could not load the leaderboard. Please try again." });
+                else if (!interaction.replied) await interaction.reply({ content: "Could not load the leaderboard. Please try again.", flags: [MessageFlags.Ephemeral] });
+            }
+            return;
+        }
 
         if (interaction.customId.startsWith("skills:")) {
             try {

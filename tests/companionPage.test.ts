@@ -23,6 +23,16 @@ class Element {
 }
 
 describe("companion circulation page", () => {
+    test("detailed overview defaults off when logged out and rejects invalid settings", async () => {
+        const fetch = vi.fn()
+            .mockResolvedValueOnce({ status: 401, ok: false })
+            .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ detailedOverview: "true" }) });
+        const context = createContext({ fetch, window: {} });
+        runInContext(readFileSync("public/scripts/detailed-overview.js", "utf8"), context);
+        expect(await runInContext("window.detailedOverviewEnabled()", context)).toBe(false);
+        await expect(runInContext("window.detailedOverviewEnabled()", context)).rejects.toThrow("Invalid detailed overview setting");
+    });
+
     test("sorts by rarity, name and exact counts, renders safe links and retries", async () => {
         const status = new Element(), body = new Element(), retry = new Element();
         const buttons = ["name", "rarity", "quantity"].map(key => {
@@ -83,7 +93,7 @@ describe("companion circulation page", () => {
     });
 
     test("wiki displays stats and small nonzero odds and reports errors", async () => {
-        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats"];
+        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariants"];
         const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
         const fetch = vi.fn()
             .mockResolvedValueOnce({ ok: false, status: 404 })
@@ -91,9 +101,10 @@ describe("companion circulation page", () => {
                 name: "Auroragon", rarity: "Eternal", description: "A dragon",
                 quantity: "2", weight: 0.196078431372549, percentage: 0.000000000034,
                 stats: { HP: 120, DMG: 70, DEF: 60, SPD: 55, CRIT: 18 },
+                variants: [{ key: "auroragon~silver", name: "Silver", multiplier: 1.1, denominator: 1000 }],
             }) });
         const context = createContext({
-            fetch, URLSearchParams, location: { search: "?key=auroragon" },
+            fetch, URLSearchParams, location: { search: "?key=auroragon" }, window: { detailedOverviewEnabled: vi.fn().mockResolvedValue(false) },
             document: { querySelector: (selector: string) => nodes[selector.slice(1)], createElement: () => new Element() },
         });
         runInContext(readFileSync("public/scripts/companion-wiki.js", "utf8"), context);
@@ -102,11 +113,54 @@ describe("companion circulation page", () => {
         expect(nodes.wikiName.textContent).toBe("Auroragon");
         expect(nodes.wikiDetails.className).toBe("rarity-eternal");
         expect(nodes.wikiStats.children).toHaveLength(5);
+        expect(nodes.wikiVariants.children[0].children[0].href).toBe("/companion?key=auroragon~silver");
+        expect(nodes.wikiVariants.children[0].children[1].textContent).toBe("1.1× · 1 in 1,000");
         expect(nodes.wikiWeight.textContent).toBe("0.19607843");
         expect(nodes.wikiChance.textContent).toBe("1 in 2,941,176,470,588");
         expect(runInContext("formatOneIn(25)", context)).toBe("1 in 4");
         expect(runInContext("formatOneIn(100)", context)).toBe("1 in 1");
         expect(runInContext("formatOneIn(0)", context)).toBe("Cannot appear");
         expect(() => runInContext("formatOneIn(-1)", context)).toThrow("Invalid encounter probability");
+    });
+
+    test("shows styled companion calculations and bonus only when enabled and reports preference errors", async () => {
+        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariants"];
+        const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players/me/settings") return { ok: true, status: 200, json: async () => ({ detailedOverview: true }) };
+            return { ok: true, status: 200, json: async () => ({
+                name: "Mossprout", rarity: "Common", description: "", quantity: "100", weight: 250,
+                percentage: 25, stats: {}, variants: [], rawDetails: {
+                    key: "mossprout", baseWeight: 100, rarityMultiplier: 5, weightBeforeCirculation: 500,
+                    circulationDivisor: 2, adjustedWeight: 250, totalWeight: 1000, probabilityPercent: 0.000000000034,
+                    bonus: { type: "experienceMultiplier", multiplier: 1.05 },
+                },
+            }) };
+        });
+        const context = createContext({
+            fetch, URLSearchParams, location: { search: "?key=mossprout" }, console, window: {},
+            document: { querySelector: (selector: string) => nodes[selector.slice(1)], createElement: () => new Element() },
+        });
+        runInContext(readFileSync("public/scripts/detailed-overview.js", "utf8"), context);
+        runInContext(readFileSync("public/scripts/companion-wiki.js", "utf8"), context);
+        await vi.waitFor(() => expect(nodes.wikiRawDetails.children).toHaveLength(8));
+        const values = Object.fromEntries(nodes.wikiRawDetails.children.map(row => [row.children[0].textContent, row.children[1].textContent]));
+        expect(values).toMatchObject({
+            "Companion ID": "mossprout", "Base weight": "100", "Rarity multiplier": "5×",
+            "Weight after rarity": "500", "Circulation divisor": "2", "Adjusted weight": "250",
+            "Total selection weight": "1,000", "Chance when a companion appears": "0.000000000034%",
+        });
+        expect(nodes.wikiBonusDetails.children[0].children.map(child => child.textContent)).toEqual(["XP multiplier", "1.05×"]);
+        expect(runInContext('companionBonusDetail({ type: "skillPointsFlat", amount: 2 })', context)).toEqual(["Skill points added per level", "+2"]);
+        expect(runInContext('companionBonusDetail({ type: "rareEncounterWeightMultiplier", multiplier: 1.5 })', context))
+            .toEqual(["Rare-or-higher encounter weight multiplier", "1.5×"]);
+        expect(nodes.wikiRawSection.classList.remove).toHaveBeenCalledWith("hidden");
+        expect(fetch).toHaveBeenCalledWith("/api/companions/wiki/mossprout?details=1", { cache: "no-store" });
+        fetch.mockImplementationOnce(async () => ({ ok: false, status: 503, json: async () => ({}) }));
+        context.console = { error: vi.fn() };
+        await runInContext("loadCompanionWiki()", context);
+        expect(nodes.wikiSettingStatus.textContent).toContain("Could not load");
+        expect(nodes.wikiRawSection.classList.add).toHaveBeenCalledWith("hidden");
+        expect(fetch).toHaveBeenCalledWith("/api/companions/wiki/mossprout", { cache: "no-store" });
     });
 });

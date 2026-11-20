@@ -44,7 +44,7 @@ export default {
             const itemUrl = websiteUrl(`/item?key=${encodeURIComponent(result.key)}`);
             const embed = new EmbedBuilder()
                 .setTitle("Scavenging results")
-                .setDescription(`${playerMention(result.progression.player.name, String(interaction.user))} found [${result.item.name}](${itemUrl}) ×${result.quantity}!`)
+                .setDescription(`${playerMention(result.progression.player.name, String(interaction.user))} found ${result.pinnedIngredient ? "⭐ " : ""}[${result.item.name}](${itemUrl}) ×${result.quantity}!${result.pinnedIngredient ? "\n⭐ Needed for a pinned recipe." : ""}`)
                 .addFields(
                     { name: "Item", value: `${result.item.rarity} ${result.item.category}`, inline: true },
                     { name: "Value", value: `$${result.item.price.toLocaleString()} each`, inline: true },

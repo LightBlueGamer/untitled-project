@@ -26,7 +26,7 @@ describe("scavenge command", () => {
         vi.mocked(scavengeForPlayer).mockResolvedValue({
             status: "found", key: "wild_berries", item: items.wild_berries, quantity: 2,
             odds: 123.4, experienceAwarded, progression, equippedTools: [],
-            nextScavengeAt: new Date().toISOString(),
+            nextScavengeAt: new Date().toISOString(), pinnedIngredient: true,
         });
         const deleted = vi.fn().mockResolvedValue(undefined);
         const deferReply = vi.fn().mockResolvedValue(undefined);
@@ -42,6 +42,7 @@ describe("scavenge command", () => {
         const embed = editReply.mock.calls[0][0].embeds[0].toJSON();
         expect(embed.description).toContain("**Test** (<@1>)");
         expect(embed.description).toContain("[Wild Berries](https://game.example/item?key=wild_berries) ×2");
+        expect(embed.description).toContain("⭐ Needed for a pinned recipe.");
         expect(embed.fields).toEqual(expect.arrayContaining([
             expect.objectContaining({ name: "Chance", value: "Approximately 1/123 per search" }),
             expect.objectContaining({ name: "Experience earned", value: "20 XP" }),

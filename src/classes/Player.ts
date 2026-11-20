@@ -4,7 +4,7 @@ import { getCache, getPool } from "../database.js";
 import { PrestigeBuff } from "../resources/prestigeBuffs.js";
 import { EffectOperation, getSkill, type MessageSkill, type MessageSkillReward, type Skill, SkillEffect } from "../resources/skills.js";
 import { loseCompanion, obtainCompanion, type OwnedCompanion } from "../companionStorage.js";
-import { applyCompanionBonuses, getCompanion, type Companion } from "../resources/companions.js";
+import { applyCompanionBonuses, companionIdentity, getCompanion, type Companion } from "../resources/companions.js";
 
 const equipmentSQL = `CASE WHEN jsonb_typeof(players.data->'equippedCompanions') = 'array'
     THEN players.data->'equippedCompanions'
@@ -46,6 +46,7 @@ export default class Player {
     protected data: Data;
     private savedSkills: string[];
     private savedSkillPoints: number;
+    private savedVariantSkillPointHundredths: number;
     private savedBalance: number;
     private savedPrestige: number;
     private savedTotalExperience: number;
@@ -77,6 +78,7 @@ export default class Player {
         this.companionInventory = companions.map(companion => ({ ...companion }));
         this.savedSkills = [...this.data.skills];
         this.savedSkillPoints = this.data.skillPoints;
+        this.savedVariantSkillPointHundredths = this.data.variantSkillPointHundredths;
         this.savedBalance = this.data.balance;
         this.savedPrestige = this.data.prestige;
         this.savedTotalExperience = savedTotalExperience;
@@ -120,12 +122,26 @@ export default class Player {
         }
         const currentLevel = this.data.level;
         const levelsGained = currentLevel - previousLevel;
-        const skillPointsGained = levelsGained * applyCompanionBonuses(
-            this.applySkills(1, SkillEffect.Skill), "skillPoints", this.activeCompanions,
+        const baseCompanions = this.equippedCompanions.map(key => {
+            const identity = companionIdentity(key);
+            return identity ? getCompanion(identity.baseKey) : undefined;
+        }).filter((companion): companion is Companion => companion !== undefined);
+        const baseSkillPoints = levelsGained * applyCompanionBonuses(
+            this.applySkills(1, SkillEffect.Skill), "skillPoints", baseCompanions,
         );
+        const variantHundredths = this.equippedCompanions.reduce((sum, key) => {
+            const identity = companionIdentity(key);
+            if (!identity?.variant) return sum;
+            const base = getCompanion(identity.baseKey);
+            const variant = getCompanion(key);
+            if (base?.bonus.type !== "skillPointsFlat" || variant?.bonus.type !== "skillPointsFlat") return sum;
+            return sum + Math.round((variant.bonus.amount - base.bonus.amount) * 100);
+        }, 0) * levelsGained + this.data.variantSkillPointHundredths;
+        const skillPointsGained = baseSkillPoints + Math.floor(variantHundredths / 100);
         if (levelsGained > 0) {
             this.requireSkillSnapshot = true;
             this.data.skillPoints += skillPointsGained;
+            this.data.variantSkillPointHundredths = variantHundredths % 100;
         }
 
         return {
@@ -673,6 +689,7 @@ export default class Player {
                 newPlayer.companionInventory = existingPlayer.companions.map(companion => ({ ...companion }));
                 newPlayer.savedSkills = [...newPlayer.data.skills];
                 newPlayer.savedSkillPoints = newPlayer.data.skillPoints;
+                newPlayer.savedVariantSkillPointHundredths = newPlayer.data.variantSkillPointHundredths;
                 newPlayer.savedBalance = newPlayer.data.balance;
                 newPlayer.savedPrestige = newPlayer.data.prestige;
                 newPlayer.savedTotalExperience = existingPlayer.data.totalExperience
@@ -696,6 +713,7 @@ export default class Player {
             const pointsChanged = this.resettingSkills || this.data.skillPoints !== this.savedSkillPoints;
             const totalExperienceChanged = this.data.totalExperience !== this.savedTotalExperience;
             const balanceChanged = this.data.balance !== this.savedBalance;
+            const variantPointsChanged = this.data.variantSkillPointHundredths !== this.savedVariantSkillPointHundredths;
             const result = await dbClient.query<{ data: StoredPlayerData }>(
                 `INSERT INTO players (id, data)
                  VALUES ($1, $2)
@@ -717,12 +735,15 @@ export default class Player {
                      || jsonb_build_object('name', COALESCE(players.data->'name', EXCLUDED.data->'name'))
                      || CASE WHEN $13::boolean THEN '{}'::jsonb
                           ELSE jsonb_build_object('balance', COALESCE(players.data->'balance', '0'::jsonb)) END
+                     || CASE WHEN $15::boolean THEN '{}'::jsonb
+                          ELSE jsonb_build_object('variantSkillPointHundredths', COALESCE(players.data->'variantSkillPointHundredths', '0'::jsonb)) END
                  WHERE (NOT ($3::boolean OR $7::boolean) OR COALESCE(players.data->'skills', '[]'::jsonb) = $5::jsonb)
                    AND (NOT $4::boolean OR COALESCE(players.data->'skillPoints', '0'::jsonb) = $6::jsonb)
                    AND COALESCE((players.data->>'prestige')::numeric, 0) = $8::numeric
                    AND (NOT $7::boolean OR ${equipmentSQL} = $9::jsonb)
                    AND (NOT $11::boolean OR COALESCE((players.data->>'totalExperience')::numeric, (players.data->>'experience')::numeric, 0) = $12::numeric)
                    AND (NOT $13::boolean OR COALESCE((players.data->>'balance')::numeric, 0) = $14::numeric)
+                   AND (NOT $15::boolean OR COALESCE((players.data->>'variantSkillPointHundredths')::numeric, 0) = $16::numeric)
                  RETURNING data`,
                 [
                     this.id,
@@ -739,6 +760,8 @@ export default class Player {
                     this.savedTotalExperience,
                     balanceChanged,
                     this.savedBalance,
+                    variantPointsChanged,
+                    this.savedVariantSkillPointHundredths,
                 ],
             );
             if (!result.rows[0]) {
@@ -754,6 +777,7 @@ export default class Player {
             this.data = { ...defaultPlayerData, ...data };
             this.savedSkills = [...this.data.skills];
             this.savedSkillPoints = this.data.skillPoints;
+            this.savedVariantSkillPointHundredths = this.data.variantSkillPointHundredths;
             this.savedBalance = this.data.balance;
             this.savedPrestige = this.data.prestige;
             this.savedTotalExperience = this.data.totalExperience;
@@ -827,6 +851,7 @@ export interface Data {
     prestigeLootboxFindMultiplier: number;
     skills: string[];
     skillPoints: number;
+    variantSkillPointHundredths: number;
     equippedCompanion: string | null;
     equippedCompanions?: string[];
     prestigeCompanionSlot: boolean;
@@ -867,6 +892,7 @@ export const defaultPlayerData: Data = {
     prestigeLootboxFindMultiplier: 1,
     skills: [],
     skillPoints: 0,
+    variantSkillPointHundredths: 0,
     equippedCompanion: null,
     prestigeCompanionSlot: false,
     temp: {}

@@ -5,7 +5,7 @@ vi.mock("../src/database.js", () => ({
     getPool: vi.fn(),
     getCache: vi.fn(),
 }));
-const diagnostics = vi.hoisted(() => ({ debugLog: vi.fn() }));
+const diagnostics = vi.hoisted(() => ({ debugLog: vi.fn(), isDebugEnabled: vi.fn() }));
 vi.mock("../src/debugSettings.js", () => diagnostics);
 vi.mock("../src/lootboxStorage.js", () => ({
     getLootboxBonuses: vi.fn(async () => ({ lootboxDrop: 1, lootboxRarity: 1, lootboxReward: 1, lootboxFind: 1 })),
@@ -26,10 +26,77 @@ import { lootboxDropChance } from "../src/resources/lootboxes.js";
 afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     diagnostics.debugLog.mockClear();
+    diagnostics.isDebugEnabled.mockReset();
 });
 
 describe("progression events", () => {
+    test("DMs the developer the saved reward once, not messages on cooldown", async () => {
+        vi.useFakeTimers();
+        vi.stubEnv("DEVELOPER_ID", "developer-dm");
+        diagnostics.isDebugEnabled.mockResolvedValue(true);
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        const player = new Player("Test", "developer-dm", { equippedCompanion: "coinling" });
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        const save = vi.spyOn(player, "save").mockResolvedValue();
+        const dm = vi.fn().mockResolvedValue(undefined);
+        const message = {
+            member: { id: player.id, user: { bot: false, send: dm } },
+            guild: { name: "Test guild" }, channelId: "channel", client: {}, channel: { send: vi.fn() },
+        } as unknown as Message;
+        await messageEvent.execute(message);
+        await messageEvent.execute(message);
+        expect(save).toHaveBeenCalledOnce();
+        expect(diagnostics.isDebugEnabled).toHaveBeenCalledExactlyOnceWith("reward_dm");
+        expect(dm).toHaveBeenCalledExactlyOnceWith("Message reward in Test guild (channel channel): 15 XP and $52.");
+    });
+
+    test("does not DM other players or when the setting is disabled or developer ID is missing", async () => {
+        vi.useFakeTimers();
+        vi.stubEnv("DEVELOPER_ID", "disabled-dm");
+        diagnostics.isDebugEnabled.mockResolvedValue(false);
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        const dm = vi.fn();
+        for (const id of ["disabled-dm", "other-dm", "missing-id-dm"]) {
+            if (id === "missing-id-dm") vi.stubEnv("DEVELOPER_ID", "");
+            const player = new Player("Test", id);
+            vi.spyOn(Player, "get").mockResolvedValueOnce(player);
+            vi.spyOn(player, "save").mockResolvedValue();
+            await messageEvent.execute({
+                member: { id, user: { bot: false, send: dm } },
+                client: {}, channel: { send: vi.fn() },
+            } as unknown as Message);
+        }
+        expect(diagnostics.isDebugEnabled).toHaveBeenCalledExactlyOnceWith("reward_dm");
+        expect(dm).not.toHaveBeenCalled();
+    });
+
+    test("does not DM failed rewards and logs DM failures without blocking announcements", async () => {
+        vi.useFakeTimers();
+        vi.stubEnv("DEVELOPER_ID", "failed-dm");
+        diagnostics.isDebugEnabled.mockResolvedValue(true);
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const player = new Player("Test", "failed-dm", { experience: 75 });
+        const fresh = new Player("Test", "failed-dm", { experience: 75 });
+        vi.spyOn(Player, "get").mockResolvedValueOnce(player).mockResolvedValueOnce(fresh);
+        vi.spyOn(player, "save").mockRejectedValue(new Error("save failed"));
+        vi.spyOn(fresh, "save").mockResolvedValue();
+        const dm = vi.fn().mockRejectedValue(new Error("DM blocked"));
+        const send = vi.fn().mockResolvedValue({ delete: vi.fn() });
+        const message = {
+            member: { id: player.id, user: { bot: false, send: dm }, toString: () => "@test" },
+            client: {}, channel: { send },
+        } as unknown as Message;
+        await messageEvent.execute(message);
+        expect(dm).not.toHaveBeenCalled();
+        await messageEvent.execute(message);
+        expect(dm).toHaveBeenCalledOnce();
+        expect(error).toHaveBeenCalledWith("Failed to send developer message reward DM:", expect.any(Error));
+        expect(send).toHaveBeenCalledOnce();
+    });
+
     test("awards and announces a message lootbox on the eligible roll", async () => {
         vi.useFakeTimers();
         vi.spyOn(Math, "random").mockReturnValue(0);

@@ -8,10 +8,10 @@ export default {
         const { user, client } = interaction;
         if (user.bot) return;
 
-        const companionInteraction =
-            ((interaction.isChatInputCommand() || interaction.isAutocomplete()) && ["companion", "debug", "skills"].includes(interaction.commandName)) ||
-            (interaction.isButton() && (interaction.customId.startsWith("companion_list:") || interaction.customId.startsWith("companion_catch:") || interaction.customId.startsWith("skills:")));
-        if (!companionInteraction) await Player.get(user.id, client);
+        const skipPlayerInitialization =
+            ((interaction.isChatInputCommand() || interaction.isAutocomplete()) && ["companion", "team", "debug", "skills", "profile", "leaderboard"].includes(interaction.commandName)) ||
+            (interaction.isButton() && (interaction.customId.startsWith("companion_list:") || interaction.customId.startsWith("companion_catch:") || interaction.customId.startsWith("skills:") || interaction.customId.startsWith("leaderboard:") || interaction.customId.startsWith("equip_replace:")));
+        if (!skipPlayerInitialization) await Player.get(user.id, client);
 
         if (interaction.isChatInputCommand()) {
             return interaction.client.emit(

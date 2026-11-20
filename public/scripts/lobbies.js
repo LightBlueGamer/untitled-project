@@ -384,7 +384,7 @@
     }
     nodes.push(table);
 
-    const seats = el('div', 'lobby-seats');
+    const seats = el('div', 'lobby-seats poker-seats');
     for (const seat of state.seats) {
       const classes = ['lobby-seat'];
       if (state.turnId === seat.id) classes.push('turn');

@@ -28,9 +28,21 @@
               <div><dt>Scavengable</dt><dd id="itemScavenge"></dd></div>
             </dl>
             <p class="status">Approximate odds per search, based on current circulation with no tools or bonuses. Your actual odds may differ.</p>
+            <section id="itemRawSection" class="hidden">
+              <h3>Detailed scavenging breakdown</h3>
+              <p class="status">Baseline selection weights and XP for one item; no tools, player bonuses, or active effects.</p>
+              <dl id="itemRawDetails" class="companion-stats"></dl>
+              <div id="itemEffectDetailsSection" class="hidden">
+                <h4>Effect details</h4>
+                <dl id="itemEffectDetails" class="companion-stats"></dl>
+              </div>
+            </section>
+            <p id="itemSettingStatus" class="status" role="status"></p>
             <section id="itemRecipeSection" class="hidden">
               <h3>Crafting recipe</h3>
               <ul id="itemRecipe" class="item-recipe-list"></ul>
+              <button id="itemPinRecipe" class="btn secondary-btn hidden" type="button">Pin recipe</button>
+              <p id="itemPinStatus" class="status" role="status" aria-live="polite"></p>
             </section>
             <section id="itemUsedInSection" class="hidden">
               <h3>Used in recipes</h3>
@@ -50,6 +62,7 @@
       </main>
     </div>
     <script src="/scripts/nav.js"></script>
+    <script src="/scripts/detailed-overview.js"></script>
     <script src="/scripts/item.js"></script>
   </body>
 </html>

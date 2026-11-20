@@ -2,29 +2,32 @@ import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, test, vi } from "vitest";
 
-function createPage(fetch: ReturnType<typeof vi.fn>, user: { id: string } | null) {
+function createPage(fetch: ReturnType<typeof vi.fn>, user: { id: string } | null,
+    pinFetch: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ recipes: [], protectItems: false }) })) {
     const nodes = new Map<string, {
-        innerHTML: string; textContent: string; href: string; value: string;
+        innerHTML: string; textContent: string; href: string; value: string; checked: boolean; disabled: boolean;
         src: string; contentWindow: object; style: { width: string; height: string }; setAttribute: ReturnType<typeof vi.fn>;
         focus: ReturnType<typeof vi.fn>; tabIndex: number;
         classList: { add: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn>; toggle: ReturnType<typeof vi.fn>; contains: ReturnType<typeof vi.fn> };
-        addEventListener: ReturnType<typeof vi.fn>; querySelector: ReturnType<typeof vi.fn>; querySelectorAll: ReturnType<typeof vi.fn>;
+        addEventListener: ReturnType<typeof vi.fn>; querySelector: ReturnType<typeof vi.fn>; querySelectorAll: ReturnType<typeof vi.fn>; replaceChildren: ReturnType<typeof vi.fn>;
     }>();
     const getNode = (selector: string) => {
         if (!nodes.has(selector)) nodes.set(selector, {
-            innerHTML: "", textContent: "", href: "", value: "",
+            innerHTML: "", textContent: "", href: "", value: "", checked: false, disabled: false,
             src: "", contentWindow: {}, style: { width: "", height: "" }, setAttribute: vi.fn(), focus: vi.fn(), tabIndex: 0,
             classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn(), contains: vi.fn(() => true) },
             addEventListener: vi.fn(), querySelector: vi.fn(() => null), querySelectorAll: vi.fn(() => []),
+            replaceChildren: vi.fn(function (this: { innerHTML: string }) { this.innerHTML = ""; }),
         });
         return nodes.get(selector)!;
     };
     const context = createContext({
-        document: { querySelector: getNode, querySelectorAll: () => [] },
+        document: { querySelector: getNode, querySelectorAll: () => [], addEventListener: vi.fn() },
         window: { addEventListener: vi.fn(), scrollTo: vi.fn(), innerHeight: 800, setTimeout: vi.fn(), clearTimeout: vi.fn() },
         location: { search: "", origin: "https://ledger.example" }, URLSearchParams, encodeURIComponent,
         localStorage: { getItem: () => null, setItem: vi.fn() },
-        authReady: Promise.resolve({ user }), setNavCurrent: vi.fn(), fetch, console,
+        authReady: Promise.resolve({ user }), setNavCurrent: vi.fn(),
+        fetch: (...args: [string, object?]) => args[0] === "/api/items/pins" ? pinFetch(...args) : fetch(...args), console,
     });
     runInContext(readFileSync("public/scripts/main.js", "utf8"), context);
     return { context, getNode };
@@ -32,7 +35,260 @@ function createPage(fetch: ReturnType<typeof vi.fn>, user: { id: string } | null
 
 const response = (data: object, ok = true, status = 200) => ({ ok, status, json: async () => data });
 
+function saleSelection(item: string, quantity: string, maximum: string, price: number, selected = true) {
+    let pressed = selected;
+    const form = { dataset: { item, price: String(price) }, elements: { quantity: { value: quantity, max: maximum } } };
+    const card = { querySelector: vi.fn(() => form), classList: { toggle: vi.fn() } };
+    const button = {
+        getAttribute: vi.fn(() => String(pressed)),
+        setAttribute: vi.fn((_name: string, value: string) => { pressed = value === "true"; }),
+        closest: vi.fn(() => card),
+    };
+    return { form, card, button };
+}
+
 describe("profile collections", () => {
+    test("team tab adds owned copies, removes a slot, and shows other teams read-only", async () => {
+        let members = [{ slot: 1, key: "mossprout", name: "Mossprout", rarity: "Common", stats: { HP: 45 } }];
+        let rejectAdd = false;
+        const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [
+                { key: "mossprout", name: "Mossprout", rarity: "Common", quantity: 2 },
+                { key: "mossprout~gold", name: "Gold Mossprout", rarity: "Common", quantity: 1 },
+                { key: "retired", name: null, rarity: null, quantity: 1 },
+            ] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+            });
+            if (url === "/api/teams/me") return response({ members, capacity: 5 });
+            if (url === "/api/teams/other") return response({ members: [{ slot: 1, key: "mossprout~gold", name: "Gold Mossprout", rarity: "Common", stats: { HP: 56.25 } }], capacity: 5 });
+            if (url === "/api/teams" && options?.method === "POST") {
+                const body = JSON.parse(options.body!);
+                if (body.action === "add" && rejectAdd) return response({ error: "No available copies" }, false, 409);
+                if (body.action === "add") members.push({ slot: members.length + 1, key: body.key, name: "Mossprout", rarity: "Common", stats: { HP: 45 } });
+                else members = members.filter(member => member.slot !== body.slot).map((member, index) => ({ ...member, slot: index + 1 }));
+                return response({ status: body.action === "add" ? "added" : "removed" });
+            }
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        runInContext('selectProfileTab("team")', context);
+        await vi.waitFor(() => expect(getNode("#profileTeamContent").innerHTML).toContain("1/5 companions"));
+        expect(getNode("#profileTeamContent").innerHTML).toContain("Mossprout (1 available)");
+        expect(getNode("#profileTeamContent").innerHTML).toContain("Gold Mossprout (1 available)");
+        expect(getNode("#profileTeamContent").innerHTML).toContain("retired (retired) (1 available)");
+        getNode("#profileTeamChoice").value = "mossprout";
+        const addButton = { disabled: false, hasAttribute: (name: string) => name === "data-team-add" };
+        context.teamEvent = { target: { closest: () => addButton } };
+        await runInContext("changeProfileTeam(teamEvent)", context);
+        expect(getNode("#profileTeamContent").innerHTML).toContain("2/5 companions");
+        expect(getNode("#profileTeamContent").innerHTML).not.toContain('<option value="mossprout">');
+        const removeButton = { disabled: false, hasAttribute: () => false, dataset: { teamRemove: "1", teamKey: "mossprout" } };
+        context.teamEvent = { target: { closest: () => removeButton } };
+        await runInContext("changeProfileTeam(teamEvent)", context);
+        expect(getNode("#profileTeamStatus").textContent).toContain("removed");
+        expect(getNode("#profileTeamContent").innerHTML).toContain("1/5 companions");
+        rejectAdd = true;
+        context.teamEvent = { target: { closest: () => addButton } };
+        await runInContext("changeProfileTeam(teamEvent)", context);
+        expect(getNode("#profileTeamStatus").textContent).toContain("No available copies");
+        expect(getNode("#profileTeamContent").innerHTML).toContain("1/5 companions");
+        await runInContext('loadProfile("other")', context);
+        runInContext('selectProfileTab("team")', context);
+        await vi.waitFor(() => expect(getNode("#profileTeamContent").innerHTML).toContain("HP 56.25"));
+        expect(getNode("#profileTeamContent").innerHTML).toContain("Gold Mossprout");
+        expect(getNode("#profileTeamContent").innerHTML).not.toContain("data-team-remove");
+        expect(getNode("#profileTeamContent").innerHTML).not.toContain("data-team-add");
+    });
+
+    test("companion cards show stats on all profiles and let the owner add a variant to their team", async () => {
+        let error = "";
+        const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [
+                { key: "mossprout~gold", name: "Gold Mossprout", rarity: "Common", quantity: 2, stats: { HP: 56.25, DMG: 15 } },
+                { key: "<old>", name: null, rarity: null, quantity: 1, stats: null },
+            ] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+            });
+            if (url === "/api/teams" && options?.method === "POST") {
+                return error ? response({ error }, false, 409) : response({ status: "added" });
+            }
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        runInContext('selectProfileTab("companions")', context);
+        let html = getNode("#profileCompanions").innerHTML;
+        expect(html).toContain("<strong>Stats:</strong> HP 56.25 · DMG 15");
+        expect(html).toContain("<strong>Stats:</strong> Unavailable");
+        expect(html).toContain('data-team-companion="mossprout~gold"');
+        expect(html).toContain('data-team-companion="&lt;old&gt;"');
+        const button = {
+            disabled: false, dataset: { teamCompanion: "mossprout~gold" },
+            hasAttribute: (name: string) => name === "data-team-companion",
+        };
+        context.teamEvent = { target: { closest: () => button } };
+        await runInContext("changeProfileTeam(teamEvent)", context);
+        const call = fetch.mock.calls.find(([url]) => url === "/api/teams")!;
+        expect(JSON.parse(call[1]!.body!)).toEqual({ action: "add", key: "mossprout~gold" });
+        expect(getNode("#profileCompanionTeamStatus").textContent).toBe("Companion added to your team.");
+        error = "Your team already has five companions.";
+        await runInContext("changeProfileTeam(teamEvent)", context);
+        expect(getNode("#profileCompanionTeamStatus").textContent).toContain(error);
+        error = "You do not own another available copy of that companion.";
+        await runInContext("changeProfileTeam(teamEvent)", context);
+        expect(getNode("#profileCompanionTeamStatus").textContent).toContain(error);
+        await runInContext('loadProfile("other")', context);
+        html = getNode("#profileCompanions").innerHTML;
+        expect(html).toContain("HP 56.25 · DMG 15");
+        expect(html).not.toContain("data-team-companion");
+        expect(getNode("#profileCompanionTeamStatus").textContent).toBe("");
+        const postCount = fetch.mock.calls.filter(([url]) => url === "/api/teams").length;
+        await runInContext("changeProfileTeam(teamEvent)", context);
+        expect(fetch.mock.calls.filter(([url]) => url === "/api/teams")).toHaveLength(postCount);
+    });
+
+    test("a late team response cannot overwrite a different player's team", async () => {
+        let resolveOther!: (value: ReturnType<typeof response>) => void;
+        const otherTeam = new Promise<ReturnType<typeof response>>(resolve => { resolveOther = resolve; });
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+            });
+            if (url === "/api/teams/other") return otherTeam;
+            if (url === "/api/teams/me") return response({ members: [], capacity: 5 });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("other")', context);
+        const pending = runInContext('loadProfileTeam("other")', context);
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/teams/other", { cache: "no-store" }));
+        await runInContext('loadProfile("me")', context);
+        runInContext('selectProfileTab("team")', context);
+        await vi.waitFor(() => expect(getNode("#profileTeamContent").innerHTML).toContain("0/5 companions"));
+        resolveOther(response({ members: [{ slot: 1, key: "coinling", name: "Coinling", rarity: "Common", stats: { HP: 38 } }], capacity: 5 }));
+        await pending;
+        expect(getNode("#profileTeamContent").innerHTML).not.toContain("Coinling");
+    });
+
+    test("marks pinned ingredients, hides protected sale controls, and fails closed if pins cannot load", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url === "/api/players/me") return response({ id: "me", name: "Player" });
+            if (url === "/api/companions/player/me") return response({ companions: [] });
+            if (url === "/api/items/player/me") return response({
+                items: [
+                    { key: "fieldstone", name: "Fieldstone", category: "Material", quantity: 3, price: 5 },
+                    { key: "wild_berries", name: "Wild Berries", category: "Consumable", quantity: 1, price: 4 },
+                ],
+                backpack: { name: "Pouch", used: 4, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const pinFetch = vi.fn().mockResolvedValue(response({ protectItems: true, recipes: [{
+            key: "iron_pick", name: "Iron Pick", ingredients: [{ key: "fieldstone", name: "Fieldstone", quantity: 3 }],
+        }] }));
+        const { context, getNode } = createPage(fetch, { id: "me" }, pinFetch);
+        await runInContext('loadProfile("me")', context);
+        const html = getNode("#profileItems").innerHTML;
+        expect(html).toContain('aria-label="Needed for a pinned recipe"');
+        expect(html).not.toContain('Select Fieldstone for sale');
+        expect(html).toContain('Select Wild Berries for sale');
+        expect(getNode("#profileRecipePinsList").innerHTML).toContain("Fieldstone × 3");
+        expect(getNode("#protectRecipeItems").checked).toBe(true);
+        pinFetch.mockRejectedValue(new Error("offline"));
+        await runInContext('loadProfileItems("me")', context);
+        expect(getNode("#profileRecipePinsStatus").textContent).toContain("Selling is unavailable");
+        expect(getNode("#profileItems").innerHTML).not.toContain("profile-sell-form");
+        expect(getNode("#protectRecipeItems").disabled).toBe(true);
+    });
+
+    test("updates ingredient protection and unpins recipes on the owner profile", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url === "/api/players/me") return response({ id: "me", name: "Player" });
+            if (url === "/api/companions/player/me") return response({ companions: [] });
+            if (url === "/api/items/player/me") return response({
+                items: [{ key: "fieldstone", name: "Fieldstone", category: "Material", quantity: 1, price: 5 }],
+                backpack: { name: "Pouch", used: 1, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        let protectItems = false;
+        let recipes = [{ key: "iron_pick", name: "Iron Pick", ingredients: [{ key: "fieldstone", name: "Fieldstone", quantity: 3 }] }];
+        const pinFetch = vi.fn(async (_url: string, options?: { method?: string; body?: string }) => {
+            if (options?.method === "POST") {
+                const body = JSON.parse(options.body!);
+                if (body.action === "protection") protectItems = body.protectItems;
+                if (body.action === "unpin") recipes = recipes.filter(recipe => recipe.key !== body.recipe);
+            }
+            return response({ recipes, protectItems });
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" }, pinFetch);
+        await runInContext('loadProfile("me")', context);
+        expect(getNode("#profileItems").innerHTML).toContain("Select Fieldstone for sale");
+        await runInContext('updateRecipePins({ action: "protection", protectItems: true })', context);
+        expect(getNode("#protectRecipeItems").checked).toBe(true);
+        expect(getNode("#profileItems").innerHTML).not.toContain("Select Fieldstone for sale");
+        await runInContext('updateRecipePins({ action: "unpin", recipe: "iron_pick" })', context);
+        expect(getNode("#profileItems").innerHTML).toContain("Select Fieldstone for sale");
+        expect(getNode("#profileItems").innerHTML).not.toContain("Needed for a pinned recipe");
+    });
+
+    test("loads and saves the owner's detailed overview setting and restores it on failure", async () => {
+        let enabled = false;
+        let fail = false;
+        const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
+            if (url === "/api/players") return response([]);
+            if (url === "/api/players/me/settings") {
+                if (options?.method === "PUT") {
+                    if (fail) return response({ error: "offline" }, false, 500);
+                    enabled = JSON.parse(options.body!).detailedOverview;
+                }
+                return response({ detailedOverview: enabled });
+            }
+            if (url === "/api/players/me") return response({ id: "me", name: "Player" });
+            if (url === "/api/companions/player/me") return response({ companions: [] });
+            if (url === "/api/items/player/me") return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], bonuses: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        runInContext('selectProfileTab("settings")', context);
+        await vi.waitFor(() => expect(getNode("#detailedOverview").disabled).toBe(false));
+        expect(getNode("#detailedOverview").checked).toBe(false);
+        getNode("#detailedOverview").checked = true;
+        await runInContext("saveDetailedOverviewSetting()", context);
+        expect(enabled).toBe(true);
+        expect(getNode("#detailedOverviewStatus").textContent).toBe("Setting saved.");
+        expect(fetch).toHaveBeenCalledWith("/api/players/me/settings", expect.objectContaining({
+            method: "PUT", body: '{"detailedOverview":true}',
+        }));
+        fail = true;
+        getNode("#detailedOverview").checked = false;
+        await runInContext("saveDetailedOverviewSetting()", context);
+        expect(getNode("#detailedOverview").checked).toBe(true);
+        expect(getNode("#detailedOverviewStatus").textContent).toContain("offline");
+        expect(getNode("#detailedOverview").disabled).toBe(false);
+    });
+
     test("resizes the embedded skill tree only for trusted frame messages", () => {
         const { context, getNode } = createPage(vi.fn().mockResolvedValue(response([])), null);
         const listener = context.window.addEventListener.mock.calls.find((call: unknown[]) => call[0] === "message")[1];
@@ -299,6 +555,326 @@ describe("profile collections", () => {
         expect(getNode("#profileItems").innerHTML).not.toContain("profile-sell-form");
         expect(getNode("#profileBackpack").textContent).toBe("Small Pouch: 4/10 slots used");
         expect(getNode("#profileLootboxes").textContent).toBe("Lootboxes: 2 · Unused lootbox boosts: 1");
+    });
+
+    test("collection cards show escaped effects for companions, tools, and consumables on any profile", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [
+                { key: "mossprout", name: "Mossprout", quantity: 1, equipped: false, effect: "Grants 5% more XP <bonus>." },
+                { key: "retired", name: null, quantity: 1, effect: null },
+            ] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [
+                    { key: "iron_pick", name: "Iron Pick", category: "Tool", quantity: 1, effect: "When equipped: 1.8× chance weight for Material items." },
+                    { key: "wild_berries", name: "Wild Berries", category: "Consumable", quantity: 1, effect: "When used: Increases Rare-or-better item weights by 1.05× for 20 minutes." },
+                    { key: "fieldstone", name: "Fieldstone", category: "Material", quantity: 1, effect: null },
+                ],
+                equippedTools: [], bonuses: [], toolSlots: 1,
+                backpack: { name: "Pouch", used: 3, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        for (const id of ["me", "other"]) {
+            await runInContext(`loadProfile("${id}")`, context);
+            const companions = getNode("#profileCompanions").innerHTML;
+            const items = getNode("#profileItems").innerHTML;
+            expect(companions).toContain("<strong>When equipped:</strong> Grants 5% more XP &lt;bonus&gt;.");
+            expect(companions).not.toContain("<bonus>");
+            expect(companions.match(/<strong>When equipped:<\/strong>/g)).toHaveLength(1);
+            expect(items).toContain("When equipped: 1.8× chance weight for Material items.");
+            expect(items).toContain("When used: Increases Rare-or-better item weights by 1.05× for 20 minutes.");
+            expect(items.match(/class="profile-collection-effect"/g)).toHaveLength(2);
+        }
+    });
+
+    test("owner can equip and unequip tools and choose or cancel companion replacements", async () => {
+        let equippedTool = false;
+        let equippedCompanion = "mossprout";
+        const fetch = vi.fn(async (url: string, options?: { body?: string }) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [
+                { key: "mossprout", name: "Mossprout", quantity: 1, equipped: equippedCompanion === "mossprout" },
+                { key: "sparkit", name: "Sparkit", quantity: 1, equipped: equippedCompanion === "sparkit" },
+            ] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [{ key: "iron_pick", name: "Iron Pick", category: "Tool", quantity: 1 }],
+                equippedTools: equippedTool ? [{ key: "iron_pick", name: "Iron Pick" }] : [],
+                bonuses: [], toolSlots: 1, backpack: { name: "Pouch", used: 1, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            });
+            if (url === "/api/equipment") {
+                const request = JSON.parse(options!.body!);
+                if (request.kind === "companion" && !request.replace) return response({ status: "full", equipped: [
+                    { key: "mossprout", name: "Mossprout" }, { key: "coinling", name: "Coinling" },
+                ] }, false, 409);
+                if (request.kind === "companion") equippedCompanion = request.key;
+                else equippedTool = request.action === "equip";
+                return response({ status: request.action === "equip" ? "equipped" : "unequipped" });
+            }
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        expect(getNode("#profileCompanions").innerHTML).toContain('data-equipment-action="unequip"');
+        expect(getNode("#profileItems").innerHTML).toContain('data-equipment-action="equip"');
+        const click = async (dataset: object) => {
+            const button = { dataset, disabled: false };
+            context.equipmentEvent = { target: { closest: () => button } };
+            await runInContext("changeProfileEquipment(equipmentEvent)", context);
+        };
+        await click({ equipmentKind: "tool", equipmentKey: "iron_pick", equipmentName: "Iron Pick", equipmentAction: "equip" });
+        expect(getNode("#profileItems").innerHTML).toContain("1 owned · Equipped");
+        expect(getNode("#profileToolEquipmentStatus").textContent).toBe("Equipped Iron Pick.");
+        await click({ equipmentKind: "tool", equipmentKey: "iron_pick", equipmentName: "Iron Pick", equipmentAction: "unequip" });
+        expect(getNode("#profileToolEquipmentStatus").textContent).toBe("Unequipped Iron Pick.");
+        await click({ equipmentKind: "companion", equipmentKey: "sparkit", equipmentName: "Sparkit", equipmentAction: "equip" });
+        const confirm = getNode("#profileCompanionEquipmentConfirm");
+        expect(confirm.innerHTML).toContain("Replace Mossprout");
+        expect(confirm.innerHTML).toContain("Replace Coinling");
+        await click({ equipmentKind: "companion", equipmentAction: "cancel" });
+        expect(confirm.innerHTML).toBe("");
+        expect(equippedCompanion).toBe("mossprout");
+        await click({ equipmentKind: "companion", equipmentKey: "sparkit", equipmentName: "Sparkit", equipmentAction: "equip" });
+        await click({ equipmentKind: "companion", equipmentKey: "sparkit", equipmentName: "Sparkit", equipmentAction: "replace", equipmentReplace: "coinling" });
+        expect(equippedCompanion).toBe("sparkit");
+        expect(getNode("#profileCompanionEquipmentStatus").textContent).toBe("Equipped Sparkit.");
+        expect(JSON.parse(fetch.mock.calls.filter(call => call[0] === "/api/equipment").at(-1)![1]!.body!)).toEqual({
+            kind: "companion", action: "equip", key: "sparkit", replace: "coinling",
+        });
+        await runInContext('loadProfile("other")', context);
+        expect(getNode("#profileItems").innerHTML).not.toContain("profile-equipment-button");
+        expect(getNode("#profileCompanions").innerHTML).not.toContain("profile-equipment-button");
+    });
+
+    test("owner can use a consumable and sell selected items together", async () => {
+        let used = false;
+        const fetch = vi.fn(async (url: string, options?: { body?: string }) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [
+                    { key: "wild_berries", name: "Wild Berries", category: "Consumable", quantity: used ? 1 : 2, price: 4, usable: true },
+                    { key: "iron_pick", name: "Iron Pick", category: "Tool", quantity: 1, price: 100, usable: false },
+                ],
+                equippedTools: [{ key: "iron_pick", name: "Iron Pick" }], bonuses: [], toolSlots: 1,
+                backpack: { name: "Pouch", used: 3, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            });
+            if (url === "/api/items/use") {
+                expect(JSON.parse(options!.body!)).toEqual({ item: "wild_berries" });
+                used = true;
+                return response({ item: "Wild Berries", effect: "Increases Rare-or-better item weights by 1.05×", durationMinutes: 20 });
+            }
+            if (url === "/api/items/sell-batch") {
+                expect(JSON.parse(options!.body!)).toEqual({ items: [
+                    { item: "wild_berries", quantity: 1 }, { item: "iron_pick", quantity: 1 },
+                ] });
+                return response({ proceeds: 104, items: [
+                    { item: "Wild Berries", quantity: 1, unequipped: false },
+                    { item: "Iron Pick", quantity: 1, unequipped: true },
+                ] });
+            }
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        expect(getNode("#profileItems").innerHTML).toContain('data-use-item="wild_berries"');
+        expect(getNode("#profileItems").innerHTML).not.toContain('data-use-item="iron_pick"');
+        expect(getNode("#profileItems").innerHTML).toContain('aria-label="Select Iron Pick for sale"');
+        expect(getNode("#profileItems").innerHTML).not.toContain('type="checkbox"');
+        const button = { dataset: { useItem: "wild_berries" }, disabled: false };
+        context.useEvent = { target: { closest: () => button } };
+        await runInContext("useProfileItem(useEvent)", context);
+        expect(getNode("#profileUseStatus").textContent).toContain("Used Wild Berries");
+        expect(getNode("#profileItems").innerHTML).toContain("1 owned");
+        const selected = [saleSelection("wild_berries", "1", "1", 4), saleSelection("iron_pick", "1", "1", 100)];
+        getNode("#profileItems").querySelectorAll.mockReturnValue(selected.map(entry => entry.button));
+        await runInContext("sellSelectedProfileItems()", context);
+        expect(getNode("#profileSaleStatus").textContent).toContain("1 × Wild Berries, 1 × Iron Pick for $104");
+        expect(getNode("#profileSaleStatus").textContent).toContain("Unequipped: Iron Pick");
+        await runInContext('loadProfile("other")', context);
+        expect(getNode("#profileItems").innerHTML).not.toContain('data-use-item=');
+        expect(getNode("#profileItems").innerHTML).not.toContain("bulk sale");
+    });
+
+    test("bulk sale rejects invalid selections, suppresses duplicates, and reports stale inventory", async () => {
+        let resolveSale!: (value: ReturnType<typeof response>) => void;
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], equippedTools: [], bonuses: [], toolSlots: 1,
+                backpack: { name: "Pouch", used: 0, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            });
+            if (url === "/api/items/sell-batch") return new Promise<ReturnType<typeof response>>(resolve => { resolveSale = resolve; });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        await runInContext("sellSelectedProfileItems()", context);
+        expect(getNode("#profileSaleStatus").textContent).toContain("Select at least one");
+        const selected = saleSelection("iron_pick", "2", "1", 100);
+        getNode("#profileItems").querySelectorAll.mockReturnValue([selected.button]);
+        await runInContext("sellSelectedProfileItems()", context);
+        expect(getNode("#profileSaleStatus").textContent).toContain("whole number");
+        selected.form.elements.quantity.value = "1";
+        const pending = runInContext("sellSelectedProfileItems()", context) as Promise<void>;
+        await runInContext("sellSelectedProfileItems()", context);
+        expect(fetch.mock.calls.filter(call => call[0] === "/api/items/sell-batch")).toHaveLength(1);
+        resolveSale(response({ error: "You only own 0 of Iron Pick. Nothing was sold." }, false, 409));
+        await pending;
+        expect(getNode("#profileSaleStatus").textContent).toContain("Nothing was sold");
+    });
+
+    test("card selection updates highlight and sale total, including quantity changes", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], equippedTools: [], bonuses: [], toolSlots: 1,
+                backpack: { name: "Pouch", used: 0, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        const entries = [saleSelection("wild_berries", "1", "3", 4, false), saleSelection("iron_pick", "1", "1", 100, false)];
+        getNode("#profileItems").querySelectorAll.mockImplementation((selector: string) =>
+            entries.map(entry => entry.button).filter(button => !selector.includes('[aria-pressed="true"]') || button.getAttribute() === "true"));
+        context.selectEvent = { target: { closest: () => entries[0].button } };
+        runInContext("toggleSaleSelection(selectEvent)", context);
+        expect(entries[0].button.getAttribute()).toBe("true");
+        expect(entries[0].card.classList.toggle).toHaveBeenLastCalledWith("is-selected", true);
+        expect(getNode("#profileBulkSale").classList.toggle).toHaveBeenLastCalledWith("hidden", false);
+        expect(getNode("#sellSelectedItems").textContent).toBe("Sell selected items · $4");
+        entries[0].form.elements.quantity.value = "3";
+        const listener = getNode("#profileItems").addEventListener.mock.calls.find(call => call[0] === "input")![1];
+        listener({ target: { matches: () => true } });
+        expect(getNode("#sellSelectedItems").textContent).toBe("Sell selected items · $12");
+        entries[0].form.elements.quantity.value = "4";
+        listener({ target: { matches: () => true } });
+        expect(getNode("#sellSelectedItems").disabled).toBe(true);
+        expect(getNode("#sellSelectedItems").textContent).toContain("Check quantities");
+        runInContext("toggleSaleSelection(selectEvent)", context);
+        expect(entries[0].button.getAttribute()).toBe("false");
+        expect(getNode("#profileBulkSale").classList.toggle).toHaveBeenLastCalledWith("hidden", true);
+    });
+
+    test("Ctrl+A and Cmd+A select all only in the owner's Items tab and outside editable fields", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], equippedTools: [], bonuses: [], toolSlots: 1,
+                backpack: { name: "Pouch", used: 0, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        const entries = [saleSelection("wild_berries", "2", "3", 4, false), saleSelection("iron_pick", "1", "1", 100, false)];
+        getNode("#profileItems").querySelectorAll.mockImplementation((selector: string) =>
+            entries.map(entry => entry.button).filter(button => !selector.includes('[aria-pressed="true"]') || button.getAttribute() === "true"));
+        getNode("#profileView").classList.contains.mockReturnValue(false);
+        const preventDefault = vi.fn();
+        context.selectAllEvent = { key: "a", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false,
+            target: { closest: () => null }, preventDefault };
+        runInContext("selectAllSaleItems(selectAllEvent)", context);
+        expect(preventDefault).not.toHaveBeenCalled();
+        runInContext('selectProfileTab("items")', context);
+        runInContext("selectAllSaleItems(selectAllEvent)", context);
+        expect(preventDefault).toHaveBeenCalledOnce();
+        expect(entries.every(entry => entry.button.getAttribute() === "true")).toBe(true);
+        expect(getNode("#sellSelectedItems").textContent).toBe("Sell selected items · $108");
+        entries[0].button.setAttribute("aria-pressed", "false");
+        context.selectAllEvent = { key: "a", ctrlKey: false, metaKey: true, altKey: false, shiftKey: false,
+            target: { closest: () => null }, preventDefault };
+        runInContext("selectAllSaleItems(selectAllEvent)", context);
+        expect(preventDefault).toHaveBeenCalledTimes(2);
+        expect(entries[0].button.getAttribute()).toBe("true");
+        context.selectAllEvent = { key: "a", ctrlKey: false, metaKey: true, altKey: false, shiftKey: false,
+            target: { closest: () => ({}) }, preventDefault };
+        runInContext("selectAllSaleItems(selectAllEvent)", context);
+        expect(preventDefault).toHaveBeenCalledTimes(2);
+        await runInContext('loadProfile("other")', context);
+        runInContext('selectProfileTab("items")', context);
+        context.selectAllEvent.target.closest = () => null;
+        runInContext("selectAllSaleItems(selectAllEvent)", context);
+        expect(preventDefault).toHaveBeenCalledTimes(2);
+    });
+
+    test("item use reports stale inventory and ignores late responses after profile switches", async () => {
+        let delayed = false;
+        let resolveUse!: (value: ReturnType<typeof response>) => void;
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], equippedTools: [], bonuses: [], toolSlots: 1,
+                backpack: { name: "Pouch", used: 0, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            });
+            if (url === "/api/items/use") return delayed
+                ? new Promise<ReturnType<typeof response>>(resolve => { resolveUse = resolve; })
+                : response({ error: "You no longer own that item." }, false, 409);
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        const button = { dataset: { useItem: "wild_berries" }, disabled: false };
+        context.useEvent = { target: { closest: () => button } };
+        await runInContext("useProfileItem(useEvent)", context);
+        expect(getNode("#profileUseStatus").textContent).toContain("You no longer own that item");
+        delayed = true;
+        const pending = runInContext("useProfileItem(useEvent)", context) as Promise<void>;
+        await runInContext("useProfileItem(useEvent)", context);
+        expect(fetch.mock.calls.filter(call => call[0] === "/api/items/use")).toHaveLength(2);
+        await runInContext('loadProfile("other")', context);
+        await runInContext('loadProfile("me")', context);
+        resolveUse(response({ item: "Wild Berries", effect: "Bonus", durationMinutes: 20 }));
+        await pending;
+        expect(getNode("#profileUseStatus").textContent).toBe("");
+    });
+
+    test("equipment errors are explicit, duplicates blocked, and late responses cannot alter a switched profile", async () => {
+        let resolveEquipment!: (value: ReturnType<typeof response>) => void;
+        let delayed = false;
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], equippedTools: [], bonuses: [], toolSlots: 1,
+                backpack: { name: "Pouch", used: 0, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            });
+            if (url === "/api/equipment") {
+                if (delayed) return new Promise<ReturnType<typeof response>>(resolve => { resolveEquipment = resolve; });
+                return response({ status: "stale", error: "Your equipment changed." }, false, 409);
+            }
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        const button = { dataset: { equipmentKind: "tool", equipmentKey: "iron_pick", equipmentName: "Iron Pick", equipmentAction: "equip" }, disabled: false };
+        context.equipmentEvent = { target: { closest: () => button } };
+        await runInContext("changeProfileEquipment(equipmentEvent)", context);
+        expect(getNode("#profileToolEquipmentStatus").textContent).toContain("Your equipment changed");
+        delayed = true;
+        const pending = runInContext("changeProfileEquipment(equipmentEvent)", context) as Promise<void>;
+        await runInContext("changeProfileEquipment(equipmentEvent)", context);
+        expect(fetch.mock.calls.filter(call => call[0] === "/api/equipment")).toHaveLength(2);
+        await runInContext('loadProfile("other")', context);
+        await runInContext('loadProfile("me")', context);
+        resolveEquipment(response({ status: "full", equipped: [{ key: "field_satchel", name: "Field Satchel" }] }, false, 409));
+        await pending;
+        expect(getNode("#profileToolEquipmentConfirm").innerHTML).toBe("");
+        expect(getNode("#profileToolEquipmentStatus").textContent).toBe("");
     });
 
     test("own inventory has sale controls and refreshes after a successful sale", async () => {

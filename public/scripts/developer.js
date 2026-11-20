@@ -4,7 +4,7 @@ const debugLogs = document.querySelector('#debugLogs');
 const emptyDebugLogs = document.querySelector('#emptyDebugLogs');
 const casinoViewToggle = document.querySelector('#casinoViewToggle');
 const casinoViewStatus = document.querySelector('#casinoViewStatus');
-const topicLabels = { chance: 'Companion appearance chance', rewards: 'Message rewards', gambling: 'Casino outcomes', lootboxes: 'Lootbox chances and rewards' };
+const topicLabels = { chance: 'Companion appearance chance', rewards: 'Message rewards', gambling: 'Casino outcomes', lootboxes: 'Lootbox chances and rewards', reward_dm: 'Developer message reward DMs' };
 let debugBusy = false;
 
 async function refreshDiagnostics() {

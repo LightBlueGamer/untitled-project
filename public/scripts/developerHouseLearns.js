@@ -82,8 +82,28 @@
         element('h4', 'Current strategy against this player'),
         element('p', `Adjusted raise tendency: ${percent(data.tactics.aggression)}. This adds ${percent(data.tactics.foldAdjustment)} to the bot's estimated hand strength when deciding whether to fold to a bet; a higher value makes it less likely to fold.`),
         element('p', `Adjusted fold tendency: ${percent(data.tactics.foldRate)}. When facing no bet, the bot's bluff draw is ${percent(data.tactics.bluffChance)}; it can only raise when a raise is legal.`),
-        element('p', 'These adjusted tendencies combine the player’s counts with 10% of the shared counts (including this player) and smoothing. They are not raw action percentages. Calls and checks are recorded together. The bot also raises strong hands and estimates strength from its own cards and the public board; it does not store individual hands or a history of tactics.', 'muted-note')
+        element('p', 'These baseline tendencies combine the player’s counts with 10% of shared counts (including this player) and smoothing. The bot uses street-specific fold rates for bluffs and completed-hand raise tendencies to adjust its decisions when facing a raise.', 'muted-note'),
+        element('h4', 'Betting situations and completed hands'),
+        element('p', 'Weak, medium and strong are rough hand-category bands at the time of each action, not proven bluffs or hand equity. Hands are classified after they end, including folds and forfeits; the bot never uses current hidden cards during a hand. Older observations include only showdowns. Calls and checks are counted together.', 'muted-note')
       );
+      for (const situation of data.situations) {
+        const { playerActions, globalActions, playerShowdowns, globalShowdowns, tactics } = situation;
+        if (!playerActions && !globalActions && !playerShowdowns && !globalShowdowns) continue;
+        const actionSummary = counts => counts ? `${counts.actions} actions, ${counts.raises} raises, ${counts.calls} calls/checks, ${counts.folds} folds` : 'no observations';
+        const revealed = counts => counts
+          ? ['weak', 'medium', 'strong'].map(band => `${band}: ${counts[band].raises} raises, ${counts[band].calls} calls/checks, ${counts[band].folds} folds`).join(' · ')
+          : 'none';
+        panel.append(
+          element('strong', `${situation.street} · ${situation.facing ? 'facing a bet' : 'no bet to call'} · ${situation.large ? 'large' : 'small'} raises`),
+          element('p', `All actions in this situation — player: ${actionSummary(playerActions)}; shared: ${actionSummary(globalActions)}.`),
+          element('p', `Completed-hand actions (raises of this size; calls/checks and folds under small) — player: ${revealed(playerShowdowns)}; shared: ${revealed(globalShowdowns)}.`),
+          element('p', `Smoothed weak-raise tendency: ${percent(tactics.weakRaiseRate)} (${tactics.revealedRaises.toFixed(1)} weighted completed-hand raises); adjustment when facing this raise: ${tactics.adjustment >= 0 ? '+' : ''}${percent(tactics.adjustment)}. On ${situation.street}, bluff draw when checked to: ${percent(tactics.bluffChance)}.`)
+        );
+        if (situation.checkTactics) {
+          const check = situation.checkTactics;
+          panel.append(element('p', `After this player checks: ${percent(check.weakCheckRate)} smoothed weak-check tendency (${check.revealedChecks.toFixed(1)} weighted completed-hand checks); bluff draw ${percent(check.bluffChance)}.`));
+        }
+      }
       details.append(panel);
       status.textContent = data.player.actions ? 'Learning profile loaded.' : 'No actions recorded for this player; shared data and defaults still influence the strategy.';
     } catch (error) {

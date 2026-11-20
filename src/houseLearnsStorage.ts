@@ -4,7 +4,7 @@ import { getPool } from "./database.js";
 import Player from "./classes/Player.js";
 import { housePoolPrize, MAX_HOUSE_WAGER } from "./houseLearnsPrize.js";
 import {
-    emptyProfile, HouseGameError, houseGameView, isRecoverableHouseGame, newHouseGame, nextHouseHand, playHouseAction,
+    completeHouseLearning, emptyProfile, HouseGameError, houseGameView, isRecoverableHouseGame, newHouseGame, nextHouseHand, playHouseAction,
     type HouseGame, type PlayerProfile,
 } from "./houseLearnsGame.js";
 
@@ -145,8 +145,16 @@ async function expire(client: PoolClient, match: MatchRow): Promise<boolean> {
     if (!match.expired) return false;
     match.state.winner = "house";
     match.state.stage = "finished";
+    await learnAbandonedHand(client, match);
     await settle(client, match, "house", "Your turn timed out; the entry wager was forfeited.");
     return true;
+}
+
+async function learnAbandonedHand(client: PoolClient, match: MatchRow): Promise<void> {
+    if (!match.state.observations?.length) return;
+    const { player, global } = await profiles(client, match.player_id);
+    completeHouseLearning(match.state, player, global);
+    await saveProfiles(client, match.player_id, player, global);
 }
 
 function publicMatch(match: MatchRow) {
@@ -214,6 +222,7 @@ export async function moveHouseGame(user: string, matchId: string, move: unknown
         if (move === "forfeit") {
             match.state.winner = "house";
             match.state.stage = "finished";
+            await learnAbandonedHand(client, match);
             await settle(client, match, "house", "You forfeited the match.");
         } else {
             const { player, global } = await profiles(client, user);

@@ -627,12 +627,110 @@ a.profile-collection-name:hover {
     font: 12px Arial, sans-serif;
 }
 
+.profile-collection-effect {
+    margin: 0;
+    color: var(--text);
+    font: 13px/1.45 Arial, sans-serif;
+}
+
+.profile-collection-effect strong {
+    color: var(--gold2);
+}
+
 .profile-sell-form {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin-top: 4px;
+}
+
+.profile-equipment-button,
+.profile-team-button {
+    justify-self: start;
+}
+
+.profile-use-button {
+    justify-self: start;
+}
+
+.profile-bulk-sale {
+    margin: 12px 0;
+}
+
+.profile-team-add {
+    display: grid;
+    gap: 8px;
+    max-width: 420px;
+    margin-top: 20px;
+}
+
+.profile-team-add select {
+    min-width: 0;
+    min-height: 42px;
+    padding: 10px 13px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text);
+    background: var(--panel2);
+    font: 14px system-ui, sans-serif;
+}
+
+.profile-team-add p {
+    margin: 0;
+}
+
+.profile-sale-card {
+    position: relative;
+}
+
+.profile-sale-card.is-selected {
+    box-shadow: 0 0 0 3px var(--gold2), inset 0 0 0 1px var(--gold2);
+}
+
+.profile-sale-select-button {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.profile-sale-select-button:focus-visible {
+    outline: 3px dashed var(--gold2);
+    outline-offset: -5px;
+}
+
+.profile-sale-card > :not(.profile-sale-select-button) {
+    position: relative;
+    pointer-events: none;
+}
+
+.profile-sale-card > .profile-collection-name,
+.profile-sale-card > .profile-use-button,
+.profile-sale-card > .profile-equipment-button,
+.profile-sale-card .profile-sell-form label,
+.profile-sale-card .profile-sell-form button {
+    pointer-events: auto;
+}
+
+.profile-equipment-confirm {
+    margin: 10px 0;
+    padding: 12px 15px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel2);
+}
+
+.profile-equipment-confirm p {
+    margin: 0 0 10px;
+}
+
+.profile-equipment-confirm button {
+    margin: 0 8px 8px 0;
 }
 
 .profile-sell-form input {
@@ -1571,6 +1669,7 @@ a.profile-collection-name:hover {
     border: 1px solid var(--line);
     border-radius: 10px;
     padding: 10px 14px;
+    max-width: 100%;
 }
 
 .companion-stats dt {
@@ -1581,6 +1680,7 @@ a.profile-collection-name:hover {
 .companion-stats dd {
     margin: 6px 0 0;
     font-size: 18px;
+    overflow-wrap: anywhere;
 }
 
 .balance-badge {
@@ -2022,6 +2122,10 @@ td.loss {
     margin: 12px 0;
 }
 
+.poker-seats {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+
 .lobby-seat {
     display: flex;
     flex-direction: column;
@@ -2052,10 +2156,10 @@ td.loss {
     gap: 4px;
 }
 
-.lobby-seat .bj-card {
-    width: 44px;
-    height: 62px;
-    border-radius: 7px;
+.lobby-seat .poker-hole .bj-card {
+    width: 78px;
+    height: 110px;
+    border-radius: 10px;
     font-size: 0.7em;
 }
 
@@ -2202,23 +2306,29 @@ td.loss {
     font-size: 42px;
 }
 
-.lobby-seat .bj-card .corner {
-    font-size: 9px;
+.lobby-seat .poker-hole .bj-card .corner {
+    font-size: 16px;
     line-height: 1;
 }
 
-.lobby-seat .bj-card .corner.top {
-    top: 4px;
-    left: 3px;
+.lobby-seat .poker-hole .bj-card .corner.top {
+    top: 6px;
+    left: 5px;
 }
 
-.lobby-seat .bj-card .corner.bottom {
-    right: 3px;
-    bottom: 4px;
+.lobby-seat .poker-hole .bj-card .corner.bottom {
+    right: 5px;
+    bottom: 6px;
 }
 
-.lobby-seat .bj-card .pip {
-    font-size: 22px;
+.lobby-seat .poker-hole .bj-card .pip {
+    font-size: 36px;
+}
+
+@media (max-width: 420px) {
+    .house-poker-seats {
+        grid-template-columns: 1fr;
+    }
 }
 
 .bj-card.back {

@@ -58,7 +58,7 @@ describe("developer dashboard authorization", () => {
         mocks.query.mockResolvedValueOnce({ rows: [{ id: "123", name: "Player", player, global }] });
         const response = await fetch(path, { headers: { cookie } });
         expect(response.headers.get("cache-control")).toBe("no-store");
-        expect(await response.json()).toEqual({
+        expect(await response.json()).toMatchObject({
             id: "123", name: "Player", player, global,
             tactics: { aggression: 9 / 26, foldRate: 5 / 24, foldAdjustment: 9 / 26 * 0.12, bluffChance: 0.03 + 5 / 24 * 0.25 },
         });
@@ -128,7 +128,7 @@ describe("developer dashboard authorization", () => {
         const response = await fetch(`${url}/api/developer`, { headers: { cookie } });
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(await response.json()).toEqual({
-            settings: { chance: true, rewards: false, gambling: false, lootboxes: false },
+            settings: { chance: true, rewards: false, gambling: false, lootboxes: false, reward_dm: false },
             logs: [{ topic: "chance", message: "one" }],
             casinoView: true,
         });
@@ -191,9 +191,11 @@ describe("developer dashboard authorization", () => {
         expect(mocks.query.mock.calls[0][1]).toEqual(["chance", "global"]);
         expect((await put("lootboxes", '{"enabled":true}')).status).toBe(200);
         expect(mocks.query.mock.calls[1][1]).toEqual(["lootboxes", "global"]);
+        expect((await put("reward_dm", '{"enabled":true}')).status).toBe(200);
+        expect(mocks.query.mock.calls[2][1]).toEqual(["reward_dm", "global"]);
         login("other");
         expect((await put("chance", '{"enabled":false}')).status).toBe(403);
-        expect(mocks.query).toHaveBeenCalledTimes(2);
+        expect(mocks.query).toHaveBeenCalledTimes(3);
     });
 
     test("reports storage errors", async () => {

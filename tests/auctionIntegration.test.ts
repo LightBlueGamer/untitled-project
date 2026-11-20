@@ -100,6 +100,37 @@ describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
         expect((await getCompanionCirculation()).find(c => c.key === "pebblepup")?.quantity).toBe(companionsBefore);
     });
 
+    test("scavenging uses the same item circulation before, during and after auction escrow", async () => {
+        const { getItemCirculation, calculateScavengeWeights, scavengeForPlayer, scavengeOdds } = await import("../src/itemStorage.js");
+        const { items } = await import("../src/resources/items.js");
+        const hunter = `auction-test-${prefix}-hunter`;
+        await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$2::jsonb)", [hunter, JSON.stringify({ name: hunter })]);
+        await db.pool.query("UPDATE player_items SET quantity=5 WHERE player_id=$1 AND item_key='wild_berries'", [ids[0]]);
+        const totals = await getItemCirculation();
+        const counts = new Map([...totals].map(([key, quantity]) => [key, Number(quantity)]));
+        const candidates = Object.entries(items).filter(([, item]) => item.canScavenge)
+            .map(([key, item]) => ({ key, item }));
+        const expected = scavengeOdds(calculateScavengeWeights(candidates, counts, [], new Player("hunter", hunter), []))[0];
+        const checkOdds = async () => {
+            const result = await scavengeForPlayer(hunter, () => 0);
+            expect(result.status).toBe("found");
+            if (result.status !== "found") throw new Error("Expected scavenged item");
+            expect(result.key).toBe(candidates[0].key);
+            expect(result.odds).toBeCloseTo(expected!, 12);
+            await db.pool.query("DELETE FROM player_items WHERE player_id=$1", [hunter]);
+            await db.pool.query("UPDATE player_scavenge_state SET next_scavenge_at=NULL WHERE player_id=$1", [hunter]);
+        };
+        await checkOdds();
+        const listing = await auctions.createAuction(ids[0], { kind: "item", key: "wild_berries", quantity: 1, title: "Scavenge test", description: "", price: 100, hours: 2 });
+        await checkOdds();
+        await auctions.endAuction(listing.id, ids[0]);
+        await checkOdds();
+        const claim = (await auctions.auctionAccount(ids[0])).claims.find(c => c.auction_id === listing.id);
+        if (!claim) throw new Error("Expected item claim");
+        await auctions.claimAuction(claim.id, ids[0]);
+        await checkOdds();
+    });
+
     test("transfers unopened lootboxes and unused boosts with their details", async () => {
         const box = await db.pool.query("INSERT INTO player_lootboxes (player_id,rarity) VALUES ($1,'rare') RETURNING id::text", [ids[0]]);
         const boost = await db.pool.query("INSERT INTO player_lootbox_boosts (player_id,bonus_type,multiplier,duration_minutes) VALUES ($1,'experience',1.5,30) RETURNING id::text", [ids[0]]);

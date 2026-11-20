@@ -1,7 +1,7 @@
 import { getCache, getPool } from "./database.js";
 
-export type DebugTopic = "chance" | "rewards" | "gambling" | "lootboxes";
-export const debugTopics: readonly DebugTopic[] = ["chance", "rewards", "gambling", "lootboxes"];
+export type DebugTopic = "chance" | "rewards" | "gambling" | "lootboxes" | "reward_dm";
+export const debugTopics: readonly DebugTopic[] = ["chance", "rewards", "gambling", "lootboxes", "reward_dm"];
 const logKey = "developer:debug-logs";
 const maxLogs = 500;
 

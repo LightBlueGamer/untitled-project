@@ -2,7 +2,7 @@ import { Router } from "express";
 import { loadSession } from "../../auth.js";
 import Player from "../../classes/Player.js";
 import { getCompanionCirculation } from "../../companionStorage.js";
-import { companionSelectionWeights, companions, getCompanion } from "../../resources/companions.js";
+import { companionEncounterWeight, companionIdentity, companionSelectionWeights, companionVariants, companions, getCompanion, rarityWeightMultipliers } from "../../resources/companions.js";
 
 const router = Router();
 
@@ -45,6 +45,8 @@ router.get("/player/:id", async (request, response) => {
             const companion = getCompanion(key);
             return {
                 key, quantity, name: companion?.name ?? null, rarity: companion?.rarity ?? null,
+                effect: companion?.description ?? null,
+                stats: companion?.stats ?? null,
                 equipped: player.equippedCompanions.includes(key),
             };
         }),
@@ -58,16 +60,37 @@ router.get("/wiki/:key", async (request, response) => {
         return;
     }
     const counts = await getCompanionCirculation();
+    const identity = companionIdentity(request.params.key);
+    if (!identity) throw new Error("Missing companion identity");
     const weights = companionSelectionWeights(counts);
-    const weight = weights.find(item => item.key === request.params.key);
+    const weight = weights.find(item => item.key === identity.baseKey);
     if (!weight) throw new Error("Missing companion selection weight");
     const total = weights.reduce((sum, item) => sum + item.weight, 0);
+    const chance = weight.weight / total * (identity.variant ? 1 / companionVariants[identity.variant].denominator : 1) * 100;
     response.setHeader("Cache-Control", "no-store");
     response.json({
         key: request.params.key, name: companion.name, rarity: companion.rarity,
         description: companion.description, stats: companion.stats,
-        quantity: counts.find(item => item.key === request.params.key)?.quantity ?? "0",
-        weight: weight.weight, percentage: weight.weight / total * 100,
+        quantity: counts.find(item => item.key === identity.baseKey)?.quantity ?? "0",
+        weight: weight.weight, percentage: chance,
+        variant: identity.variant ? companionVariants[identity.variant] : null,
+        variants: [
+            { key: identity.baseKey, name: "Normal", multiplier: 1, denominator: null },
+            ...Object.entries(companionVariants).map(([variant, details]) => ({
+                key: `${identity.baseKey}~${variant}`, ...details,
+            })),
+        ],
+        ...(request.query.details === "1" ? { rawDetails: {
+            key: request.params.key,
+            baseWeight: companion.chanceWeight,
+            rarityMultiplier: rarityWeightMultipliers[companion.rarity],
+            weightBeforeCirculation: companionEncounterWeight(companion),
+            circulationDivisor: 1 + Number(counts.find(item => item.key === identity.baseKey)?.quantity ?? "0") / 100,
+            adjustedWeight: weight.weight,
+            totalWeight: total,
+            probabilityPercent: chance,
+            bonus: companion.bonus,
+        } } : {}),
     });
 });
 

@@ -6,7 +6,7 @@ vi.mock("../src/database.js", () => ({
     getCache: () => ({ del: db.del }),
 }));
 
-import { craftPlayerItem, getPlayerScavengeState, initializeItemStorage, sellPlayerItem } from "../src/itemStorage.js";
+import { craftPlayerItem, getPlayerItemProfile, getPlayerScavengeState, initializeItemStorage, sellPlayerItem, sellPlayerItems } from "../src/itemStorage.js";
 import { defaultPlayerData } from "../src/classes/Player.js";
 import { items } from "../src/resources/items.js";
 
@@ -17,6 +17,7 @@ function mockClient(options: {
 } = {}) {
     const query = vi.fn(async (sql: string, values?: unknown[]) => {
         if (sql.includes("SELECT id FROM players")) return { rowCount: 1, rows: [{ id: "1" }] };
+        if (sql.includes("SELECT pinned_recipes")) return { rows: [{ pinned_recipes: [], protect_items: false }] };
         if (sql.includes("SELECT p.data")) return {
             rows: [{ data: { ...defaultPlayerData, name: "Test", balance: 100 }, companions: [] }],
         };
@@ -39,6 +40,37 @@ function mockClient(options: {
 }
 
 describe("backpack crafting", () => {
+    test("profile inventory reports equipped and unequipped tool effects, consumables, and items without effects", async () => {
+        db.query.mockImplementation(async (sql: string) => {
+            if (sql.includes("FROM player_items")) return { rows: ["iron_pick", "moonlit_sieve", "wild_berries", "trail_rations", "fieldstone", "shoulder_bag", "retired"]
+                .map(item_key => ({ item_key, quantity: 1 })) };
+            if (sql.includes("FROM player_item_bonuses")) return { rows: [] };
+            throw new Error(`Unexpected query: ${sql}`);
+        });
+        const client = {
+            query: vi.fn(async (sql: string) => {
+                if (sql.includes("SELECT data FROM players")) return { rows: [{ data: defaultPlayerData }] };
+                if (sql.includes("SELECT equipped_tools")) return {
+                    rows: [{ equipped_tools: ["iron_pick"], next_scavenge_at: null, backpack_key: "small_pouch" }],
+                };
+                return { rows: [] };
+            }),
+            release: vi.fn(),
+        };
+        db.connect.mockResolvedValue(client);
+        const profile = await getPlayerItemProfile("1", 1);
+        const effect = (key: string) => profile.items.find(item => item.key === key)?.effect;
+        expect(effect("iron_pick")).toBe("When equipped: 1.8× chance weight for Material items.");
+        expect(effect("moonlit_sieve")).toBe("When equipped: 1.6× chance weight for Rare and higher items.");
+        expect(effect("wild_berries")).toBe("When used: Increases Rare-or-better item weights by 1.05× for 20 minutes.");
+        expect(effect("trail_rations")).toBe("When used: Adds a 5% chance to find an extra item for 25 minutes.");
+        expect(effect("shoulder_bag")).toBe("When equipped: 20 inventory slots.");
+        expect(effect("fieldstone")).toBeNull();
+        expect(effect("retired")).toBeNull();
+        expect(profile.items.find(item => item.key === "wild_berries")?.usable).toBe(true);
+        expect(profile.items.find(item => item.key === "fieldstone")?.usable).toBe(false);
+    });
+
     test("defaults missing state to the starter pouch and migrates existing tables", async () => {
         db.query.mockResolvedValue({ rows: [] });
         expect(await getPlayerScavengeState("1")).toMatchObject({ backpackKey: "small_pouch" });
@@ -72,6 +104,26 @@ describe("backpack crafting", () => {
 });
 
 describe("selling items", () => {
+    test("bulk sale validates all inventory before changing anything", async () => {
+        const client = mockClient({ inventory: { iron_pick: 1, wild_berries: 2 }, equipped: true });
+        const selection = [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 3 }];
+        expect(await sellPlayerItems("1", selection)).toEqual({ status: "unowned", key: "wild_berries", owned: 2 });
+        expect(client.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+        expect(client.query.mock.calls.some(call => call[0].includes("DELETE FROM player_items"))).toBe(false);
+        expect(await sellPlayerItems("1", [{ item: "iron_pick", quantity: 1 }, { item: "iron_pick", quantity: 1 }])).toEqual({ status: "invalid" });
+    });
+
+    test("bulk sale credits the combined proceeds and unequips only sold-out tools", async () => {
+        const client = mockClient({ inventory: { iron_pick: 1, wild_berries: 3 }, equipped: true });
+        const result = await sellPlayerItems("1", [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 2 }]);
+        expect(result).toMatchObject({ status: "sold", proceeds: items.iron_pick.price + 8, items: [
+            { item: items.iron_pick, amount: 1, unequipped: true }, { item: items.wild_berries, amount: 2, unequipped: false },
+        ] });
+        const save = client.query.mock.calls.find(call => call[0].includes("INSERT INTO players"));
+        expect(JSON.parse(String(save?.[1]?.[1])).balance).toBe(100 + items.iron_pick.price + 8);
+        expect(client.query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
+    });
+
     test("credits the listed price and removes a sold-out equipped tool", async () => {
         const client = mockClient({ inventory: { iron_pick: 1 }, equipped: true });
         const result = await sellPlayerItem("1", "iron_pick", 1);

@@ -4,6 +4,7 @@ import type { ButtonInteraction, Message } from "discord.js";
 const mocks = vi.hoisted(() => ({
     circulation: vi.fn(), findById: vi.fn(), create: vi.fn(), setMessage: vi.fn(),
     cancel: vi.fn(), expire: vi.fn(), open: vi.fn(), catch: vi.fn(), debugLog: vi.fn(),
+    recordActivity: vi.fn().mockResolvedValue(undefined), aura: vi.fn().mockResolvedValue(1),
     ...(() => {
         const channelStates = new Map<string, { chance: number; lastUserId: string }>();
         return {
@@ -16,6 +17,10 @@ const mocks = vi.hoisted(() => ({
     })(),
 }));
 vi.mock("../src/debugSettings.js", () => ({ debugLog: mocks.debugLog }));
+vi.mock("../src/bot/companionAura.js", () => ({
+    recordCompanionActivity: mocks.recordActivity,
+    getCompanionAura: mocks.aura,
+}));
 vi.mock("../src/classes/Player.js", () => ({ default: { findById: mocks.findById } }));
 vi.mock("../src/companionStorage.js", () => ({
     getCompanionCirculation: mocks.circulation,
@@ -41,6 +46,8 @@ afterEach(() => {
     mocks.getChannelState.mockClear();
     mocks.saveChannelState.mockClear();
     mocks.channelStates.clear();
+    mocks.recordActivity.mockReset().mockResolvedValue(undefined);
+    mocks.aura.mockReset().mockResolvedValue(1);
 });
 
 describe("companion encounters", () => {
@@ -85,15 +92,27 @@ describe("companion encounters", () => {
         ]);
     });
 
-    test("a spawn selects using the sender's rarity skills and equipped companion", async () => {
+    test("ignores bot and direct messages and surfaces activity tracking failures", async () => {
+        await handleEncounterMessage({ guild: {}, author: { bot: true } } as Message);
+        await handleEncounterMessage({ guild: null, author: { bot: false } } as Message);
+        expect(mocks.recordActivity).not.toHaveBeenCalled();
+        mocks.recordActivity.mockRejectedValueOnce(new Error("Redis unavailable"));
+        await expect(handleEncounterMessage({
+            guild: {}, channelId: "channel", author: { id: "player", bot: false },
+        } as unknown as Message)).rejects.toThrow("Redis unavailable");
+        expect(mocks.getChannelState).not.toHaveBeenCalled();
+    });
+
+    test("a spawn combines the channel aura with the sender's rarity skills and prestige", async () => {
         vi.useFakeTimers();
+        mocks.aura.mockResolvedValue(1.25);
         const circulation = [{ key: "mossprout", quantity: "100" }];
         const roll = Array.from({ length: 10_000 }, (_, i) => (i + 0.5) / 10_000)
             .find(value => chooseCompanion(circulation, companions.glimmerfox, value, 1.5 * 1.1)
                 !== chooseCompanion(circulation, companions.glimmerfox, value, 1.5));
         if (roll === undefined) throw new Error("No distinguishing selection roll found");
         const expected = chooseCompanion(circulation, companions.glimmerfox, roll, 1.5 * 1.1);
-        vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(roll);
+        vi.spyOn(Math, "random").mockReturnValue(0.5).mockReturnValueOnce(0).mockReturnValueOnce(roll);
         mocks.findById.mockResolvedValue({
             skills: ["keen_senses", "rare_insight"], equippedCompanions: ["glimmerfox"],
             prestigeCompanionRarityMultiplier: 1.1,
@@ -111,16 +130,19 @@ describe("companion encounters", () => {
         } as unknown as Message);
         expect(mocks.create).toHaveBeenLastCalledWith(expect.any(String), "channel-rarity", expected);
         expect(send).toHaveBeenCalledWith({ content: expect.stringContaining(companions[expected].name) });
+        expect(send).toHaveBeenCalledWith({ content: expect.stringContaining("Channel rarity aura: **1.25×**") });
+        expect(mocks.aura).toHaveBeenCalledWith("channel-rarity");
     });
 
     test("a spawn applies every equipped rarity companion's bonus", async () => {
         vi.useFakeTimers();
+        mocks.aura.mockResolvedValue(1.25 * 1.5);
         const equipped = [companions.glimmerfox, companions.prismoth];
         const roll = Array.from({ length: 10_000 }, (_, i) => (i + 0.5) / 10_000)
             .find(value => chooseCompanion([], equipped, value) !== chooseCompanion([], equipped[0], value));
         if (roll === undefined) throw new Error("No distinguishing selection roll found");
         const expected = chooseCompanion([], equipped, roll);
-        vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(roll);
+        vi.spyOn(Math, "random").mockReturnValue(0.5).mockReturnValueOnce(0).mockReturnValueOnce(roll);
         mocks.findById.mockResolvedValue({
             skills: [], equippedCompanions: ["glimmerfox", "prismoth"],
         });
@@ -136,6 +158,27 @@ describe("companion encounters", () => {
             client: {}, channel: { isSendable: () => true, send },
         } as unknown as Message);
         expect(mocks.create).toHaveBeenLastCalledWith(expect.any(String), "channel-multiple-rarity", expected);
+    });
+
+    test("rolls a variant when spawning and announces the same identity", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, "random").mockReturnValue(0.5).mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValueOnce(0);
+        mocks.findById.mockResolvedValue(null);
+        mocks.circulation.mockResolvedValue([]);
+        mocks.create.mockResolvedValue({});
+        mocks.setMessage.mockImplementation(async (id: string) => ({
+            id, channel_id: "variant-channel", message_id: "message", companion_key: "mossprout~rainbow",
+            expires_at: new Date(Date.now() + 30_000),
+        }));
+        const edit = vi.fn();
+        const send = vi.fn().mockResolvedValue({ id: "message", edit });
+        await handleEncounterMessage({
+            guild: {}, channelId: "variant-channel", author: { id: "one", bot: false },
+            client: {}, channel: { isSendable: () => true, send },
+        } as unknown as Message);
+        expect(mocks.create).toHaveBeenLastCalledWith(expect.any(String), "variant-channel", "mossprout~rainbow");
+        expect(send).toHaveBeenCalledWith({ content: expect.stringContaining("Rainbow Mossprout") });
+        expect(edit).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("Rainbow Mossprout") }));
     });
 
     test("appearance skills change the actual roll threshold, not just its display", async () => {
@@ -300,6 +343,7 @@ describe("companion encounters", () => {
         );
         expect(mocks.channelStates.get("channel-repeat")).toEqual({ chance: 37, lastUserId: "same-sender" });
         expect(mocks.saveChannelState).not.toHaveBeenCalled();
+        expect(mocks.recordActivity).toHaveBeenCalledWith("channel-repeat", "same-sender");
         expect(mocks.findById).not.toHaveBeenCalled();
         expect(random).not.toHaveBeenCalled();
     });

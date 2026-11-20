@@ -1,4 +1,4 @@
-import { companions } from "./companions.js";
+import { companions, rollCompanionVariant } from "./companions.js";
 import { items, ItemCategory } from "./items.js";
 import { Rarity } from "./rarities.js";
 
@@ -63,7 +63,7 @@ export function rollLootboxReward(box: Rarity, bonus: number, findBonus: number,
     const rarity = choose(lootboxRarities, weights, random);
     const eligible = catalog.filter(([, entry]) => entry.rarity === rarity);
     const key = choose(eligible, eligible.map(([, entry]) => "chanceWeight" in entry ? entry.chanceWeight : 1), random)[0];
-    return { type: kind, key };
+    return kind === "companion" ? { type: kind, key: rollCompanionVariant(key, random) } : { type: kind, key };
 }
 
 export function describeLootboxBoost(type: LootboxBoostType): string {
