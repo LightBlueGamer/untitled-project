@@ -21,6 +21,12 @@ function createPage(fetch: ReturnType<typeof vi.fn>, user: { id: string } | null
         });
         return nodes.get(selector)!;
     };
+    const companionSortButtons = ["HP", "DMG", "DEF", "SPD", "CRIT"].map(stat => {
+        const button = Object.assign(getNode(`#companionSort-${stat}`), { dataset: { sort: stat } });
+        button.querySelector.mockImplementation(() => getNode(`#companionSortArrow-${stat}`));
+        return button;
+    });
+    getNode("#profileCompanionSort").querySelectorAll.mockReturnValue(companionSortButtons);
     const context = createContext({
         document: { querySelector: getNode, querySelectorAll: () => [], addEventListener: vi.fn() },
         window: { addEventListener: vi.fn(), scrollTo: vi.fn(), innerHeight: 800, setTimeout: vi.fn(), clearTimeout: vi.fn() },
@@ -174,21 +180,24 @@ describe("profile collections", () => {
         const { context, getNode } = createPage(fetch, { id: "me" });
         await runInContext('loadProfile("me")', context);
         const search = getNode("#profileCompanionSearch");
-        const sort = getNode("#profileCompanionSort");
-        const direction = getNode("#profileCompanionSortDirection");
         const html = () => getNode("#profileCompanions").innerHTML;
         const event = (node: typeof search, name: string) =>
             node.addEventListener.mock.calls.find(([type]: [string]) => type === name)![1]();
         const order = () => [...html().matchAll(/data-team-companion="([^"]+)"/g)].map(match => match[1]);
         expect(order()).toEqual(["moss", "moss~gold", "old"]);
         for (const stat of ["HP", "DMG", "DEF", "SPD", "CRIT"]) {
-            sort.value = stat;
-            direction.value = "desc";
-            event(sort, "change");
+            const button = getNode(`#companionSort-${stat}`);
+            event(button, "click");
             expect(order()).toEqual(["moss~gold", "moss", "old"]);
-            direction.value = "asc";
-            event(direction, "change");
+            expect(getNode(`#companionSortArrow-${stat}`).textContent).toBe("▼");
+            expect(button.setAttribute).toHaveBeenCalledWith("aria-pressed", "true");
+            expect(button.setAttribute).toHaveBeenLastCalledWith("aria-label", expect.stringContaining("descending"));
+            event(button, "click");
             expect(order()).toEqual(["moss", "moss~gold", "old"]);
+            expect(getNode(`#companionSortArrow-${stat}`).textContent).toBe("▲");
+            for (const other of ["HP", "DMG", "DEF", "SPD", "CRIT"].filter(key => key !== stat)) {
+                expect(getNode(`#companionSortArrow-${other}`).textContent).toBe("↕");
+            }
         }
         search.value = "  GOLD moss  ";
         event(search, "input");
@@ -205,9 +214,12 @@ describe("profile collections", () => {
         await runInContext('loadProfile("me", true)', context);
         expect(search.value).toBe("moss");
         expect(order()).toEqual(["moss", "moss~gold"]);
+        expect(getNode("#companionSortArrow-CRIT").textContent).toBe("▲");
         await runInContext('loadProfile("other")', context);
         expect(search.value).toBe("");
-        expect(sort.value).toBe("");
+        expect(order()).toEqual([]);
+        expect(getNode("#companionSortArrow-CRIT").textContent).toBe("↕");
+        expect(getNode("#companionSort-CRIT").setAttribute).toHaveBeenCalledWith("aria-pressed", "false");
         expect(html()).toContain("Gold Moss");
         expect(html()).not.toContain("data-team-companion");
     });

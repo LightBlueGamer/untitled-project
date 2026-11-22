@@ -18,6 +18,7 @@ let teamRequest = 0;
 let teamPending = false;
 let profileCompanions = null;
 let companionRequest = 0;
+let profileCompanionSort = { key: '', direction: 'desc' };
 
 window.addEventListener('message', event => {
   const frame = $('#profileSkillFrame');
@@ -325,8 +326,8 @@ async function loadProfile(id, fresh = false) {
     $('#profileCompanionEquipmentStatus').textContent = '';
     $('#profileCompanionTeamStatus').textContent = '';
     $('#profileCompanionSearch').value = '';
-    $('#profileCompanionSort').value = '';
-    $('#profileCompanionSortDirection').value = 'desc';
+    profileCompanionSort = { key: '', direction: 'desc' };
+    updateProfileCompanionSortIndicators();
     $('#profileToolEquipmentStatus').textContent = '';
     selectProfileTab('overview');
   }
@@ -971,8 +972,8 @@ async function loadProfileCompanions(id, request) {
 function renderProfileCompanions() {
   if (!profileCompanions) return;
   const query = $('#profileCompanionSearch').value.trim().toLowerCase();
-  const stat = $('#profileCompanionSort').value;
-  const direction = $('#profileCompanionSortDirection').value === 'asc' ? 1 : -1;
+  const stat = profileCompanionSort.key;
+  const direction = profileCompanionSort.direction === 'asc' ? 1 : -1;
   const companions = profileCompanions.filter(companion =>
     (companion.name ?? `${companion.key} (retired)`).toLowerCase().includes(query));
   if (stat) {
@@ -1003,6 +1004,20 @@ function renderProfileCompanions() {
         </li>`;
       }).join('')}</ul>`
       : profileCompanions.length ? '<p>No companions match your search.</p>' : '<p>No companions yet.</p>';
+}
+
+function updateProfileCompanionSortIndicators() {
+  $('#profileCompanionSort').querySelectorAll('.sort-button').forEach(button => {
+    const active = button.dataset.sort === profileCompanionSort.key;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+    const direction = profileCompanionSort.direction === 'desc' ? 'descending' : 'ascending';
+    button.setAttribute('aria-label', `Sort by ${button.dataset.sort === 'DMG' ? 'Damage'
+      : button.dataset.sort === 'DEF' ? 'Defense' : button.dataset.sort === 'SPD' ? 'Speed'
+        : button.dataset.sort === 'CRIT' ? 'Crit' : 'HP'}${active ? `, ${direction}` : ''}`);
+    button.querySelector('.sort-arrow').textContent = active
+      ? profileCompanionSort.direction === 'desc' ? '▼' : '▲' : '↕';
+  });
 }
 
 function formatCompanionStats(stats) {
@@ -1155,7 +1170,7 @@ async function initializeAuth() {
 
 function updateSortIndicators() {
   document
-    .querySelectorAll('.sort-button')
+    .querySelectorAll('th .sort-button')
     .forEach(button => {
       const key = button.dataset.sort;
       const header = button.closest('th');
@@ -1200,8 +1215,16 @@ document.addEventListener('keydown', selectAllSaleItems);
 $('#profileCompanions').addEventListener('click', changeProfileEquipment);
 $('#profileCompanions').addEventListener('click', changeProfileTeam);
 $('#profileCompanionSearch').addEventListener('input', renderProfileCompanions);
-$('#profileCompanionSort').addEventListener('change', renderProfileCompanions);
-$('#profileCompanionSortDirection').addEventListener('change', renderProfileCompanions);
+$('#profileCompanionSort').querySelectorAll('.sort-button').forEach(button => {
+  button.addEventListener('click', () => {
+    const key = button.dataset.sort;
+    profileCompanionSort = {
+      key, direction: profileCompanionSort.key === key && profileCompanionSort.direction === 'desc' ? 'asc' : 'desc',
+    };
+    updateProfileCompanionSortIndicators();
+    renderProfileCompanions();
+  });
+});
 $('#profileTeamContent').addEventListener('click', changeProfileTeam);
 $('#refreshProfileTeam').addEventListener('click', () => {
   if (profileId) void loadProfileTeam(profileId);
@@ -1231,7 +1254,7 @@ $('#profileAvatar').addEventListener('error', () => {
 });
 
 document
-  .querySelectorAll('.sort-button')
+  .querySelectorAll('th .sort-button')
   .forEach(button => {
     button.addEventListener('click', () => {
       const key = button.dataset.sort;

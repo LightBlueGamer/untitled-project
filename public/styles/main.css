@@ -761,20 +761,75 @@ tbody tr.current-player {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel2);
 }
 
 .profile-companion-filters .search {
     min-width: 0;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--panel);
+    font: 14px Arial, sans-serif;
+    transition: border-color 0.2s ease;
+}
+
+.profile-companion-filters .search::placeholder {
+    color: var(--muted);
+}
+
+.profile-companion-filters .search:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+    border-color: var(--gold);
 }
 
 .profile-companion-filters input {
-    flex: 1 1 180px;
+    flex: 1 1 240px;
 }
 
-.profile-companion-filters select {
-    flex: 0 1 auto;
+.profile-companion-sort {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    flex: 1 1 460px;
+    gap: 4px;
+    min-width: 0;
+}
+
+.profile-companion-sort .sort-button {
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: var(--muted);
+    font: bold 13px Arial, sans-serif;
+    text-transform: none;
+    letter-spacing: normal;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.profile-companion-sort .sort-button:hover {
+    color: var(--text);
+    background: var(--panel);
+    border-color: var(--line);
+}
+
+.profile-companion-sort .sort-button.active {
+    color: var(--gold2);
+    background: color-mix(in srgb, var(--gold) 12%, var(--panel));
+    border-color: color-mix(in srgb, var(--gold) 45%, var(--line));
+}
+
+.profile-companion-sort .sort-arrow {
+    min-width: 12px;
+    font-size: 12px;
 }
 
 .profile-collection-list {
