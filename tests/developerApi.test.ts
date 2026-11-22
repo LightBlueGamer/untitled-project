@@ -11,6 +11,7 @@ vi.mock("../src/botShop.js", () => ({ refreshBotShop: mocks.refreshShop }));
 
 import { authApiRouter, requireDeveloper } from "../src/auth.js";
 import developerRouter from "../src/api/developer.js";
+import { emptyProfile, houseGameView, newHouseGame } from "../src/houseLearnsGame.js";
 
 let server: Server;
 let url: string;
@@ -46,6 +47,40 @@ function login(id: string) {
 }
 
 describe("developer dashboard authorization", () => {
+    test("protects the live game and hides the player's hand and deck", async () => {
+        const path = `${url}/api/developer/house-learns/players/123/live`;
+        expect((await fetch(path)).status).toBe(401);
+        login("other");
+        expect((await fetch(path, { headers: { cookie } })).status).toBe(403);
+        expect(mocks.query).not.toHaveBeenCalled();
+        login("developer");
+        const game = newHouseGame(100, emptyProfile(), emptyProfile());
+        expect(houseGameView(game).bot.hole).toEqual([]);
+        expect(houseGameView(game)).not.toHaveProperty("reasoning");
+        mocks.query.mockResolvedValueOnce({ rows: [{
+            id: "match", status: "active", revision: 1, deadline: new Date(), state: game,
+        }] });
+        const response = await fetch(path, { headers: { cookie } });
+        const body = await response.json();
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(body.match.game.bot.hole).toEqual(game.seats[1].hole);
+        expect(body.match.game.player).toEqual({ chips: game.seats[0].chips, bet: game.seats[0].bet });
+        expect(body.match.game.player).not.toHaveProperty("hole");
+        expect(body.match.game.player).not.toHaveProperty("currentHand");
+        expect(body.match.preview.estimate.strength).toBeGreaterThanOrEqual(0);
+        expect(body.match.preview.estimate.nextCards).toHaveLength(50);
+        expect(body.match).not.toHaveProperty("deck");
+        expect(body.match.game).not.toHaveProperty("deck");
+        expect(mocks.query.mock.calls[0][1]).toEqual(["123"]);
+        mocks.query.mockResolvedValueOnce({ rows: [{
+            id: "match", status: "active", revision: 1, deadline: new Date(), state: game,
+        }] });
+        const unchanged = await (await fetch(`${path}?match=match&revision=1&status=active`, { headers: { cookie } })).json();
+        expect(unchanged).toEqual({ unchanged: true });
+        mocks.query.mockResolvedValueOnce({ rows: [] });
+        expect(await (await fetch(path, { headers: { cookie } })).json()).toEqual({ match: null });
+    });
+
     test("restricts House Learns profiles and returns the actual strategy for a selected player", async () => {
         const path = `${url}/api/developer/house-learns/players/123`;
         expect((await fetch(path)).status).toBe(401);

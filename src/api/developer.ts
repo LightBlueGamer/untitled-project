@@ -2,10 +2,86 @@ import { Router } from "express";
 import { debugTopics, getDebugLogs, isCasinoViewEnabled, isDebugEnabled, setCasinoViewEnabled, setDebugSetting } from "../debugSettings.js";
 import { refreshBotShop } from "../botShop.js";
 import { getPool } from "../database.js";
-import { emptyProfile, houseLearningTactics, type PlayerProfile } from "../houseLearnsGame.js";
+import { emptyProfile, houseDebugEstimate, houseGameView, houseLearningTactics, type HouseGame, type PlayerProfile } from "../houseLearnsGame.js";
+import { houseBotLive, houseBotPondering, houseBotThinking } from "../houseLearnsStorage.js";
 import { contextualTactics, contextKey, showdownKey, type LearningStreet, type Observation } from "../houseLearnsLearning.js";
 
 const router = Router();
+
+/** Previews are simulations, so they are cached per match revision rather than recomputed on every poll. */
+const previews = new Map<string, ReturnType<typeof houseDebugEstimate>>();
+function cachedPreview(id: string, revision: number, compute: () => ReturnType<typeof houseDebugEstimate>) {
+    const key = `${id}:${revision}`;
+    let preview = previews.get(key);
+    if (!preview) {
+        preview = compute();
+        previews.set(key, preview);
+        if (previews.size > 100) previews.delete(previews.keys().next().value!);
+    }
+    return preview;
+}
+
+// Cheap, database-free snapshot of what the bot is doing right now; polled several times a second.
+router.get("/house-learns/live-bot", (request, response) => {
+    const match = typeof request.query.match === "string" ? request.query.match : "";
+    response.json({ live: match ? houseBotLive(match) : null });
+});
+
+router.get("/house-learns/players/:id/live", async (request, response) => {
+    try {
+        const result = await getPool().query<{
+            id: string; status: string; revision: number; deadline: Date; state: HouseGame;
+            player: PlayerProfile | null; global: PlayerProfile | null;
+        }>(
+            `SELECT m.id, m.status, m.revision, m.deadline, m.state, personal.data AS player, shared.data AS global
+             FROM house_learns_matches m
+             LEFT JOIN house_learns_profiles personal ON personal.id='player:' || m.player_id
+             LEFT JOIN house_learns_profiles shared ON shared.id='global'
+             WHERE m.player_id=$1 AND m.status <> 'refunded'
+             ORDER BY (m.status='active') DESC, m.created_at DESC LIMIT 1`,
+            [request.params.id],
+        );
+        const match = result.rows[0];
+        if (!match) {
+            response.json({ match: null });
+            return;
+        }
+        const thinking = match.status === "active" ? houseBotThinking(match.id) : null;
+        const pondering = match.status === "active" ? houseBotPondering(match.id) : null;
+        if (request.query.match === match.id && request.query.revision === String(match.revision) &&
+            request.query.status === match.status) {
+            response.json({ unchanged: true });
+            return;
+        }
+        const view = houseGameView(match.state);
+        response.json({
+            match: {
+                id: match.id, status: match.status, revision: match.revision, deadline: match.deadline,
+                game: {
+                    ...view,
+                    player: { chips: view.player.chips, bet: view.player.bet },
+                    bot: { ...view.bot, hole: match.state.seats[1].hole },
+                    // The table shows the bot's estimate of the player's hand, so only board cards are highlighted for the player.
+                    showdown: view.showdown && {
+                        ...view.showdown,
+                        player: { ...view.showdown.player, cards: view.showdown.player.cards.filter(card => view.board.includes(card)) },
+                    },
+                },
+                shuffle: match.state.shoe?.shuffle ?? 1,
+                remaining: match.state.deck.length,
+                reasoning: match.state.reasoning ?? [],
+                thinking,
+                pondering,
+                preview: match.status === "active"
+                    ? cachedPreview(match.id, match.revision, () => houseDebugEstimate(match.state, match.player ?? undefined, match.global ?? undefined))
+                    : null,
+            },
+        });
+    } catch (error) {
+        console.error("Failed to load House Learns live diagnostics:", error);
+        response.status(500).json({ error: "Could not load the live game." });
+    }
+});
 
 router.get("/house-learns/players", async (request, response) => {
     const search = request.query.search;

@@ -27,6 +27,7 @@ vi.mock("../src/classes/Player.js", () => ({
 }));
 
 import casinoRouter from "../src/api/casino.js";
+import * as pokerBot from "../src/pokerBot.js";
 
 let server: Server;
 let url: string;
@@ -134,7 +135,12 @@ describe("developer poker view", () => {
         const solo = (await request("developer", "", { game: "poker", bet: 200, maxPlayers: 2, bots: 1 })).lobby;
         expect(solo.poker.seats.find((seat: { bot: boolean }) => seat.bot).hole).toHaveLength(2);
         expect(solo.poker.seats.find((seat: { bot: boolean }) => seat.bot).name).toBe("Other player 🤖");
+        expect(solo.poker.seats.find((seat: { bot: boolean }) => seat.bot).botStyle).toBeDefined();
+        expect(solo).not.toHaveProperty("botDifficulty");
         expect(solo.poker.upcomingCommunity).toHaveLength(5);
+        mocks.enabled = false;
+        const hidden = (await request("developer", `/${solo.id}`)).lobby;
+        expect(hidden.poker.seats.find((seat: { bot: boolean }) => seat.bot)).not.toHaveProperty("botStyle");
         await request("developer", `/${solo.id}/leave`, {});
         const bills = (await request("developer", "", { game: "bills", bet: 10, maxPlayers: 2, bots: 0 })).lobby;
         expect(bills).not.toHaveProperty("poker");
@@ -151,5 +157,81 @@ describe("developer poker view", () => {
         const query = mocks.query.mock.calls.find(([sql]: [string]) => sql.includes("SELECT name FROM"));
         expect(query?.[1]).toEqual(["developer", 2, "developer"]);
         await request("developer", `/${solo.id}/leave`, {});
+    });
+
+    test("hides bot styles and cards from ordinary players", async () => {
+        const solo = (await request("player", "", { game: "poker", bet: 200, maxPlayers: 4, bots: 3 })).lobby;
+        expect(solo).not.toHaveProperty("botDifficulty");
+        const bots = solo.poker.seats.filter((seat: { bot: boolean }) => seat.bot);
+        expect(bots.every((seat: object) => !("botStyle" in seat))).toBe(true);
+        expect(bots.every((seat: { hole: unknown[] }) => seat.hole.length === 0)).toBe(true);
+        await request("player", `/${solo.id}/leave`, {});
+    });
+
+    test("records public poker action sounds, but not rejected actions", async () => {
+        const created = (await request("one", "", { game: "poker", bet: 200, maxPlayers: 2, bots: 0 })).lobby;
+        await request("two", `/${created.id}/join`, {});
+        let lobby = (await request("one", `/${created.id}/start`, {})).lobby;
+        expect(lobby.poker.actionSounds.map((entry: { move: string }) => entry.move)).toEqual(["blind", "blind"]);
+        const invalid = await fetch(`${url}/lobbies/${created.id}/action`, {
+            method: "POST",
+            headers: { cookie: "one", "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "raise", to: 21 }),
+        });
+        expect(invalid.status).toBe(400);
+        expect((await request("one", `/${created.id}`)).lobby.poker.actionSounds).toEqual(lobby.poker.actionSounds);
+        await request("one", `/${created.id}/action`, { action: "call" });
+        await request("two", `/${created.id}/action`, { action: "call" });
+        await request("two", `/${created.id}/action`, { action: "call" });
+        lobby = (await request("one", `/${created.id}/action`, { action: "raise", to: 180 })).lobby;
+        expect(lobby.poker.actionSounds.at(-1)).toEqual({ seq: 6, move: "raise", allIn: true });
+        lobby = (await request("two", `/${created.id}/action`, { action: "fold" })).lobby;
+        expect(lobby.poker.actionSounds.map((entry: { move: string }) => entry.move))
+            .toEqual(["blind", "blind", "call", "check", "check", "raise", "fold"]);
+        expect(lobby.poker.actionSounds.at(-1)).toEqual({ seq: 7, move: "fold", allIn: false });
+        await request("one", `/${created.id}/leave`, {});
+        await request("two", `/${created.id}/leave`, {});
+    });
+
+    test("passes only the acting bot's cards and public information to its decision", async () => {
+        const inputs: pokerBot.PokerBotSituation[] = [];
+        const spy = vi.spyOn(pokerBot, "decidePokerBot").mockImplementation(input => {
+            inputs.push(structuredClone(input));
+            return { action: "call", to: null };
+        });
+        const solo = (await request("player", "", { game: "poker", bet: 2200, maxPlayers: 2, bots: 1 })).lobby;
+        try {
+            expect(solo.poker.turnId).toBe("player");
+            await request("player", `/${solo.id}/action`, { action: "call" });
+            await vi.waitFor(() => expect(inputs.some(input => input.bigBlind === 220)).toBe(true), { timeout: 5000, interval: 100 });
+            const input = inputs.find(input => input.bigBlind === 220)!;
+            expect(Object.keys(input).sort()).toEqual([
+                "bet", "bigBlind", "board", "canRaise", "chips", "currentBet", "hole", "maxTo",
+                "minRaise", "opponents", "position", "pot", "street", "style", "temperament", "toCall", "totalChips",
+            ].sort());
+            expect(input.hole).toHaveLength(2);
+            expect(input.board).toEqual([]);
+            expect(input.opponents).toHaveLength(1);
+            expect(input.opponents[0].observations).toEqual([
+                { street: "preflop", move: "call", facing: true, large: false },
+            ]);
+            await vi.waitFor(async () => {
+                const current = (await request("player", `/${solo.id}`)).lobby;
+                expect(current.poker.stage).toBe("flop");
+                expect(current.poker.turnId).toBe("player");
+            }, { timeout: 5000, interval: 100 });
+            await request("player", `/${solo.id}/action`, { action: "fold" });
+            await vi.waitFor(() => {
+                const saves = mocks.query.mock.calls.filter(([sql, params]: [string, unknown[]]) =>
+                    sql.includes("INSERT INTO casino_lobbies") && params[0] === solo.id);
+                expect(saves.length).toBeGreaterThan(0);
+                const last = JSON.parse(saves[saves.length - 1][1][1]);
+                expect(last.poker.active).toBe(false);
+                expect(last.poker).not.toHaveProperty("observations");
+            }, { timeout: 5000, interval: 100 });
+        } finally {
+            spy.mockRestore();
+            await request("player", `/${solo.id}/leave`, {});
+        }
     });
 });

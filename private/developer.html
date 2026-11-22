@@ -20,6 +20,11 @@
           <button id="refreshDebug" class="btn secondary-btn" type="button">Refresh</button>
         </div>
         <p id="debugStatus" class="status" role="status" aria-live="polite">Loading diagnostics…</p>
+        <div class="profile-tabs" role="tablist" aria-label="Developer sections">
+          <button id="developerTabOverview" type="button" role="tab" aria-controls="developerOverview" aria-selected="true">Overview</button>
+          <button id="developerTabHouseLive" type="button" role="tab" aria-controls="developerHouseLive" aria-selected="false" tabindex="-1">House Learns live</button>
+        </div>
+        <div id="developerOverview" role="tabpanel" aria-labelledby="developerTabOverview">
         <section class="panel developer-settings" aria-label="Casino view">
           <h2>Casino view</h2>
           <p>Reveal the dealer's hidden card, next card and action estimates in blackjack, plus opponents' cards, hands, estimated equity and the actual-board showdown prediction in solo and multiplayer poker. Other players cannot see your preview. Changes apply on the next action or refresh.</p>
@@ -56,10 +61,26 @@
           <ol id="debugLogs" class="developer-log-list"></ol>
           <p id="emptyDebugLogs" class="status hidden">No debug events yet. Enable a topic to start collecting logs.</p>
         </section>
+        </div>
+        <section id="developerHouseLive" class="panel developer-settings hidden" role="tabpanel" aria-labelledby="developerTabHouseLive">
+          <h2>The House Learns · live debugger</h2>
+          <p>Private view: Prestigious's cards are shown; the player's hand and unrevealed community cards are estimates, not knowledge of hidden cards or the deck order.</p>
+          <form id="houseLiveSearch" class="developer-house-search">
+            <label for="houseLiveQuery">Player name or ID</label>
+            <input id="houseLiveQuery" class="search" type="search" maxlength="100" placeholder="Search players">
+            <button class="btn secondary-btn" type="submit">Search</button>
+          </form>
+          <p id="houseLiveStatus" class="status" role="status" aria-live="polite"></p>
+          <div id="houseLivePlayers" class="developer-house-players"></div>
+          <button id="houseLiveMore" class="nav-link hidden" type="button">More players</button>
+          <div id="houseLiveGame"></div>
+        </section>
       </main>
     </div>
     <script src="/scripts/nav.js"></script>
     <script src="/scripts/developer.js"></script>
     <script src="/scripts/developerHouseLearns.js"></script>
+    <script src="/scripts/pokerCards.js"></script>
+    <script src="/scripts/developerHouseLive.js"></script>
   </body>
 </html>

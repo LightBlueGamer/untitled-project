@@ -3,17 +3,26 @@ import { bestHand, compareScores, rankValue, type PokerCard } from "./pokerHands
 export type LearningStreet = "preflop" | "flop" | "turn" | "river";
 export type LearningMove = "fold" | "call" | "raise";
 export type HandBand = "weak" | "medium" | "strong";
+export type LearningSpeed = "fast" | "normal" | "slow";
 export interface Observation {
     street: LearningStreet;
     move: LearningMove;
     facing: boolean;
     large: boolean;
+    /** The raise was at least the size of the pot. */
+    overbet?: boolean;
+    /** The player was facing Prestigious's raise over their own raise on this street. */
+    reraised?: boolean;
+    /** How quickly the player acted. */
+    speed?: LearningSpeed;
 }
 export interface Counts { actions: number; folds: number; calls: number; raises: number }
 export interface ShowdownCounts { weak: Counts; medium: Counts; strong: Counts }
 export interface ContextLearning {
     actions: Record<string, Counts>;
     showdowns: Record<string, ShowdownCounts>;
+    /** Hand strength after the hand, by how quickly the player acted (any action). */
+    timing?: Record<string, ShowdownCounts>;
 }
 export interface LearningProfile {
     actions: number;
@@ -21,13 +30,22 @@ export interface LearningProfile {
     calls: number;
     folds: number;
     context?: ContextLearning;
+    /** The same learning, fading by RECENT_DECAY every hand, so the player's latest style counts extra. */
+    recent?: ContextLearning;
 }
+
+/** How much of the recent memory survives each completed hand. */
+export const RECENT_DECAY = 0.85;
+/** Recent play counts this many times on top of the all-time record. */
+const RECENT_WEIGHT = 2;
+const SHARED_WEIGHT = 0.1;
 
 const counts = (): Counts => ({ actions: 0, folds: 0, calls: 0, raises: 0 });
 const streetLengths: Record<LearningStreet, number> = { preflop: 0, flop: 3, turn: 4, river: 5 };
 export const contextKey = (street: LearningStreet, facing: boolean) => `${street}:${facing ? "facing" : "unopened"}`;
+export const reraisedKey = (street: LearningStreet) => `${street}:reraised`;
 export const showdownKey = (observation: Observation) =>
-    `${contextKey(observation.street, observation.facing)}:${observation.large ? "large" : "small"}`;
+    `${contextKey(observation.street, observation.facing)}:${observation.overbet ? "overbet" : observation.large ? "large" : "small"}`;
 
 function increment(target: Counts, move: LearningMove) {
     target.actions++;
@@ -38,10 +56,37 @@ function context(profile: LearningProfile): ContextLearning {
     return profile.context ??= { actions: {}, showdowns: {} };
 }
 
-export function recordAction(profile: LearningProfile, observation: Observation) {
-    const data = context(profile);
-    const key = contextKey(observation.street, observation.facing);
-    increment(data.actions[key] ??= counts(), observation.move);
+const showdownCounts = (): ShowdownCounts => ({ weak: counts(), medium: counts(), strong: counts() });
+
+/** Where to record: the all-time memory, plus the fading recent memory when `recent` is set (only for the player's own profile). */
+function memories(profile: LearningProfile, recent: boolean): ContextLearning[] {
+    return recent ? [context(profile), profile.recent ??= { actions: {}, showdowns: {} }] : [context(profile)];
+}
+
+export function recordAction(profile: LearningProfile, observation: Observation, { recent = false } = {}) {
+    for (const data of memories(profile, recent)) {
+        increment(data.actions[contextKey(observation.street, observation.facing)] ??= counts(), observation.move);
+        if (observation.reraised) increment(data.actions[reraisedKey(observation.street)] ??= counts(), observation.move);
+    }
+}
+
+/** Fades the recent memory after a hand, so it reflects roughly the last dozen hands. */
+export function decayRecent(profile: LearningProfile) {
+    const recent = profile.recent;
+    if (!recent) return;
+    const fade = (target: Counts) => {
+        for (const key of ["actions", "folds", "calls", "raises"] as const) target[key] *= RECENT_DECAY;
+    };
+    for (const [key, entry] of Object.entries(recent.actions)) {
+        fade(entry);
+        if (entry.actions < 0.01) delete recent.actions[key];
+    }
+    for (const group of [recent.showdowns, recent.timing ?? {}]) {
+        for (const [key, entry] of Object.entries(group)) {
+            BANDS.forEach(band => fade(entry[band]));
+            if (BANDS.every(band => entry[band].actions < 0.01)) delete group[key];
+        }
+    }
 }
 
 export function handBand(hole: PokerCard[], board: PokerCard[]): HandBand {
@@ -55,37 +100,117 @@ export function handBand(hole: PokerCard[], board: PokerCard[]): HandBand {
     return score[0] >= 2 ? "strong" : score[0] === 1 ? "medium" : "weak";
 }
 
-export function recordCompletedHand(profile: LearningProfile, observations: Observation[], hole: PokerCard[], board: PokerCard[]) {
-    const data = context(profile);
-    for (const observation of observations) {
-        const band = handBand(hole, board.slice(0, streetLengths[observation.street]));
-        const entry = data.showdowns[showdownKey(observation)] ??= { weak: counts(), medium: counts(), strong: counts() };
-        increment(entry[band], observation.move);
+export function recordCompletedHand(
+    profile: LearningProfile, observations: Observation[], hole: PokerCard[], board: PokerCard[], { recent = false } = {},
+) {
+    for (const data of memories(profile, recent)) {
+        for (const observation of observations) {
+            const band = handBand(hole, board.slice(0, streetLengths[observation.street]));
+            increment((data.showdowns[showdownKey(observation)] ??= showdownCounts())[band], observation.move);
+            if (observation.speed) increment(((data.timing ??= {})[observation.speed] ??= showdownCounts())[band], observation.move);
+        }
     }
 }
 
+const BANDS: HandBand[] = ["weak", "medium", "strong"];
+
+/** The player's all-time counts plus their recent counts (weighted extra), plus a tenth of everyone's. */
+function blended(
+    player: LearningProfile | undefined, global: LearningProfile | undefined, pick: (data: ContextLearning) => Counts | undefined,
+): Counts {
+    const sources: [ContextLearning | undefined, number][] = [
+        [player?.context, 1], [player?.recent, RECENT_WEIGHT], [global?.context, SHARED_WEIGHT],
+    ];
+    const total = counts();
+    for (const [data, weight] of sources) {
+        const entry = data && pick(data);
+        if (!entry) continue;
+        for (const key of ["actions", "folds", "calls", "raises"] as const) total[key] += entry[key] * weight;
+    }
+    return total;
+}
+
+const blendedShowdown = (
+    player: LearningProfile | undefined, global: LearningProfile | undefined, pick: (data: ContextLearning) => ShowdownCounts | undefined,
+) => Object.fromEntries(BANDS.map(band => [band, blended(player, global, data => pick(data)?.[band])])) as unknown as ShowdownCounts;
+
+function defaultLikelihood(observation: Observation): Record<HandBand, number> | null {
+    // Pot-sized and bigger bets are polarised: very strong hands or bluffs, rarely medium ones.
+    if (observation.move === "raise" && observation.overbet) return { weak: 0.6, medium: 0.6, strong: 2.4 };
+    if (observation.move === "raise") {
+        return observation.large ? { weak: 0.4, medium: 1, strong: 2 } : { weak: 0.6, medium: 1, strong: 1.5 };
+    }
+    if (observation.move === "call") {
+        return observation.facing ? { weak: 0.6, medium: 1.1, strong: 1.2 } : { weak: 1.1, medium: 1, strong: 0.6 };
+    }
+    return null;
+}
+
+/**
+ * How much more likely each hand band is to take this action than a random hand, blending default
+ * assumptions with hands the player revealed after earlier actions in the same context.
+ * `base` is the share of each band among all hands the opponent could hold at that street.
+ */
+export function rangeLikelihood(
+    player: LearningProfile | undefined, global: LearningProfile | undefined,
+    observation: Observation, base: Record<HandBand, number>,
+): Record<HandBand, number> | null {
+    const prior = defaultLikelihood(observation);
+    if (!prior) return null;
+    const key = showdownKey(observation);
+    const property = observation.move === "raise" ? "raises" : "calls";
+    const revealed = blendedShowdown(player, global, data => data.showdowns[key]);
+    const seen = BANDS.map(band => revealed[band][property]);
+    const total = seen.reduce((sum, value) => sum + value, 0);
+    const timing = timingLikelihood(player, observation);
+    const result = {} as Record<HandBand, number>;
+    BANDS.forEach((band, index) => {
+        const learned = total > 0 && base[band] > 0 ? seen[index] / total / base[band] : prior[band];
+        result[band] = Math.max(0.1, Math.min(8, (total * learned + 10 * prior[band]) / (total + 10) * (timing?.[band] ?? 1)));
+    });
+    return result;
+}
+
+/**
+ * A timing tell: how much more often this player held each hand band when they acted this quickly, compared with
+ * all their timed actions. Only the player's own history is used, shrunk towards "no tell" until there is data.
+ */
+export function timingLikelihood(player: LearningProfile | undefined, observation: Observation): Record<HandBand, number> | null {
+    if (!observation.speed || observation.speed === "normal") return null;
+    const timed = blendedShowdown(player, undefined, data => data.timing?.[observation.speed!]);
+    const all = BANDS.map(band => (["fast", "normal", "slow"] as const)
+        .reduce((sum, speed) => sum + blended(player, undefined, data => data.timing?.[speed]?.[band]).actions, 0));
+    const total = BANDS.reduce((sum, band) => sum + timed[band].actions, 0);
+    const overall = all.reduce((sum, value) => sum + value, 0);
+    if (!total || !overall) return null;
+    return Object.fromEntries(BANDS.map((band, index) => {
+        const ratio = ((timed[band].actions + 1) / (total + 3)) / ((all[index] + 1) / (overall + 3));
+        return [band, Math.max(0.25, Math.min(4, (total * ratio + 10) / (total + 10)))];
+    })) as Record<HandBand, number>;
+}
+
+/**
+ * The player's tendencies in this spot. The more evidence there is that they raise light (or only with strong
+ * hands) the further the bot shifts its calling, up to 15% equity, so clear leaks are punished harder.
+ */
 export function contextualTactics(player: LearningProfile, global: LearningProfile, observation: Observation, baseFold: number, baseBluff: number) {
-    const key = contextKey(observation.street, true);
-    const p = player.context?.actions[key];
-    const g = global.context?.actions[key];
-    const sample = (p?.actions ?? 0) + (g?.actions ?? 0) * 0.1;
-    const folds = (p?.folds ?? 0) + (g?.folds ?? 0) * 0.1;
-    const foldRate = (folds + baseFold * 12) / (sample + 12);
+    const facing = blended(player, global, data => data.actions[contextKey(observation.street, true)]);
+    const sample = facing.actions;
+    const foldRate = (facing.folds + baseFold * 12) / (sample + 12);
     const bluffChance = Math.min(0.25, 0.03 + foldRate * 0.25);
+    const reraised = blended(player, global, data => data.actions[reraisedKey(observation.street)]);
+    const reraiseFoldRate = (reraised.folds + foldRate * 8) / (reraised.actions + 8);
     const showKey = showdownKey(observation);
-    const personal = player.context?.showdowns[showKey];
-    const shared = global.context?.showdowns[showKey];
-    const weakRaises = (personal?.weak.raises ?? 0) + (shared?.weak.raises ?? 0) * 0.1;
-    const strongRaises = (personal?.strong.raises ?? 0) + (shared?.strong.raises ?? 0) * 0.1;
-    const mediumRaises = (personal?.medium.raises ?? 0) + (shared?.medium.raises ?? 0) * 0.1;
-    const revealedRaises = weakRaises + strongRaises + mediumRaises;
+    const revealed = blendedShowdown(player, global, data => data.showdowns[showKey]);
+    const weakRaises = revealed.weak.raises;
+    const revealedRaises = weakRaises + revealed.medium.raises + revealed.strong.raises;
     const weakRaiseRate = (weakRaises + 4) / (revealedRaises + 12);
+    const limit = (evidence: number) => 0.08 + 0.07 * evidence / (evidence + 20);
     const adjustment = observation.move === "raise"
-        ? Math.max(-0.08, Math.min(0.08, (weakRaiseRate - 1 / 3) * 0.24))
+        ? Math.max(-limit(revealedRaises), Math.min(limit(revealedRaises), (weakRaiseRate - 1 / 3) * 0.3))
         : 0;
-    const weakChecks = (personal?.weak.calls ?? 0) + (shared?.weak.calls ?? 0) * 0.1;
-    const checks = weakChecks + (personal?.medium.calls ?? 0) + (shared?.medium.calls ?? 0) * 0.1 +
-        (personal?.strong.calls ?? 0) + (shared?.strong.calls ?? 0) * 0.1;
+    const weakChecks = revealed.weak.calls;
+    const checks = weakChecks + revealed.medium.calls + revealed.strong.calls;
     const weakCheckRate = (weakChecks + 4) / (checks + 12);
     const checkAdjustment = observation.move === "call" && !observation.facing
         ? Math.max(-0.08, Math.min(0.08, (weakCheckRate - 1 / 3) * 0.24))
@@ -93,5 +218,6 @@ export function contextualTactics(player: LearningProfile, global: LearningProfi
     return {
         foldRate, bluffChance: Math.max(0, Math.min(0.25, (sample ? bluffChance : baseBluff) + checkAdjustment)),
         revealedRaises, weakRaiseRate, adjustment, revealedChecks: checks, weakCheckRate, checkAdjustment,
+        sample, reraiseFoldRate, reraiseSample: reraised.actions,
     };
 }

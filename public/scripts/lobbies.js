@@ -20,6 +20,8 @@
   let clockOffset = 0;
   let raiseTo = 0;
   let busy = false;
+  let heardPokerActions = null;
+  let pokerSoundUntil = 0;
   const dealer = window.pokerCards.dealer(() => sound.card(), isPanelVisible);
 
   const lobbyApi = (path, method = 'GET', body) =>
@@ -191,6 +193,8 @@
 
   function exitRoom() {
     dealer.reset();
+    heardPokerActions = null;
+    pokerSoundUntil = 0;
     current = null;
     lastSignature = '';
     room.classList.add('hidden');
@@ -234,6 +238,32 @@
   const backCard = () => window.pokerCards.back();
   const emptyCard = () => window.pokerCards.empty();
 
+  function playNewPokerActions(lobby, fresh) {
+    const state = lobby.poker;
+    const actions = state.actionSounds || [];
+    const first = !heardPokerActions || heardPokerActions.id !== lobby.id;
+    if (!first && state.handNo < heardPokerActions.hand) return 0;
+    const newHand = !first && state.handNo > heardPokerActions.hand;
+    if (first || newHand) pokerSoundUntil = 0;
+    const after = first ? (fresh ? 0 : Infinity) : newHand ? 0 : heardPokerActions.seq;
+    const pending = actions.filter(action => action.seq > after);
+    const last = actions.at(-1)?.seq ?? 0;
+    heardPokerActions = { id: lobby.id, hand: state.handNo, seq: first || newHand ? last : Math.max(heardPokerActions.seq, last) };
+    if (!isPanelVisible()) return 0;
+    const now = Date.now();
+    const start = Math.max(now, pokerSoundUntil);
+    pending.forEach((action, index) => {
+      window.setTimeout(() => {
+        if (!isPanelVisible() || current?.id !== lobby.id || current.poker.handNo !== state.handNo) return;
+        if (action.move === 'fold') sound.fold();
+        else if (action.move === 'check') sound.knock();
+        else sound.chips(action.allIn ? 9 : action.move === 'raise' ? 6 : 3);
+      }, start - now + index * 550);
+    });
+    if (pending.length) pokerSoundUntil = start + pending.length * 550;
+    return Math.max(0, pokerSoundUntil - now);
+  }
+
   function show(lobby, fresh = false) {
     const previous = current;
     current = lobby;
@@ -249,11 +279,13 @@
 
     if (signature === lastSignature) return;
     lastSignature = signature;
+    let soundDelay = 0;
     if (lobby.game === 'poker') {
+      soundDelay = playNewPokerActions(lobby, fresh);
       dealer.update(lobby.poker.handNo, lobby.poker.community.length,
         lobby.poker.seats.filter(seat => seat.inHand).map(seat => seat.id), fresh);
     }
-    render(lobby, previous);
+    render(lobby, previous, soundDelay);
   }
 
   function header(lobby) {
@@ -269,10 +301,10 @@
     return members.find(member => member.id === lobby.hostId)?.name ?? '?';
   }
 
-  function render(lobby, previous) {
+  function render(lobby, previous, soundDelay) {
     const nodes = [header(lobby)];
     if (lobby.game === 'poker') {
-      nodes.push(...renderPoker(lobby, previous));
+      nodes.push(...renderPoker(lobby, previous, soundDelay));
     } else {
       nodes.push(...renderBills(lobby));
     }
@@ -357,7 +389,7 @@
 
   // Poker
 
-  function renderPoker(lobby, previous) {
+  function renderPoker(lobby, previous, soundDelay = 0) {
     const nodes = [];
     const state = lobby.poker;
     const me = state.seats.find(seat => seat.id === lobby.you);
@@ -393,6 +425,7 @@
       const node = el('div', classes.join(' '));
       const dealerMarker = state.dealerId === seat.id ? ' Ⓓ' : '';
       node.append(el('strong', '', `${seat.id === lobby.you ? `${seat.name} (you)` : seat.name}${dealerMarker}`));
+      if (seat.botStyle) node.append(el('span', 'muted-note', `Style: ${seat.botStyle}`));
       node.append(el('span', '', `Chips ${format(seat.chips)}`));
       const tags = [];
       if (seat.bet > 0) tags.push(`Bet ${format(seat.bet)}`);
@@ -427,7 +460,15 @@
       status.append(' ', el('span', 'lobby-timer muted-note'));
       if (previous && previous.poker.handNo === state.handNo && previous.poker.active) {
         const won = state.result.winners.some(winner => winner.id === lobby.you);
-        if (me?.inHand) (won ? sound.win : sound.lose)();
+        if (me?.inHand && isPanelVisible()) {
+          const play = () => {
+            if (isPanelVisible() && current?.id === lobby.id && current.poker.handNo === state.handNo) {
+              (won ? sound.win : sound.lose)();
+            }
+          };
+          if (soundDelay) window.setTimeout(play, soundDelay);
+          else play();
+        }
       }
     }
     nodes.push(status);

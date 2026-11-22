@@ -24,6 +24,7 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
         house = await import("../src/houseLearnsStorage.js");
         Player = (await import("../src/classes/Player.js")).default;
         await db.initDatabase();
+        house.configureHouseBotThinking({ minMs: 0, maxMs: 0, ponderSamples: 0 });
         vi.spyOn(Player, "invalidate").mockResolvedValue();
         const app = express();
         app.use("/developer", (await import("../src/api/developer.js")).default);
@@ -33,11 +34,12 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
         const address = server.address();
         if (!address || typeof address === "string") throw new Error("Missing test server address");
         url = `http://127.0.0.1:${address.port}`;
-        for (const id of ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"]) {
+        for (const id of ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]) {
             await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$2::jsonb)", [id, JSON.stringify({ name: id, balance: 10000 })]);
         }
     });
     afterAll(async () => {
+        await house.houseBotSettled();
         vi.restoreAllMocks();
         await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
         await db.pool.end();
@@ -107,11 +109,14 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
         expect((await (await fetch(`${url}/developer/house-learns/players?search=%25`)).json()).players).toEqual([]);
         const detail = await (await fetch(`${url}/developer/house-learns/players/four`)).json();
         expect(detail.player).toMatchObject({ actions: 1, raises: 0, calls: 1, folds: 0 });
-        expect(detail.global).toEqual(detail.player);
+        const { recent, ...allTime } = detail.player;
+        expect(recent).toBeDefined();
+        expect(detail.global).toEqual(allTime);
         expect(detail.tactics.foldAdjustment).toBeCloseTo((2 / 7.1) * 0.12);
         const unobserved = await (await fetch(`${url}/developer/house-learns/players/five`)).json();
         expect(unobserved.player.actions).toBe(0);
         expect(unobserved.global.actions).toBe(1);
+        await house.houseBotSettled(game.match.id);
         const current = await house.houseStatus("four");
         await house.moveHouseGame("four", game.match.id, "forfeit", undefined, current.match!.revision);
         const finished = await db.pool.query("SELECT state FROM house_learns_matches WHERE id=$1", [game.match.id]);
@@ -261,5 +266,51 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
         const details = await (await fetch(`${url}/developer/house-learns/players/two`)).json();
         const situation = details.situations.find((s: { street: string; facing: boolean; large: boolean }) => s.street === "preflop" && !s.facing && s.large);
         expect(sum(situation.playerShowdowns, "raises")).toBe(1);
+    });
+
+    test("deliberates the bot's move in the background and shows live thinking to developers", async () => {
+        house.configureHouseBotThinking({ minMs: 400, maxMs: 600, roundMs: 50, ponderSamples: 1200 });
+        try {
+            const started = await house.startHouseGame("twelve", 100);
+            expect(started.match.game?.botThinking).toBe(false);
+            await vi.waitFor(() => expect(house.houseBotPondering(started.match.id)?.simulations).toBeGreaterThanOrEqual(2400));
+            const pondering = await (await fetch(`${url}/developer/house-learns/players/twelve/live`)).json();
+            expect(pondering.match.pondering.kept).toBe(1200);
+            const { live: ponderingBot } = await (await fetch(`${url}/developer/house-learns/live-bot?match=${started.match.id}`)).json();
+            expect(ponderingBot.revision).toBe(started.match.revision);
+            expect(ponderingBot.thinking).toBeNull();
+            expect(ponderingBot.pondering.simulations).toBeGreaterThanOrEqual(pondering.match.pondering.simulations);
+            expect(ponderingBot.pondering.anticipations[0].rounds).toBeGreaterThan(0);
+            const moved = await house.moveHouseGame("twelve", started.match.id, "call", undefined, started.match.revision);
+            const id = started.match.id;
+            expect(moved.match?.game?.botThinking).toBe(true);
+            await expect(house.moveHouseGame("twelve", id, "call", undefined, moved.match!.revision)).rejects.toThrow("It is not your turn.");
+            await db.pool.query("UPDATE house_learns_matches SET deadline=now()-interval '1 minute' WHERE id=$1", [id]);
+            await house.tickHouseLearns();
+            expect((await house.houseStatus("twelve")).match?.status).toBe("active");
+            await vi.waitFor(() => expect(house.houseBotThinking(id)?.rounds).toBeGreaterThan(0));
+            const { live: thinkingBot } = await (await fetch(`${url}/developer/house-learns/live-bot?match=${id}`)).json();
+            expect(thinkingBot.revision).toBe(moved.match!.revision);
+            expect(thinkingBot.thinking.votes.length).toBeGreaterThan(0);
+            expect(thinkingBot.pondering).toBeNull();
+            const full = await (await fetch(`${url}/developer/house-learns/players/twelve/live`)).json();
+            expect(full.match.thinking.votes.length).toBeGreaterThan(0);
+            expect(full.match.game.player).not.toHaveProperty("hole");
+            await house.houseBotSettled(id);
+            expect(house.houseBotThinking(id)).toBeNull();
+            const after = await house.houseStatus("twelve");
+            // The bot can act twice in a row, e.g. checking pre-flop and then opening the flop.
+            expect(after.match!.revision).toBeGreaterThan(moved.match!.revision);
+            expect(after.match!.game!.botThinking).toBe(false);
+            expect(after.match!.game!.actions.at(-1)?.seat).toBe("house");
+            expect(new Date(after.match!.deadline).getTime()).toBeGreaterThan(Date.now());
+            const stored = await db.pool.query<{ state: HouseGame }>("SELECT state FROM house_learns_matches WHERE id=$1", [id]);
+            expect(stored.rows[0].state.reasoning!.at(-1)!.thinking!.ms).toBeGreaterThanOrEqual(400);
+            expect(stored.rows[0].state.reasoning!.some(trace => (trace.thinking?.pondered ?? 0) > 0)).toBe(true);
+            expect(stored.rows[0].state.reasoning![0].thinking!.anticipated).toBeGreaterThan(0);
+            await house.moveHouseGame("twelve", id, "forfeit", undefined, after.match!.revision);
+        } finally {
+            house.configureHouseBotThinking({ minMs: 0, maxMs: 0, roundMs: 250, ponderSamples: 0 });
+        }
     });
 });

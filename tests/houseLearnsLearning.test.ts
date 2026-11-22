@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { contextualTactics, handBand, recordAction, recordCompletedHand, type Observation } from "../src/houseLearnsLearning.js";
-import { completeHouseLearning, emptyProfile, houseBotDecision, houseGameView, newHouseGame, playHouseAction } from "../src/houseLearnsGame.js";
+import { contextualTactics, decayRecent, handBand, RECENT_DECAY, recordAction, recordCompletedHand, timingLikelihood, type Observation } from "../src/houseLearnsLearning.js";
+import { completeHouseLearning, emptyProfile, houseGameView, newHouseGame, playHouseAction } from "../src/houseLearnsGame.js";
+import { flatDecision, planFlat } from "./houseLearnsTestUtils.js";
 
 const raise: Observation = { street: "river", facing: false, large: true, move: "raise" };
 const weak = [{ rank: "2", suit: "♠" }, { rank: "7", suit: "♥" }];
@@ -28,13 +29,13 @@ describe("House Learns contextual learning", () => {
             recordCompletedHand(loose, [raise], weak, board);
             recordCompletedHand(tight, [raise], strong, board);
         }
-        expect(houseBotDecision(0.30, 50, 100, false, 1, loose, shared, raise)).toBe("call");
-        expect(houseBotDecision(0.30, 50, 100, false, 1, tight, shared, raise)).toBe("fold");
+        expect(flatDecision(0.30, 50, 100, false, 1, loose, shared, raise)).toBe("call");
+        expect(flatDecision(0.30, 50, 100, false, 1, tight, shared, raise)).toBe("fold");
         const different = { ...raise, street: "flop" as const };
-        expect(houseBotDecision(0.30, 50, 100, false, 1, loose, shared, different))
-            .toBe(houseBotDecision(0.30, 50, 100, false, 1, tight, shared, different));
-        expect(houseBotDecision(0.30, 50, 100, false, 1, shared, loose, raise)).toBe("call");
-        expect(houseBotDecision(0.30, 50, 100, false, 1, shared, tight, raise)).toBe("fold");
+        expect(flatDecision(0.30, 50, 100, false, 1, loose, shared, different))
+            .toBe(flatDecision(0.30, 50, 100, false, 1, tight, shared, different));
+        expect(flatDecision(0.30, 50, 100, false, 1, shared, loose, raise)).toBe("call");
+        expect(flatDecision(0.30, 50, 100, false, 1, shared, tight, raise)).toBe("fold");
     });
 
     test("uses street-specific folds to choose when to bluff", () => {
@@ -46,8 +47,8 @@ describe("House Learns contextual learning", () => {
             recordAction(caller, { ...faced, move: "call" });
         }
         const checked: Observation = { ...faced, facing: false, move: "call" };
-        expect(houseBotDecision(0.3, 0, 100, true, 0.15, folder, emptyProfile(), checked)).toBe("raise");
-        expect(houseBotDecision(0.3, 0, 100, true, 0.15, caller, emptyProfile(), checked)).toBe("call");
+        expect(flatDecision(0.3, 0, 100, true, 0.15, folder, emptyProfile(), checked)).toBe("raise");
+        expect(flatDecision(0.3, 0, 100, true, 0.15, caller, emptyProfile(), checked)).toBe("call");
         expect(contextualTactics(folder, emptyProfile(), checked, 0.25, 0.0925).foldRate).toBeGreaterThan(0.8);
     });
 
@@ -59,10 +60,10 @@ describe("House Learns contextual learning", () => {
             recordCompletedHand(weakChecker, [check], weak, board);
             recordCompletedHand(strongChecker, [check], strong, board);
         }
-        expect(houseBotDecision(0.3, 0, 100, true, 0.1, weakChecker, emptyProfile(), check)).toBe("raise");
-        expect(houseBotDecision(0.3, 0, 100, true, 0.1, strongChecker, emptyProfile(), check)).toBe("call");
-        expect(houseBotDecision(0.3, 0, 100, true, 0.1, emptyProfile(), weakChecker, check)).toBe("raise");
-        expect(houseBotDecision(0.3, 0, 100, true, 0.1, emptyProfile(), strongChecker, check)).toBe("call");
+        expect(flatDecision(0.3, 0, 100, true, 0.1, weakChecker, emptyProfile(), check)).toBe("raise");
+        expect(flatDecision(0.3, 0, 100, true, 0.1, strongChecker, emptyProfile(), check)).toBe("call");
+        expect(planFlat(0.3, 0, 100, true, 0.1, emptyProfile(), weakChecker, check).foldRate)
+            .toBeGreaterThan(planFlat(0.3, 0, 100, true, 0.1, emptyProfile(), strongChecker, check).foldRate);
     });
     test("classifies player folds after the hand ends without revealing the bot or journal", () => {
         const player = emptyProfile();
@@ -110,5 +111,61 @@ describe("House Learns contextual learning", () => {
         expect(player.context?.showdowns["river:facing:small"].strong.calls).toBe(1);
         expect(global.context).toEqual(player.context);
         expect(game.observations).toEqual([]);
+    });
+
+    test("picks up timing tells from hands the player showed", () => {
+        const player = emptyProfile();
+        for (let i = 0; i < 30; i++) {
+            recordCompletedHand(player, [{ ...raise, speed: "fast" }], weak, board);
+            recordCompletedHand(player, [{ ...raise, speed: "slow" }], strong, board);
+        }
+        const fast = timingLikelihood(player, { ...raise, speed: "fast" })!;
+        const slow = timingLikelihood(player, { ...raise, speed: "slow" })!;
+        expect(fast.weak).toBeGreaterThan(1.3);
+        expect(fast.strong).toBeLessThan(0.8);
+        expect(slow.strong).toBeGreaterThan(1.3);
+        expect(timingLikelihood(player, { ...raise, speed: "normal" })).toBeNull();
+        expect(timingLikelihood(emptyProfile(), { ...raise, speed: "fast" })).toBeNull();
+    });
+
+    test("weights the player's recent play extra and fades it every hand", () => {
+        const faced: Observation = { street: "flop", facing: true, large: false, move: "call" };
+        const changed = emptyProfile();
+        const steady = emptyProfile();
+        for (let i = 0; i < 40; i++) {
+            recordAction(changed, faced);
+            recordAction(steady, faced);
+        }
+        // Lately this player has started folding.
+        for (let i = 0; i < 10; i++) recordAction(changed, { ...faced, move: "fold" }, { recent: true });
+        for (let i = 0; i < 10; i++) recordAction(steady, { ...faced, move: "fold" });
+        const foldRate = (profile: ReturnType<typeof emptyProfile>) => contextualTactics(profile, emptyProfile(), faced, 0.25, 0.09).foldRate;
+        expect(foldRate(changed)).toBeGreaterThan(foldRate(steady) + 0.1);
+        decayRecent(changed);
+        expect(changed.recent?.actions["flop:facing"].folds).toBeCloseTo(10 * RECENT_DECAY);
+        expect(changed.context?.actions["flop:facing"].folds).toBe(10);
+        for (let i = 0; i < 60; i++) decayRecent(changed);
+        expect(changed.recent?.actions["flop:facing"]).toBeUndefined();
+        expect(foldRate(changed)).toBeCloseTo(foldRate(steady));
+    });
+
+    test("records how fast the player acted, overbets, and answers to re-raises", () => {
+        const player = emptyProfile();
+        const global = emptyProfile();
+        const game = newHouseGame(100, player, global);
+        playHouseAction(game, "raise", 200, player, global, { bot: false, ms: 1000 });
+        expect(game.observations?.at(-1)).toMatchObject({ street: "preflop", move: "raise", overbet: true, speed: "fast" });
+        expect(game.observations?.at(-1)).not.toHaveProperty("reraised");
+        // Prestigious re-raises over the player's raise.
+        game.seats[1].chips -= 600 - game.seats[1].bet;
+        game.seats[1].total += 600 - game.seats[1].bet;
+        game.seats[1].bet = 600;
+        game.actions!.push({ seat: "house", move: "raise", amount: 600, allIn: false });
+        game.turn = 0;
+        playHouseAction(game, "fold", undefined, player, global, { bot: false, ms: 20000 });
+        expect(player.context?.actions["preflop:reraised"]).toMatchObject({ actions: 1, folds: 1 });
+        expect(player.recent?.actions["preflop:reraised"]).toBeDefined();
+        expect(global.recent).toBeUndefined();
+        expect(player.context?.timing?.slow).toBeDefined();
     });
 });

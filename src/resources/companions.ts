@@ -231,7 +231,7 @@ export function getCompanion(key: string): Companion | undefined {
     if (!identity.variant) return base;
     const variant = companionVariants[identity.variant];
     const bonus = scaledBonus(base.bonus, variant.multiplier);
-    const stat = (value: number) => Number((value * variant.multiplier).toPrecision(12));
+    const stat = (value: number) => Math.round(value * variant.multiplier);
     return {
         ...base,
         name: `${variant.name} ${base.name}`,

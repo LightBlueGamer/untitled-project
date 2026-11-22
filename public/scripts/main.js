@@ -16,6 +16,8 @@ let detailSettingsRequest = 0;
 let detailSettingsSaving = false;
 let teamRequest = 0;
 let teamPending = false;
+let profileCompanions = null;
+let companionRequest = 0;
 
 window.addEventListener('message', event => {
   const frame = $('#profileSkillFrame');
@@ -305,6 +307,8 @@ function selectProfileTab(tab, focus = false) {
 }
 
 async function loadProfile(id, fresh = false) {
+  const companionLoad = ++companionRequest;
+  profileCompanions = null;
   if (profileId !== id) {
     equipmentProfileVersion++;
     boostRequest++;
@@ -320,6 +324,9 @@ async function loadProfile(id, fresh = false) {
     $('#profileToolEquipmentConfirm').replaceChildren();
     $('#profileCompanionEquipmentStatus').textContent = '';
     $('#profileCompanionTeamStatus').textContent = '';
+    $('#profileCompanionSearch').value = '';
+    $('#profileCompanionSort').value = '';
+    $('#profileCompanionSortDirection').value = 'desc';
     $('#profileToolEquipmentStatus').textContent = '';
     selectProfileTab('overview');
   }
@@ -346,7 +353,7 @@ async function loadProfile(id, fresh = false) {
     const r = fresh ? await fetch(url, { cache: 'no-store' }) : await fetch(url);
     if (!r.ok) throw new Error(r.status === 404 ? 'Player not found' : `Request failed (${r.status})`);
     const p = await r.json();
-    if (profileId !== id) return;
+    if (profileId !== id || companionLoad !== companionRequest) return;
     $('#profileName').textContent = p.name || 'Unknown adventurer';
     $('#avatar').textContent = (p.name || '?').charAt(0).toUpperCase();
     const avatar = $('#profileAvatar');
@@ -407,10 +414,11 @@ async function loadProfile(id, fresh = false) {
     $('#openSkillTree').href = ownProfile ? '/skills' : `/skills?player=${encodeURIComponent(p.id)}`;
     $('#openSkillTree').textContent = ownProfile ? 'Open skill tree' : 'View skill tree';
     $('#openSkillTree').classList.remove('hidden');
-    await loadProfileCompanions(id);
+    await loadProfileCompanions(id, companionLoad);
+    if (profileId !== id || companionLoad !== companionRequest) return;
     await loadProfileItems(id);
   } catch (e) {
-    if (profileId === id) {
+    if (profileId === id && companionLoad === companionRequest) {
       $('#statGrid').innerHTML = `<div class="error wide">${esc(e.message)}</div>`;
       $('#profileCompanions').textContent = 'Could not load companions because the profile could not be loaded.';
       $('#profileItems').textContent = 'Could not load inventory because the profile could not be loaded.';
@@ -944,14 +952,41 @@ async function sellProfileItem(event) {
   }
 }
 
-async function loadProfileCompanions(id) {
+async function loadProfileCompanions(id, request) {
   try {
     const response = await fetch(`/api/companions/player/${encodeURIComponent(id)}`, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     const data = await response.json();
-    if (profileId !== id) return;
-    $('#profileCompanions').innerHTML = data.companions.length
-      ? `<ul class="profile-collection-list">${data.companions.map(companion => {
+    if (profileId !== id || request !== companionRequest) return;
+    profileCompanions = data.companions;
+    renderProfileCompanions();
+  } catch (error) {
+    if (profileId === id && request === companionRequest) {
+      profileCompanions = null;
+      $('#profileCompanions').textContent = `Could not load companions. ${error.message}`;
+    }
+  }
+}
+
+function renderProfileCompanions() {
+  if (!profileCompanions) return;
+  const query = $('#profileCompanionSearch').value.trim().toLowerCase();
+  const stat = $('#profileCompanionSort').value;
+  const direction = $('#profileCompanionSortDirection').value === 'asc' ? 1 : -1;
+  const companions = profileCompanions.filter(companion =>
+    (companion.name ?? `${companion.key} (retired)`).toLowerCase().includes(query));
+  if (stat) {
+    companions.sort((a, b) => {
+      const left = a.stats?.[stat];
+      const right = b.stats?.[stat];
+      const leftAvailable = Number.isFinite(left);
+      const rightAvailable = Number.isFinite(right);
+      if (!leftAvailable || !rightAvailable) return Number(rightAvailable) - Number(leftAvailable);
+      return (left - right) * direction;
+    });
+  }
+  $('#profileCompanions').innerHTML = companions.length
+      ? `<ul class="profile-collection-list">${companions.map(companion => {
         const name = esc(companion.name ?? `${companion.key} (retired)`);
         const label = companion.name
           ? `<a class="profile-collection-name" href="/companion?key=${encodeURIComponent(companion.key)}">${name}</a>`
@@ -963,14 +998,11 @@ async function loadProfileCompanions(id) {
           <span class="profile-collection-count">${fmt(companion.quantity)} owned${companion.equipped ? ' · Equipped' : ''}</span>
           <p class="profile-collection-effect"><strong>Stats:</strong> ${formatCompanionStats(companion.stats)}</p>
           ${companion.effect ? `<p class="profile-collection-effect"><strong>When equipped:</strong> ${esc(companion.effect)}</p>` : ''}
-          ${currentUser?.id === id && companion.name ? equipmentControl('companion', companion.key, companion.name, companion.equipped) : ''}
-          ${currentUser?.id === id ? `<button type="button" class="btn secondary-btn profile-team-button" data-team-companion="${esc(companion.key)}" aria-label="Add ${name} to team">Add to team</button>` : ''}
+          ${currentUser?.id === profileId && companion.name ? equipmentControl('companion', companion.key, companion.name, companion.equipped) : ''}
+          ${currentUser?.id === profileId ? `<button type="button" class="btn secondary-btn profile-team-button" data-team-companion="${esc(companion.key)}" aria-label="Add ${name} to team">Add to team</button>` : ''}
         </li>`;
       }).join('')}</ul>`
-      : '<p>No companions yet.</p>';
-  } catch (error) {
-    if (profileId === id) $('#profileCompanions').textContent = `Could not load companions. ${error.message}`;
-  }
+      : profileCompanions.length ? '<p>No companions match your search.</p>' : '<p>No companions yet.</p>';
 }
 
 function formatCompanionStats(stats) {
@@ -1167,6 +1199,9 @@ $('#sellSelectedItems').addEventListener('click', sellSelectedProfileItems);
 document.addEventListener('keydown', selectAllSaleItems);
 $('#profileCompanions').addEventListener('click', changeProfileEquipment);
 $('#profileCompanions').addEventListener('click', changeProfileTeam);
+$('#profileCompanionSearch').addEventListener('input', renderProfileCompanions);
+$('#profileCompanionSort').addEventListener('change', renderProfileCompanions);
+$('#profileCompanionSortDirection').addEventListener('change', renderProfileCompanions);
 $('#profileTeamContent').addEventListener('click', changeProfileTeam);
 $('#refreshProfileTeam').addEventListener('click', () => {
   if (profileId) void loadProfileTeam(profileId);

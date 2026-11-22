@@ -36,7 +36,7 @@ describe("team Discord commands", () => {
         const result = editReply.mock.calls[0][0];
         const embed = result.embeds[0].toJSON();
         expect(embed.description).toContain("Gold Mossprout");
-        expect(embed.description).toContain("HP 56.25");
+        expect(embed.description).toContain("HP 56");
         expect(embed.footer.text).toBe("2/5 companions");
         expect(result.components[0].toJSON().components[0].url).toBe("https://game.example/leaderboard?id=other");
     });

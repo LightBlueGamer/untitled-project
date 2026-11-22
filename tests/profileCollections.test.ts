@@ -64,7 +64,7 @@ describe("profile collections", () => {
                 lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
             });
             if (url === "/api/teams/me") return response({ members, capacity: 5 });
-            if (url === "/api/teams/other") return response({ members: [{ slot: 1, key: "mossprout~gold", name: "Gold Mossprout", rarity: "Common", stats: { HP: 56.25 } }], capacity: 5 });
+            if (url === "/api/teams/other") return response({ members: [{ slot: 1, key: "mossprout~gold", name: "Gold Mossprout", rarity: "Common", stats: { HP: 56 } }], capacity: 5 });
             if (url === "/api/teams" && options?.method === "POST") {
                 const body = JSON.parse(options.body!);
                 if (body.action === "add" && rejectAdd) return response({ error: "No available copies" }, false, 409);
@@ -99,7 +99,7 @@ describe("profile collections", () => {
         expect(getNode("#profileTeamContent").innerHTML).toContain("1/5 companions");
         await runInContext('loadProfile("other")', context);
         runInContext('selectProfileTab("team")', context);
-        await vi.waitFor(() => expect(getNode("#profileTeamContent").innerHTML).toContain("HP 56.25"));
+        await vi.waitFor(() => expect(getNode("#profileTeamContent").innerHTML).toContain("HP 56"));
         expect(getNode("#profileTeamContent").innerHTML).toContain("Gold Mossprout");
         expect(getNode("#profileTeamContent").innerHTML).not.toContain("data-team-remove");
         expect(getNode("#profileTeamContent").innerHTML).not.toContain("data-team-add");
@@ -111,7 +111,7 @@ describe("profile collections", () => {
             if (url === "/api/players") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [
-                { key: "mossprout~gold", name: "Gold Mossprout", rarity: "Common", quantity: 2, stats: { HP: 56.25, DMG: 15 } },
+                { key: "mossprout~gold", name: "Gold Mossprout", rarity: "Common", quantity: 2, stats: { HP: 56, DMG: 15 } },
                 { key: "<old>", name: null, rarity: null, quantity: 1, stats: null },
             ] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -127,7 +127,7 @@ describe("profile collections", () => {
         await runInContext('loadProfile("me")', context);
         runInContext('selectProfileTab("companions")', context);
         let html = getNode("#profileCompanions").innerHTML;
-        expect(html).toContain("<strong>Stats:</strong> HP 56.25 · DMG 15");
+        expect(html).toContain("<strong>Stats:</strong> HP 56 · DMG 15");
         expect(html).toContain("<strong>Stats:</strong> Unavailable");
         expect(html).toContain('data-team-companion="mossprout~gold"');
         expect(html).toContain('data-team-companion="&lt;old&gt;"');
@@ -148,12 +148,124 @@ describe("profile collections", () => {
         expect(getNode("#profileCompanionTeamStatus").textContent).toContain(error);
         await runInContext('loadProfile("other")', context);
         html = getNode("#profileCompanions").innerHTML;
-        expect(html).toContain("HP 56.25 · DMG 15");
+        expect(html).toContain("HP 56 · DMG 15");
         expect(html).not.toContain("data-team-companion");
         expect(getNode("#profileCompanionTeamStatus").textContent).toBe("");
         const postCount = fetch.mock.calls.filter(([url]) => url === "/api/teams").length;
         await runInContext("changeProfileTeam(teamEvent)", context);
         expect(fetch.mock.calls.filter(([url]) => url === "/api/teams")).toHaveLength(postCount);
+    });
+
+    test("filters companions by name and sorts each stat without losing missing stats or owner controls", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [
+                { key: "moss", name: "Moss", rarity: "Common", quantity: 1, stats: { HP: 45, DMG: 4, DEF: 3, SPD: 2, CRIT: 1 } },
+                { key: "moss~gold", name: "Gold Moss", rarity: "Common", quantity: 1, stats: { HP: 56, DMG: 5, DEF: 4, SPD: 3, CRIT: 2 } },
+                { key: "old", name: null, rarity: null, quantity: 1, stats: null },
+            ] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        const search = getNode("#profileCompanionSearch");
+        const sort = getNode("#profileCompanionSort");
+        const direction = getNode("#profileCompanionSortDirection");
+        const html = () => getNode("#profileCompanions").innerHTML;
+        const event = (node: typeof search, name: string) =>
+            node.addEventListener.mock.calls.find(([type]: [string]) => type === name)![1]();
+        const order = () => [...html().matchAll(/data-team-companion="([^"]+)"/g)].map(match => match[1]);
+        expect(order()).toEqual(["moss", "moss~gold", "old"]);
+        for (const stat of ["HP", "DMG", "DEF", "SPD", "CRIT"]) {
+            sort.value = stat;
+            direction.value = "desc";
+            event(sort, "change");
+            expect(order()).toEqual(["moss~gold", "moss", "old"]);
+            direction.value = "asc";
+            event(direction, "change");
+            expect(order()).toEqual(["moss", "moss~gold", "old"]);
+        }
+        search.value = "  GOLD moss  ";
+        event(search, "input");
+        expect(order()).toEqual(["moss~gold"]);
+        expect(html()).toContain("Equip");
+        search.value = "OLD (RETIRED)";
+        event(search, "input");
+        expect(order()).toEqual(["old"]);
+        search.value = "not found";
+        event(search, "input");
+        expect(html()).toContain("No companions match your search.");
+        search.value = "moss";
+        event(search, "input");
+        await runInContext('loadProfile("me", true)', context);
+        expect(search.value).toBe("moss");
+        expect(order()).toEqual(["moss", "moss~gold"]);
+        await runInContext('loadProfile("other")', context);
+        expect(search.value).toBe("");
+        expect(sort.value).toBe("");
+        expect(html()).toContain("Gold Moss");
+        expect(html()).not.toContain("data-team-companion");
+    });
+
+    test("companion filters do not replace loading or error messages", async () => {
+        let resolveCompanions!: (value: ReturnType<typeof response>) => void;
+        const pending = new Promise<ReturnType<typeof response>>(resolve => { resolveCompanions = resolve; });
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return pending;
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        const loading = runInContext('loadProfile("me")', context);
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/companions/player/me", { cache: "no-store" }));
+        const search = getNode("#profileCompanionSearch");
+        search.value = "moss";
+        search.addEventListener.mock.calls.find(([type]: [string]) => type === "input")![1]();
+        expect(getNode("#profileCompanions").textContent).toBe("Loading companions…");
+        resolveCompanions(response({}, false, 503));
+        await loading;
+        search.addEventListener.mock.calls.find(([type]: [string]) => type === "input")![1]();
+        expect(getNode("#profileCompanions").textContent).toContain("Could not load companions.");
+    });
+
+    test("a stale companion response cannot replace a newer filtered collection", async () => {
+        let resolveOld!: (value: ReturnType<typeof response>) => void;
+        const old = new Promise<ReturnType<typeof response>>(resolve => { resolveOld = resolve; });
+        let companionLoads = 0;
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
+            if (url.startsWith("/api/companions/player/")) {
+                if (++companionLoads === 1) return old;
+                return response({ companions: [{ key: "new", name: "New", quantity: 1 }] });
+            }
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        const firstLoad = runInContext('loadProfile("me")', context);
+        await vi.waitFor(() => expect(companionLoads).toBe(1));
+        await runInContext('loadProfile("me", true)', context);
+        resolveOld(response({ companions: [{ key: "old", name: "Old", quantity: 1 }] }));
+        await firstLoad;
+        const search = getNode("#profileCompanionSearch");
+        search.value = "new";
+        search.addEventListener.mock.calls.find(([type]: [string]) => type === "input")![1]();
+        expect(getNode("#profileCompanions").innerHTML).toContain("New");
+        expect(getNode("#profileCompanions").innerHTML).not.toContain("Old");
     });
 
     test("a late team response cannot overwrite a different player's team", async () => {

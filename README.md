@@ -12,6 +12,10 @@ introduced in that release.
 - Trading a companion is blocked if it would leave fewer copies than the team
   uses. Remove the required team member first. Rebuild and run
   `npm run deploy:commands` to register the new Discord command.
+- In the Companion Arena, a computer opponent borrows a random other player's
+  identity but uses its own randomly selected, approximately matched team with
+  normal variant odds. Unseen opponents stay hidden until they enter battle.
+  If no other named player is available, the bot is called Arena Challenger.
 
 Companion encounter rarity bonuses also form a channel aura: equipped bonuses
 from players who messaged in the last five minutes multiply together, up to 5×
@@ -24,7 +28,8 @@ bonuses still apply separately.
   (1 in 5,000; 1.25×), Shimmering (1 in 25,000; 1.50×), or Rainbow
   (1 in 50,000; 2×). These are separate, non-overlapping outcomes rolled
   after selecting the species.
-- Variants scale combat stats and the additional effect of equipped bonuses.
+- Variants scale combat stats, rounded to the nearest whole number, and the
+  additional effect of equipped bonuses.
   Fractional variant skill-point bonuses accumulate across level-ups until
   they award whole points. Variants remain distinct when equipped or traded;
   circulation and species selection count all variants together.
@@ -63,9 +68,12 @@ bonuses still apply separately.
 ## The House Learns
 
 - Challenge Prestigious in heads-up Texas Hold'em on the casino page. Entry is
-  $100–$4,503,599,627,370,495; both players begin with that many virtual chips. Blinds
-  start at 10/20 and increase by 10% every five hands. Tied hands split the pot.
-  The tournament ends when one player has all the chips.
+  $100–$4,503,599,627,370,495; both players begin with 5,000 virtual chips regardless of the entry. Blinds
+  start at 10/20; the small blind rises 10% every hand, rounded up, and the big blind is always double it. Tied hands split the pot.
+  The tournament ends when one player has all the chips. One deck is used across
+  hands; when fewer than nine cards remain, all cards are reshuffled before the
+  next hand and the bot's card count resets. Existing matches start counting
+  from their current hand after the upgrade.
 - Each entry is held until settlement. A loss, forfeit or five-minute timeout
   adds it to the shared pool; a win returns the entry and pays a share of the
   pool at settlement. The share is the greater of 0.1% of the pool or the
@@ -79,22 +87,112 @@ bonuses still apply separately.
   Amounts exceeding the supported balance remain owed and are credited when
   there is room on a subsequent visit to the game.
 - Prestigious uses persistent player-specific and shared action frequencies,
-  street, whether a player faced a bet, and raise size to adjust its heuristic
-  strategy. After each hand ends, including folds, forfeits and timeouts, actions
-  are grouped into rough weak/medium/strong hand bands based on the player's
-  cards and board at the time. Weak raises influence calls against raises; weak
+  street, whether a player faced a bet, raise size (including pot-size
+  overbets), how the player answers being re-raised and how quickly they act
+  to adjust its heuristic strategy. A fading "recent" memory (shrinking 15%
+  each hand) counts double on top of the all-time record, so a change of style
+  is noticed within a few hands. It weights every possible opponent holding by
+  how likely it is to take each observed action (raise, call or check),
+  blending default assumptions with hands that player revealed after the same
+  action and any timing tell (what they held when they acted quickly or
+  slowly), and counts its previously held cards and publicly revealed cards
+  since the last shuffle. It simulates 400 runouts against that range, then
+  scores folding, calling or checking, a minimum raise, raises of a third,
+  half, three-quarters, one and one-and-a-half pots, and all-in by estimated
+  match-win chance: raises assume the player folds their weakest holdings,
+  more often against larger bets and players who fold to bets, and clear leaks
+  are exploited harder as evidence builds (bluffing more against players who
+  fold too much, less against players who never fold). Before the river it also
+  looks ahead to later betting rounds: draws that come in tend to win extra
+  bets, while a hand that is ahead now but gets outdrawn tends to lose extra.
+  Match equity is risk-averse, so the bot avoids all-in flips with only a
+  modest edge. To avoid being predictable it sometimes slow-plays a very strong
+  hand before the river (more often against aggressive players), sometimes
+  bluffs a weak hand at roughly the rate a balanced bet of that size would
+  (more against players who fold a lot, never against ones who don't), and
+  otherwise now and then plays a close alternative.
+  After each hand ends, including folds,
+  forfeits and timeouts, actions are grouped into rough weak/medium/strong hand
+  bands based on the player's cards and board at the time. Weak raises influence
+  calls against raises; weak
   checks influence bluffs after checks. The bot cannot use the player's hidden
-  cards while a hand is active. Weak raises are not necessarily bluffs.
+  cards or the undealt deck while a hand is active. Weak raises are not
+  necessarily bluffs.
   Existing counts are preserved, but previously unclassified folded hands
   cannot be reconstructed. This does not guarantee continual improvement.
-  Casino payout boosts and developer hidden-card previews do not apply.
+  Casino payout boosts and the casino developer preview do not apply.
 - The private developer dashboard can search players and inspect their stored
   raise, call/check, and fold counts, shared counts, completed-hand bands by
   street and raise size, and resulting strategy adjustments. It does not expose
-  hidden cards or individual hand histories.
+  hidden cards or individual hand histories in that profile view. Its separate
+  live debugger shows the bot's actual cards, its estimated player hand, range
+  breakdown and community cards, a current preview, and decision snapshots with
+  probabilities, each option's match-win chance and chip EV, the predicted best
+  move and the move actually played (marked as a trap, bluff or mixed-in
+  alternative when it differs), the strategy notes behind it (stack depth,
+  exploited leaks, timing reads, look-ahead) and each option's expected chips
+  from later betting rounds. Under the bot's cards it lists all five
+  moves (fold, check, call, raise, all-in) with the bot's confidence that each
+  is best, highest first, dimming moves that are not legal right now or are
+  held back, and updating live while the bot is thinking or pondering. It also
+  shows how far the leading move is ahead of the runner-up, in standard errors,
+  against the lead currently required. The bot's thinking refreshes about five
+  times a second from the server's memory, without a database query, and the
+  full view refreshes every second. The newest decision's full log sits right
+  beneath the table, followed by a live view of the simulations: the player
+  hands simulated most with the bot's equity against each, the next community
+  cards that help and hurt the bot most, and the latest simulated runouts
+  (player hand, full board and result). Each logged decision keeps the same
+  summary of its runouts, and the complete history follows below.
+- Prestigious thinks for at least five seconds per move and then until it is
+  sure of its best move. Each quarter-second round simulates 400 more runouts
+  under a slightly different read of how often you fold and scores every move
+  by match-win chance; the final move is planned from every simulation
+  combined. Each batch is also scored on its own, and the bot stops once the
+  leading move is ahead of the runner-up by 2.5 standard errors (up to 4 when
+  the pot and call are as large as its stack), or once the top moves are too
+  close to matter. Most decisions take about five seconds and close ones aim to
+  finish within 30 seconds. After 30 seconds the required lead is lowered
+  gradually, and four minutes is an absolute limit.
+- With stacks of 40 big blinds or more, Prestigious only goes all-in, or makes
+  any raise committing at least half its stack, when it expects to win at least
+  90% of the time if called. With shorter stacks the requirement falls steadily
+  to 50% at 12 big blinds; at 12 big blinds or fewer it plays push-or-fold
+  preflop (its only raise is all-in, judged on chips alone, assuming a sound
+  player calls a share of hands that grows as stacks shrink until this player
+  shows otherwise). All-ins risking under a quarter of its stack, such as
+  putting a short opponent all-in, are treated as ordinary raises.
+- While it is your turn, Prestigious keeps simulating runouts against its read
+  of your range ("pondering") until you act, keeping a random sample of the
+  latest 60,000. It also plans its reply if you check or call and if you make a
+  pot-size raise, and the debugger shows those predicted replies changing live.
+  It cannot plan a reply when your action would end the betting round, because
+  that depends on the next card. When it is its turn, it reuses the pondered
+  runouts that still fit the revealed board, reweighted for what your action
+  said about your hand, and discards the rest. If you did what it anticipated,
+  it continues that deliberation instead of starting again.
+- Thinking runs on the server after your move is saved, so you can still forfeit
+  but cannot act until it has moved, and its thinking time never counts against
+  your turn timer. This assumes a single server process.
+  These estimates are not predictions of the actual deck order.
+- The House Learns table shows the pot, each stack and each bet as stacks of
+  chip tokens (1 white, 5 red, 25 green, 100 black, 500 purple, 1,000 orange),
+  drawn as short side-on piles you can count with the value on the top chip,
+  and a count above stacks too tall to draw in full.
+- At a House Learns showdown, the result names both hands (for example "pair
+  of Kings" or "flush, Ace high"), and the cards that made the winning hand
+  (both hands on a split pot) are highlighted while the other cards are dimmed.
+  The developer debugger shows the same, highlighting only board cards for the
+  player because its table shows the bot's estimate of the player's hand.
 - Poker games visually deal hole and community cards in sequence with card
-  sounds. The casino sound toggle applies, and reduced-motion preferences skip
+  sounds. In The House Learns, raises and calls play chip sounds (more chips for
+  bigger bets and all-ins), checks knock on the table and folds slide the
+  cards away, for both your moves and Prestigious's. The casino sound toggle applies, and reduced-motion preferences skip
   the animation. Rejoining an existing hand does not replay its earlier deals.
+- In The House Learns, a raise slider sizes your raise from 1% to 100% of the
+  chips you have left, with quick 10%, 25% and 50% buttons. It always stays
+  within the legal raise range (at least the minimum raise), and typing an
+  amount moves the slider to match.
 - To run the PostgreSQL tests, set `HOUSE_TEST_DATABASE_URL` to an empty,
   disposable database and run `npx vitest run tests/houseLearnsGame.test.ts
   tests/houseLearnsIntegration.test.ts`. Never use a production database.

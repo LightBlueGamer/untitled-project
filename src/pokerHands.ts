@@ -62,6 +62,61 @@ export function bestHand(cards: PokerCard[]): number[] {
     return best;
 }
 
+const RANK_NAMES: Record<number, [string, string]> = {
+    2: ["Two", "Twos"], 3: ["Three", "Threes"], 4: ["Four", "Fours"], 5: ["Five", "Fives"], 6: ["Six", "Sixes"],
+    7: ["Seven", "Sevens"], 8: ["Eight", "Eights"], 9: ["Nine", "Nines"], 10: ["Ten", "Tens"], 11: ["Jack", "Jacks"],
+    12: ["Queen", "Queens"], 13: ["King", "Kings"], 14: ["Ace", "Aces"],
+};
+
+export interface HandDescription {
+    name: string;
+    /** For example "Pair of Kings" or "Full house, Kings over Fives". */
+    description: string;
+    /** The cards that make the hand: the high card, the pair(s), the set or quads, or all five for straights, flushes and full houses. */
+    cards: PokerCard[];
+}
+
+/** Describes the best five-card hand from `cards` (at least five) and which of those cards make it. */
+export function describeHand(cards: PokerCard[]): HandDescription {
+    let best: number[] = [-1];
+    let five: PokerCard[] = [];
+    const pick: PokerCard[] = [];
+    const walk = (start: number) => {
+        if (pick.length === 5) {
+            const score = eval5(pick);
+            if (compareScores(score, best) > 0) {
+                best = score;
+                five = [...pick];
+            }
+            return;
+        }
+        for (let i = start; i < cards.length; i++) {
+            pick.push(cards[i]);
+            walk(i + 1);
+            pick.pop();
+        }
+    };
+    walk(0);
+    const [category, first, second] = best;
+    const one = (value: number) => RANK_NAMES[value][0];
+    const many = (value: number) => RANK_NAMES[value][1];
+    const ofRanks = (...values: number[]) => five.filter(card => values.includes(rankValue(card.rank)));
+    const sorted = [...five].sort((a, b) => rankValue(b.rank) - rankValue(a.rank));
+    const made: Record<number, () => [string, PokerCard[]]> = {
+        0: () => [`High card, ${one(first)}`, sorted.slice(0, 1)],
+        1: () => [`Pair of ${many(first)}`, ofRanks(first)],
+        2: () => [`Two pair, ${many(first)} and ${many(second)}`, ofRanks(first, second)],
+        3: () => [`Three of a kind, ${many(first)}`, ofRanks(first)],
+        4: () => [`Straight, ${one(first)} high`, five],
+        5: () => [`Flush, ${one(first)} high`, five],
+        6: () => [`Full house, ${many(first)} over ${many(second)}`, five],
+        7: () => [`Four of a kind, ${many(first)}`, ofRanks(first)],
+        8: () => [first === 14 ? "Royal flush" : `Straight flush, ${one(first)} high`, five],
+    };
+    const [description, making] = made[category]();
+    return { name: HAND_NAMES[category], description, cards: making };
+}
+
 export function currentHandName(cards: PokerCard[]): string | null {
     if (!cards.length) return null;
     if (cards.length >= 5) return HAND_NAMES[bestHand(cards)[0]];

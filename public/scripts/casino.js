@@ -133,6 +133,25 @@ const sound = (() => {
       tone(1200, 0.08, { type: 'square', volume: 0.04 });
       tone(1600, 0.1, { type: 'square', volume: 0.04, delay: 0.05 });
     },
+    // Clay chips clicking onto felt; more chips for bigger bets.
+    chips(count = 3) {
+      for (let i = 0; i < count; i++) {
+        const delay = i * 0.055 + Math.random() * 0.02;
+        noise(0.03, { volume: 0.1, delay, frequency: 4200 + Math.random() * 1500 });
+        tone(2400 + Math.random() * 900, 0.035, { type: 'triangle', volume: 0.035, delay });
+      }
+      noise(0.12, { volume: 0.05, delay: count * 0.055, frequency: 900 });
+    },
+    knock() {
+      [0, 0.14].forEach(delay => {
+        tone(130, 0.09, { type: 'sine', volume: 0.3, delay, slideTo: 70 });
+        noise(0.035, { volume: 0.12, delay, frequency: 500 });
+      });
+    },
+    fold() {
+      noise(0.22, { volume: 0.07, frequency: 1600 });
+      noise(0.08, { volume: 0.05, delay: 0.16, frequency: 700 });
+    },
     win(big = false) {
       [523, 659, 784, ...(big ? [1047, 1319] : [])].forEach((freq, i) => {
         tone(freq, 0.22, { type: 'triangle', volume: 0.14, delay: i * 0.1 });

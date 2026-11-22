@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Companion Arena | Prestigious Ledger</title>
+    <script src="/scripts/theme.js"></script>
+    <link rel="stylesheet" href="/styles/main.css">
+  </head>
+  <body>
+    <div class="wrap">
+      <header id="siteHeader"></header>
+      <main>
+        <div class="hero">
+          <div>
+            <div class="eyebrow">Companion battles</div>
+            <h1>Companion Arena</h1>
+            <p>Battle a computer opponent or challenge another player. Companions suffer no permanent injuries.</p>
+          </div>
+          <div class="hero-links">
+            <a class="btn secondary-btn" href="/leaderboard?view=profile">Manage team</a>
+            <a class="btn secondary-btn" href="/wiki#companion-battles">Battle rules</a>
+            <button id="battleSoundToggle" class="nav-link" type="button" aria-pressed="true">Sound on</button>
+            <div class="battle-volume">
+              <label for="battleMusicVolume">Music volume</label>
+              <input id="battleMusicVolume" type="range" min="0" max="100" step="1" value="14">
+              <output id="battleMusicVolumeValue" for="battleMusicVolume">14%</output>
+            </div>
+          </div>
+        </div>
+        <section class="panel battle-panel">
+          <div id="battleSetup" class="battle-top">
+            <div>
+              <span class="eyebrow">Your team</span>
+              <p id="battleTeam">Loading your team…</p>
+            </div>
+            <div class="battle-top-actions">
+              <button id="battleStart" class="btn" type="button" disabled>Start practice battle</button>
+              <button id="battleRefresh" class="nav-link" type="button">Refresh</button>
+            </div>
+          </div>
+          <section id="duelSetup" class="duel-setup">
+            <h2>Player battles</h2>
+            <p class="muted-note">Both players choose privately within 60 seconds each round. If one misses the deadline, they lose; if neither chooses, the battle is a draw. Keep this page open while waiting.</p>
+            <div class="duel-controls">
+              <button id="duelQueue" class="btn secondary-btn" type="button">Find a free match</button>
+              <label for="duelSearch">Find a player</label>
+              <div class="duel-search">
+                <input id="duelSearch" class="search" type="search" maxlength="100" placeholder="Player name or ID" autocomplete="off" aria-controls="duelSearchResults">
+                <div id="duelSearchResults" class="duel-suggestions" aria-live="polite"></div>
+              </div>
+              <label for="duelWager">Bet per player</label>
+              <input id="duelWager" class="search" type="number" min="0" max="4503599627370495" step="1" value="0">
+            </div>
+            <p class="muted-note">Direct challenges can be free or use equal bets. Both bets are held when accepted; the winner receives the pot, and draws return both bets.</p>
+            <div id="duelChallenges"></div>
+            <p id="duelStatus" class="status" role="status" aria-live="polite"></p>
+          </section>
+          <p id="battleStatus" class="status" role="status" aria-live="polite"></p>
+          <p id="battleProfileStatus" class="status" role="status" aria-live="polite"></p>
+          <p id="battleSoundStatus" class="status" role="status" aria-live="polite"></p>
+          <div id="battleArena"></div>
+          <audio id="battleMusic" preload="none" loop>
+            <source src="/audio/companion-battle-theme.flac" type="audio/flac">
+            <source src="/audio/companion-battle-theme-fallback.mp3" type="audio/mpeg">
+          </audio>
+        </section>
+      </main>
+    </div>
+    <script src="/scripts/nav.js"></script>
+    <script src="/scripts/battle.js"></script>
+  </body>
+</html>

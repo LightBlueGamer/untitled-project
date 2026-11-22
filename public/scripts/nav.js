@@ -15,6 +15,7 @@ siteHeader.innerHTML = `
       <a id="leaderboardTab" class="nav-link" href="/leaderboard">Leaderboard</a>
       <a id="profileTab" class="nav-link" href="/leaderboard?view=profile">Profile</a>
       <a id="casinoTab" class="nav-link" href="/casino">Casino</a>
+      <a id="battleTab" class="nav-link" href="/battle">Arena</a>
       <a id="developerTab" class="nav-link hidden" href="/developer">Developer</a>
       <form action="/auth/logout" method="post">
         <button class="nav-link" type="submit">Log out</button>
@@ -40,6 +41,7 @@ const navLinks = {
   items: siteHeader.querySelector('#itemsTab'),
   store: siteHeader.querySelector('#storeTab'),
   casino: siteHeader.querySelector('#casinoTab'),
+  battle: siteHeader.querySelector('#battleTab'),
   wiki: siteHeader.querySelector('#wikiTab'),
   developer: siteHeader.querySelector('#developerTab')
 };
@@ -60,6 +62,8 @@ if (location.pathname === '/') {
   setNavCurrent(new URLSearchParams(location.search).get('view') === 'profile' ? 'profile' : 'leaderboard');
 } else if (location.pathname.startsWith('/casino')) {
   setNavCurrent('casino');
+} else if (location.pathname.startsWith('/battle')) {
+  setNavCurrent('battle');
 } else if (location.pathname.startsWith('/skills')) {
   setNavCurrent('profile');
 } else if (location.pathname.startsWith('/companions') || location.pathname.startsWith('/companion')) {

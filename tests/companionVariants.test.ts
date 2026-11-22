@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import Player from "../src/classes/Player.js";
-import { applyCompanionBonus, companionSelectionWeights, companions, getCompanion, rollCompanionVariant } from "../src/resources/companions.js";
+import { applyCompanionBonus, companionSelectionWeights, companions, companionVariants, getCompanion, rollCompanionVariant } from "../src/resources/companions.js";
 import { rollLootboxReward } from "../src/resources/lootboxes.js";
 import { Rarity } from "../src/resources/rarities.js";
 
@@ -26,11 +26,26 @@ describe("companion variants", () => {
     ])("%s scales stats, flat bonuses, and the extra part of multipliers by %s", (variant, multiplier) => {
         const xp = getCompanion(`mossprout~${variant}`)!;
         const flat = getCompanion(`sparkit~${variant}`)!;
-        expect(xp.stats.HP).toBeCloseTo(companions.mossprout.stats.HP * multiplier);
-        expect(xp.stats.CRIT).toBeCloseTo(companions.mossprout.stats.CRIT * multiplier);
+        expect(xp.stats.HP).toBe(Math.round(companions.mossprout.stats.HP * multiplier));
+        expect(xp.stats.CRIT).toBe(Math.round(companions.mossprout.stats.CRIT * multiplier));
         expect(applyCompanionBonus(100, "experience", xp)).toBeCloseTo(100 * (1 + 0.05 * multiplier));
         expect(applyCompanionBonus(100, "experience", flat)).toBeCloseTo(100 + 4 * multiplier);
         expect(xp.description).toContain(`${5 * multiplier}% more XP`);
+    });
+
+    test("rounds every variant stat to the nearest whole number", () => {
+        expect(getCompanion("mossprout~silver")!.stats.HP).toBe(50);
+        expect(getCompanion("mossprout~gold")!.stats.HP).toBe(56);
+        expect(getCompanion("mossprout~shimmering")!.stats.CRIT).toBe(5);
+        for (const [key, base] of Object.entries(companions)) {
+            for (const [variant, { multiplier }] of Object.entries(companionVariants)) {
+                const stats = getCompanion(`${key}~${variant}`)!.stats;
+                for (const stat of ["HP", "DMG", "DEF", "SPD", "CRIT"] as const) {
+                    expect(stats[stat]).toBe(Math.round(base.stats[stat] * multiplier));
+                    expect(Number.isInteger(stats[stat])).toBe(true);
+                }
+            }
+        }
     });
 
     test("rarity and casino bonuses use the scaled effect when equipped", () => {

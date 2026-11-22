@@ -5,7 +5,9 @@ import Player from "../classes/Player.js";
 import { adjustBalance, applyHousePayoutBonus, recordBets } from "./casino.js";
 import { profileNameEvents } from "../profileNameEvents.js";
 import { isCasinoViewEnabled } from "../debugSettings.js";
-import { bestHand, compareScores, currentHandName, estimatePokerEquity, HAND_NAMES, rankValue, showdownWinners } from "../pokerHands.js";
+import { bestHand, compareScores, currentHandName, estimatePokerEquity, HAND_NAMES, showdownWinners } from "../pokerHands.js";
+import { decidePokerBot, POKER_BOT_STYLES, type PokerBotStyle } from "../pokerBot.js";
+import type { Observation } from "../houseLearnsLearning.js";
 
 // Multiplayer lobbies live in memory, so they are lost if the server restarts.
 
@@ -52,6 +54,8 @@ interface Member {
     acted: boolean;
     leaving: boolean;
     hole: Card[];
+    botStyle?: PokerBotStyle;
+    botTemperament?: number;
 }
 
 interface BillsState {
@@ -71,6 +75,12 @@ interface PokerResult {
     hands: Record<string, string>;
 }
 
+interface PokerActionSound {
+    seq: number;
+    move: "blind" | "fold" | "check" | "call" | "raise";
+    allIn: boolean;
+}
+
 interface PokerState {
     stage: "preflop" | "flop" | "turn" | "river";
     community: Card[];
@@ -86,6 +96,9 @@ interface PokerState {
     result: PokerResult | null;
     sb: number;
     bb: number;
+    observations?: Record<string, Observation[]>;
+    actionSounds?: PokerActionSound[];
+    actionSoundSeq?: number;
 }
 
 interface Lobby {
@@ -143,12 +156,14 @@ const BOT_NAMES = [
     "Indigo", "Jinx", "Kismet", "Lucky", "Maverick", "Nova", "Onyx", "Piper",
 ];
 
-function addBot(lobby: Lobby, playerName?: string): void {
+function addBot(lobby: Lobby, style: PokerBotStyle, temperament: number, playerName?: string): void {
     const used = new Set(lobby.members.map((member) => member.name));
     const free = BOT_NAMES.filter((name) => !used.has(`${name} 🤖`));
     const pool = free.length > 0 ? free : BOT_NAMES;
     const name = playerName ?? pool[randomInt(pool.length)];
     const bot = newMember(`bot:${randomBytes(4).toString("hex")}`, `${name} 🤖`);
+    bot.botStyle = style;
+    bot.botTemperament = temperament;
     bot.chips = lobby.bet;
     bot.invested = lobby.bet;
     lobby.members.push(bot);
@@ -351,6 +366,13 @@ function post(member: Member, amount: number): void {
     }
 }
 
+function recordPokerSound(state: PokerState, move: PokerActionSound["move"], member: Member): void {
+    const seq = state.actionSoundSeq = (state.actionSoundSeq ?? 0) + 1;
+    const actions = state.actionSounds ??= [];
+    actions.push({ seq, move, allIn: member.allIn });
+    if (actions.length > 100) actions.shift();
+}
+
 function nextToAct(lobby: Lobby, from: number): number {
     const { members } = lobby;
     for (let i = 1; i <= members.length; i++) {
@@ -410,6 +432,9 @@ function startHand(lobby: Lobby): void {
     state.community = [];
     state.deck = newDeck();
     state.result = null;
+    state.observations = {};
+    state.actionSounds = [];
+    state.actionSoundSeq = 0;
     state.active = true;
     for (const member of members) {
         member.bet = 0;
@@ -426,7 +451,9 @@ function startHand(lobby: Lobby): void {
     const smallBlind = count === 2 ? dealer : (dealer + 1) % count;
     const bigBlind = (smallBlind + 1) % count;
     post(members[smallBlind], state.sb);
+    recordPokerSound(state, "blind", members[smallBlind]);
     post(members[bigBlind], state.bb);
+    recordPokerSound(state, "blind", members[bigBlind]);
     state.currentBet = Math.max(members[smallBlind].bet, members[bigBlind].bet);
     state.minRaise = state.bb;
     for (const member of members) {
@@ -498,6 +525,7 @@ function finishHand(lobby: Lobby, showdown: boolean): void {
             hand: hands[id] ?? null,
         })),
     };
+    delete state.observations;
     state.active = false;
     state.turn = -1;
     state.nextHandAt = Date.now() + POKER_NEXT_HAND_MS;
@@ -565,12 +593,29 @@ function pokerAct(
     to: unknown,
 ): string | null {
     const state = lobby.poker;
+    const facing = state.currentBet > member.bet;
+    const owed = Math.min(state.currentBet - member.bet, member.chips);
+    const previousBet = state.currentBet;
+    const pot = lobby.members.reduce((sum, other) => sum + other.total, 0);
+    const observe = (move: Observation["move"], target = previousBet) => {
+        if (!lobby.solo) return;
+        const raised = move === "raise" ? target - previousBet : 0;
+        const observation: Observation = {
+            street: state.stage, move, facing, large: raised > 0 && raised >= pot / 2,
+            ...(raised > 0 && raised >= pot ? { overbet: true } : {}),
+        };
+        ((state.observations ??= {})[member.id] ??= []).push(observation);
+    };
     if (action === "fold") {
         member.folded = true;
         member.acted = true;
+        observe("fold");
+        recordPokerSound(state, "fold", member);
     } else if (action === "call") {
         post(member, state.currentBet - member.bet);
         member.acted = true;
+        observe("call");
+        recordPokerSound(state, owed > 0 ? "call" : "check", member);
     } else if (action === "raise") {
         if (typeof to !== "number" || !Number.isSafeInteger(to)) {
             return "Raise amount must be a whole number";
@@ -581,6 +626,8 @@ function pokerAct(
             if (target === maxTo) {
                 post(member, state.currentBet - member.bet);
                 member.acted = true;
+                observe("call");
+                recordPokerSound(state, owed > 0 ? "call" : "check", member);
                 advance(lobby);
                 return null;
             }
@@ -601,6 +648,8 @@ function pokerAct(
             }
         }
         member.acted = true;
+        observe("raise", target);
+        recordPokerSound(state, "raise", member);
     } else {
         return "Unknown action";
     }
@@ -655,49 +704,46 @@ function leaveLobby(lobby: Lobby, member: Member): void {
     }
 }
 
-// Simple bot AI: estimates hand strength, then checks, calls, raises or folds.
-function botStrength(lobby: Lobby, member: Member): number {
-    const { community } = lobby.poker;
-    let strength: number;
-    if (community.length < 3) {
-        const [a, b] = member.hole.map((card) => rankValue(card.rank)).sort((x, y) => y - x);
-        strength = (a + b) / 40 + (a === b ? 0.35 + a / 60 : 0);
-        if (member.hole[0].suit === member.hole[1].suit) strength += 0.05;
-        if (Math.abs(a - b) === 1) strength += 0.04;
-    } else {
-        const category = bestHand([...member.hole, ...community])[0];
-        strength = [0.15, 0.45, 0.65, 0.78, 0.85, 0.88, 0.93, 0.97, 1][category] ?? 0.15;
-    }
-    return strength + (Math.random() - 0.5) * 0.2;
-}
-
 function botAct(lobby: Lobby, member: Member): void {
     const state = lobby.poker;
-    const pot = lobby.members.reduce((sum, m) => sum + m.total, 0);
     const toCall = Math.min(state.currentBet - member.bet, member.chips);
-    const strength = botStrength(lobby, member);
-    const raiseTo = () =>
-        state.currentBet + Math.max(state.minRaise, Math.round(pot * (0.3 + Math.random() * 0.5)));
-    const bluff = Math.random() < 0.05;
-
-    let action: string = "call";
-    let to: number | null = null;
-    if (toCall === 0) {
-        if ((strength > 0.62 && Math.random() < 0.6) || bluff) {
-            action = "raise";
-            to = raiseTo();
-        }
-    } else {
-        const potOdds = toCall / (pot + toCall);
-        if (strength > 0.78 && Math.random() < 0.4) {
-            action = "raise";
-            to = raiseTo();
-        } else if (strength + 0.1 < potOdds * 1.3 && toCall > state.bb && !bluff) {
-            action = "fold";
-        }
-    }
-    if (pokerAct(lobby, member, action, to) !== null) {
-        pokerAct(lobby, member, "call", null);
+    const live = lobby.members.filter(other => !other.folded);
+    const opponents = live.filter(other => other !== member);
+    const dealer = pokerIndex(lobby, state.dealer);
+    const start = state.stage === "preflop"
+        ? (dealer + (lobby.members.length === 2 ? 1 : 2)) % lobby.members.length
+        : dealer;
+    const order = Array.from({ length: lobby.members.length }, (_, i) =>
+        lobby.members[(start + i + 1) % lobby.members.length]).filter(other => !other.folded);
+    const position = order.indexOf(member) / Math.max(1, order.length - 1);
+    const decision = decidePokerBot({
+        hole: member.hole,
+        board: state.community,
+        opponents: opponents.map(other => ({
+            bet: other.bet, chips: other.chips, observations: state.observations?.[other.id] ?? [],
+        })),
+        street: state.stage,
+        position,
+        pot: lobby.members.reduce((sum, other) => sum + Math.min(other.total, member.total + toCall), 0),
+        toCall,
+        currentBet: state.currentBet,
+        bet: member.bet,
+        chips: member.chips,
+        minRaise: state.minRaise,
+        maxTo: Math.min(member.bet + member.chips,
+            Math.max(...opponents.filter(other => !other.allIn).map(other => other.bet + other.chips),
+                state.currentBet + state.minRaise)),
+        bigBlind: state.bb,
+        totalChips: lobby.members.reduce((sum, other) => sum + other.chips + other.total, 0),
+        canRaise: opponents.some(other => !other.allIn),
+        style: member.botStyle ?? "cautious",
+        temperament: member.botTemperament ?? 0,
+    });
+    const error = pokerAct(lobby, member, decision.action, decision.to);
+    if (error !== null) {
+        console.error("Poker bot action failed:", error);
+        const fallbackError = pokerAct(lobby, member, "call", null);
+        if (fallbackError !== null) console.error("Poker bot fallback failed:", fallbackError);
     }
 }
 
@@ -779,14 +825,20 @@ function persist(): Promise<void> {
 }
 
 export async function restoreLobbies(): Promise<void> {
-    const { rows } = await getPool().query<{ id: string; data: Lobby }>(
+    const { rows } = await getPool().query<{ id: string; data: Lobby & { botDifficulty?: unknown } }>(
         `SELECT id, data FROM casino_lobbies`,
     );
     const now = Date.now();
     for (const { data: lobby } of rows) {
+        delete lobby.botDifficulty;
         // Give everyone a fresh window to reconnect and act after the downtime.
         for (const member of lobby.members) {
             member.lastSeen = now;
+            if (isBot(member.id)) {
+                const index = lobby.members.filter(other => isBot(other.id)).indexOf(member);
+                member.botStyle ??= POKER_BOT_STYLES[index % POKER_BOT_STYLES.length];
+                member.botTemperament ??= (index - 2) * 0.03;
+            }
         }
         lobby.bills.deadline = now + BILLS_TURN_MS;
         lobby.poker.deadline = now + POKER_TURN_MS;
@@ -910,6 +962,7 @@ function view(lobby: Lobby, userId: string, casinoView: boolean) {
             sb: state.sb,
             bb: state.bb,
             result: state.result,
+            actionSounds: state.actionSounds ?? [],
             myHole: me?.hole ?? [],
             ...(casinoView && state.active ? {
                 upcomingCommunity: upcoming,
@@ -924,6 +977,7 @@ function view(lobby: Lobby, userId: string, casinoView: boolean) {
                 allIn: member.allIn,
                 leaving: member.leaving,
                 bot: isBot(member.id),
+                ...(casinoView && member.botStyle ? { botStyle: member.botStyle } : {}),
                 inHand: state.active || reveal ? member.hole.length > 0 : false,
                 hole:
                     member.id === userId || (casinoView && state.active) || (reveal && !member.folded) ? member.hole : [],
@@ -1081,7 +1135,10 @@ lobbiesRouter.post("/", async (request, response) => {
             member.invested = cost;
         }
         const lobby = newLobby(game, member, bet, maxPlayers);
-        for (let i = 0; i < botCount; i++) addBot(lobby, botNames[i]);
+        const styleOffset = botCount > 0 ? randomInt(POKER_BOT_STYLES.length) : 0;
+        for (let i = 0; i < botCount; i++) {
+            addBot(lobby, POKER_BOT_STYLES[(styleOffset + i) % POKER_BOT_STYLES.length], (i - 2) * 0.03, botNames[i]);
+        }
         lobbies.set(lobby.id, lobby);
         userLobby.set(userId, lobby.id);
         if (botCount > 0) {

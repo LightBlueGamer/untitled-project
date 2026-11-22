@@ -126,6 +126,24 @@
         </section>
         <section id="profilePanel-companions" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-companions" tabindex="0">
           <div class="profile-section-heading"><div><div class="eyebrow">Your collection</div><h3 id="profileCompanionsHeading">Companions</h3><p>Meet the companions you've gathered on your journey.</p></div></div>
+          <div class="profile-companion-filters">
+            <label for="profileCompanionSearch">Search by name</label>
+            <input id="profileCompanionSearch" class="search" type="search" placeholder="Search companions">
+            <label for="profileCompanionSort">Sort by</label>
+            <select id="profileCompanionSort" class="search">
+              <option value="">Original order</option>
+              <option value="HP">HP</option>
+              <option value="DMG">DMG</option>
+              <option value="DEF">DEF</option>
+              <option value="SPD">SPD</option>
+              <option value="CRIT">CRIT</option>
+            </select>
+            <label for="profileCompanionSortDirection">Order</label>
+            <select id="profileCompanionSortDirection" class="search">
+              <option value="desc">Highest first</option>
+              <option value="asc">Lowest first</option>
+            </select>
+          </div>
           <p id="profileCompanionEquipmentStatus" role="status" aria-live="polite"></p>
           <div id="profileCompanionEquipmentConfirm" aria-live="polite"></div>
           <p id="profileCompanionTeamStatus" role="status" aria-live="polite"></p>

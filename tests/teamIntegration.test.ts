@@ -80,7 +80,7 @@ integration("companion teams with PostgreSQL", () => {
         expect(await response.json()).toMatchObject({ capacity: 5, members: [
             { slot: 1, key: "mossprout", name: "Mossprout" },
             { slot: 2, key: "mossprout", name: "Mossprout" },
-            { slot: 3, key: "mossprout~gold", name: "Gold Mossprout", stats: { HP: 56.25 } },
+            { slot: 3, key: "mossprout~gold", name: "Gold Mossprout", stats: { HP: 56 } },
         ] });
         expect(await getCompanionTeam("copies")).toEqual([]);
         expect((await post({ action: "remove", key: "mossprout~gold", slot: 2 })).status).toBe(409);

@@ -67,7 +67,7 @@
         <div id="game-house-learns" class="panel game-panel hidden" role="tabpanel">
           <h2>The House Learns · Texas Hold'em</h2>
           <p>Win the tournament to reclaim your wager and a share of the prize pool. Wager 75% of the pool to win it all; smaller wagers win a proportional share, with a 0.1% minimum. Prizes are rounded down to whole dollars and the rest stays in the pool. Losses fund the pool.</p>
-          <p class="muted-note">Equal virtual chips match your wager; blinds start at 10/20 and rise 10% every five hands. You can resume after disconnecting; forfeiting or exceeding five minutes per turn forfeits your wager. Casino boosts and developer previews do not apply.</p>
+          <p class="muted-note">Both sides start with 5,000 virtual chips regardless of your wager; blinds start at 10/20; the small blind rises 10% every hand, rounded up, and the big blind is always double it. One deck is reused across hands and reshuffled before a hand when fewer than nine cards remain; Prestigious counts cards it has seen. You can resume after disconnecting; forfeiting or exceeding five minutes per turn forfeits your wager. Casino boosts and casino previews do not apply. Prestigious takes at least five seconds to think about each move, longer for close decisions (rarely past 30 seconds, never past four minutes), and only goes all-in when it is nearly certain to win, unless stacks are short, when it plays push-or-fold; it also mixes in traps and bluffs, adapts to how you bet, re-raise and how fast you act, and weighs your recent hands most; it also keeps simulating and planning its replies for your whole turn, and its thinking time doesn't count against your turn. The private developer debugger shows the bot's cards, estimates the player's hand and shows its live confidence in every move while it thinks.</p>
           <div class="home-stats">
             <div class="panel home-stat"><span class="eyebrow">Prize pool</span><strong id="housePool">…</strong></div>
             <div class="panel home-stat"><span class="eyebrow">Games played</span><strong id="houseGames">…</strong></div>
@@ -141,6 +141,7 @@
               <summary>How to play</summary>
               <ul>
                 <li>Single-player Texas Hold'em against bots. Your buy-in becomes your chips; the bots play with free chips.</li>
+                <li>Bots have different playing styles and react to the current hand, but do not learn your play between hands.</li>
                 <li>Blinds are 5% and 10% of the buy-in. Everyone gets two private cards, then bet over the flop, turn and river to make the best 5-card hand.</li>
                 <li>Hands keep going until you leave, when your chips are paid back to your balance. Your house-game payout boost applies to profits on cash-out. You have 45 seconds to act before an automatic check or fold.</li>
               </ul>

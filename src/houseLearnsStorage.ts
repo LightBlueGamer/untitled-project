@@ -4,11 +4,98 @@ import { getPool } from "./database.js";
 import Player from "./classes/Player.js";
 import { housePoolPrize, MAX_HOUSE_WAGER } from "./houseLearnsPrize.js";
 import {
-    completeHouseLearning, emptyProfile, HouseGameError, houseGameView, isRecoverableHouseGame, newHouseGame, nextHouseHand, playHouseAction,
-    type HouseGame, type PlayerProfile,
+    applyHouseBotMove, completeHouseLearning, createHousePonder, emptyProfile, HouseGameError, houseAnticipations, housePonderRunouts, houseBotToAct, houseGameView,
+    housePlayerToAct, isRecoverableHouseGame, newHouseGame, nextHouseHand, playHouseAction, ponderHouseRound, thinkHouseMove,
+    type HouseAnticipation, type HouseGame, type HouseRunouts, type HousePonder, type HouseThinkOptions, type HouseThinking, type PlayerProfile,
 } from "./houseLearnsGame.js";
 
 const timeoutSeconds = 300;
+/** `ponderSamples` caps the runouts kept while pondering (0 disables pondering); pondering itself never stops early. */
+type ThinkSettings = Omit<HouseThinkOptions, "onProgress" | "ponder"> & { ponderSamples?: number };
+const thinkOptions: ThinkSettings = { ponderSamples: 60_000 };
+const running = new Map<string, Promise<void>>();
+const thinking = new Map<string, HouseThinking & { revision: number }>();
+interface PonderEntry { revision: number; ponder: HousePonder | null; stopped: boolean; done: Promise<void> }
+
+export interface HousePondering {
+    simulations: number;
+    kept: number;
+    ms: number;
+    anticipations: HouseAnticipation[];
+    runouts: HouseRunouts;
+}
+const ponders = new Map<string, PonderEntry>();
+
+/** Test hook for shortening the bot's deliberation and pondering. */
+export function configureHouseBotThinking(options: ThinkSettings): void {
+    Object.assign(thinkOptions, options);
+}
+
+/** Live deliberation progress for a match while Prestigious is thinking (single-process server). */
+export function houseBotThinking(matchId: string): HouseThinking | null {
+    const entry = thinking.get(matchId);
+    if (!entry) return null;
+    const { revision: _revision, ...progress } = entry;
+    return progress;
+}
+
+/** What Prestigious has simulated and anticipates so far during the player's current turn. */
+export function houseBotPondering(matchId: string): HousePondering | null {
+    const entry = ponders.get(matchId);
+    if (!entry?.ponder || entry.stopped) return null;
+    return {
+        simulations: entry.ponder.generated, kept: entry.ponder.samples.length, ms: Date.now() - entry.ponder.started,
+        anticipations: houseAnticipations(entry.ponder), runouts: housePonderRunouts(entry.ponder),
+    };
+}
+
+/** In-memory live view of the bot for the match revision it is working on, without touching the database. */
+export function houseBotLive(matchId: string): { revision: number; thinking: HouseThinking | null; pondering: HousePondering | null } | null {
+    const think = thinking.get(matchId);
+    if (think) return { revision: think.revision, thinking: houseBotThinking(matchId), pondering: null };
+    const entry = ponders.get(matchId);
+    if (entry && !entry.stopped) return { revision: entry.revision, thinking: null, pondering: houseBotPondering(matchId) };
+    return null;
+}
+
+/** Resolves once the bot has finished acting on a match (or on every match), stopping pondering; used by tests. */
+export async function houseBotSettled(matchId?: string): Promise<void> {
+    if (matchId) while (running.has(matchId)) await running.get(matchId);
+    else while (running.size) await Promise.all(running.values());
+    for (const [id, entry] of ponders) {
+        if (matchId && id !== matchId) continue;
+        entry.stopped = true;
+        await entry.done;
+    }
+}
+
+function stopPonder(matchId: string): HousePonder | null {
+    const entry = ponders.get(matchId);
+    if (!entry) return null;
+    entry.stopped = true;
+    ponders.delete(matchId);
+    return entry.ponder;
+}
+
+/** Keeps simulating the current hand in the background while the player decides. */
+function startPonder(matchId: string, match: MatchRow, player: PlayerProfile, global: PlayerProfile): void {
+    const existing = ponders.get(matchId);
+    if (existing?.revision === match.revision) return;
+    stopPonder(matchId);
+    const limit = thinkOptions.ponderSamples ?? 0;
+    if (limit <= 0) return;
+    const entry: PonderEntry = { revision: match.revision, ponder: null, stopped: false, done: Promise.resolve() };
+    entry.done = (async () => {
+        const ponder = createHousePonder(match.state, player, global, limit);
+        entry.ponder = ponder;
+        // Keeps going until the player acts (or the match ends); the reservoir keeps memory bounded.
+        while (!entry.stopped) {
+            ponderHouseRound(ponder);
+            await new Promise(resolve => setTimeout(resolve, thinkOptions.roundMs ?? 250));
+        }
+    })().catch(error => console.error("House Learns pondering failed:", error));
+    ponders.set(matchId, entry);
+}
 
 export class HouseError extends Error {
     constructor(message: string, public status = 400) { super(message); }
@@ -52,18 +139,91 @@ interface MatchRow {
     credited: string;
 }
 
+const pendingBots = new WeakMap<PoolClient, Set<string>>();
+
+/** Bot turns and pondering must only start once the state they act on is committed. */
+function afterCommit(client: PoolClient, matchId: string): void {
+    pendingBots.get(client)?.add(matchId);
+}
+
 async function transaction<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await getPool().connect();
+    const bots = new Set<string>();
+    pendingBots.set(client, bots);
     try {
         await client.query("BEGIN");
         await client.query("SELECT pg_advisory_xact_lock(1097823948)");
         const result = await operation(client);
         await client.query("COMMIT");
+        for (const id of bots) scheduleBot(id);
         return result;
     } catch (error) {
         await client.query("ROLLBACK");
         throw error;
-    } finally { client.release(); }
+    } finally {
+        pendingBots.delete(client);
+        client.release();
+    }
+}
+
+function scheduleBot(matchId: string): void {
+    if (running.has(matchId)) return;
+    const run = runBot(matchId)
+        .catch(error => console.error("House Learns bot turn failed:", error))
+        .finally(() => {
+            running.delete(matchId);
+            thinking.delete(matchId);
+        });
+    running.set(matchId, run);
+}
+
+async function runBot(matchId: string): Promise<void> {
+    for (;;) {
+        const read = await getPool().query<MatchRow>(
+            "SELECT *, false AS expired FROM house_learns_matches WHERE id=$1 AND status='active'", [matchId],
+        );
+        const match = read.rows[0];
+        if (!match || (!houseBotToAct(match.state) && !housePlayerToAct(match.state))) {
+            stopPonder(matchId);
+            return;
+        }
+        const client = await getPool().connect();
+        let learned: { player: PlayerProfile; global: PlayerProfile };
+        try { learned = await profiles(client, match.player_id); } finally { client.release(); }
+        if (housePlayerToAct(match.state)) {
+            startPonder(matchId, match, learned.player, learned.global);
+            return;
+        }
+        const ponder = stopPonder(matchId);
+        const { revision } = match;
+        thinking.set(matchId, { ms: 0, rounds: 0, simulations: 0, votes: [], revision });
+        const { ponderSamples: _limit, ...deliberation } = thinkOptions;
+        const thought = await thinkHouseMove(match.state, learned.player, learned.global, {
+            ...deliberation, ponder, onProgress: progress => thinking.set(matchId, { ...progress, revision }),
+        });
+        const applied = await transaction(async client => {
+            const locked = await client.query<MatchRow>(
+                "SELECT *, false AS expired FROM house_learns_matches WHERE id=$1 AND status='active' FOR UPDATE", [matchId],
+            );
+            const current = locked.rows[0];
+            if (!current || current.revision !== match.revision) return null;
+            const { player, global } = await profiles(client, current.player_id);
+            if (!applyHouseBotMove(current.state, player, global, thought)) return null;
+            await saveProfiles(client, current.player_id, player, global);
+            if (current.state.winner) await settle(client, current, current.state.winner, "Tournament completed.");
+            else await client.query(
+                `UPDATE house_learns_matches SET state=$2::jsonb, revision=revision+1, deadline=clock_timestamp()+interval '5 minutes' WHERE id=$1`,
+                [current.id, JSON.stringify(current.state)],
+            );
+            return { winner: current.state.winner };
+        });
+        thinking.delete(matchId);
+        if (!applied) return;
+        if (applied.winner) {
+            await Player.invalidate(match.player_id);
+            return;
+        }
+    }
 }
 
 async function profiles(client: PoolClient, user: string) {
@@ -123,6 +283,7 @@ async function active(client: PoolClient, user: string): Promise<MatchRow | null
 }
 
 async function settle(client: PoolClient, match: MatchRow, winner: "player" | "house", reason: string) {
+    stopPonder(match.id);
     let payout = "0";
     if (winner === "house") {
         await client.query("UPDATE house_learns_pool SET pool=pool+$1, games=games+1, wins=wins+1 WHERE id=1", [match.wager]);
@@ -143,6 +304,10 @@ async function settle(client: PoolClient, match: MatchRow, winner: "player" | "h
 
 async function expire(client: PoolClient, match: MatchRow): Promise<boolean> {
     if (!match.expired) return false;
+    if (houseBotToAct(match.state)) {
+        afterCommit(client, match.id);
+        return false;
+    }
     match.state.winner = "house";
     match.state.stage = "finished";
     await learnAbandonedHand(client, match);
@@ -170,7 +335,7 @@ export async function houseStatus(user: string) {
     const result = await transaction(async client => {
         const claimed = await claimPrizes(client, user);
         const match = await active(client, user);
-        if (match) await expire(client, match);
+        if (match && !await expire(client, match)) afterCommit(client, match.id);
         const latest = await client.query<MatchRow>(
             "SELECT *, deadline <= clock_timestamp() AS expired FROM house_learns_matches WHERE player_id=$1 ORDER BY created_at DESC LIMIT 1", [user],
         );
@@ -198,13 +363,14 @@ export async function startHouseGame(user: string, wager: unknown) {
         );
         if (!balance.rowCount) throw new HouseError("Insufficient balance or player not found.", 409);
         const { player, global } = await profiles(client, user);
-        const game = newHouseGame(wager, player, global);
+        const game = newHouseGame(wager, player, global, { bot: false });
         const inserted = await client.query<MatchRow>(
             `INSERT INTO house_learns_matches (id,player_id,wager,state,status,deadline)
              VALUES ($1,$2,$3,$4::jsonb,'active',clock_timestamp()+interval '5 minutes')
              RETURNING *, false AS expired`,
             [randomUUID(), user, wager, JSON.stringify(game)],
         );
+        afterCommit(client, inserted.rows[0].id);
         return { match: publicMatch(inserted.rows[0]), stats: await stats(client) };
     });
     await Player.invalidate(user);
@@ -227,10 +393,14 @@ export async function moveHouseGame(user: string, matchId: string, move: unknown
         } else {
             const { player, global } = await profiles(client, user);
             try {
-                if (move === "next") nextHouseHand(match.state, player, global);
+                if (move === "next") nextHouseHand(match.state, player, global, { bot: false });
                 else if (move === "fold" || move === "call" || move === "raise") {
                     if (move === "raise" && typeof amount !== "number") throw new HouseGameError("Invalid raise amount.");
-                    playHouseAction(match.state, move, typeof amount === "number" ? amount : undefined, player, global);
+                    // The deadline is reset to five minutes whenever the turn changes, so it tells how long the player took.
+                    const ms = timeoutSeconds * 1000 - (new Date(match.deadline).getTime() - Date.now());
+                    playHouseAction(match.state, move, typeof amount === "number" ? amount : undefined, player, global, {
+                        bot: false, ...(ms >= 0 && ms <= timeoutSeconds * 1000 ? { ms } : {}),
+                    });
                     await saveProfiles(client, user, player, global);
                 } else throw new HouseGameError("Unknown action.");
             } catch (error) {
@@ -238,10 +408,13 @@ export async function moveHouseGame(user: string, matchId: string, move: unknown
                 throw error;
             }
             if (match.state.winner) await settle(client, match, match.state.winner, "Tournament completed.");
-            else await client.query(
-                `UPDATE house_learns_matches SET state=$2::jsonb, revision=revision+1, deadline=clock_timestamp()+interval '5 minutes' WHERE id=$1`,
-                [match.id, JSON.stringify(match.state)],
-            );
+            else {
+                await client.query(
+                    `UPDATE house_learns_matches SET state=$2::jsonb, revision=revision+1, deadline=clock_timestamp()+interval '5 minutes' WHERE id=$1`,
+                    [match.id, JSON.stringify(match.state)],
+                );
+                afterCommit(client, match.id);
+            }
         }
         const latest = await client.query<MatchRow>("SELECT *, false AS expired FROM house_learns_matches WHERE id=$1", [match.id]);
         return { match: publicMatch(latest.rows[0]), stats: await stats(client) };
@@ -271,6 +444,7 @@ export async function recoverHouseLearns() {
                     `UPDATE house_learns_matches SET deadline=clock_timestamp()+($2::text || ' seconds')::interval WHERE id=$1`,
                     [match.id, timeoutSeconds],
                 );
+                afterCommit(client, match.id);
             } else {
                 await client.query(
                     `UPDATE house_learns_matches SET status='refunded', payout=wager, reason='Match could not be recovered; your wager was returned.',

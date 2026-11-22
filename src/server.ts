@@ -8,6 +8,7 @@ import { initDatabase, initRedis } from './database.js'
 import { tickAuctions } from './auctionStorage.js'
 import { tickBotShop } from './botShop.js'
 import { recoverHouseLearns, tickHouseLearns } from './houseLearnsStorage.js'
+import { tickCompanionDuels } from './companionDuelStorage.js'
 
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -50,6 +51,12 @@ app.get('/casino.html', (request, response) => {
 app.get('/casino', requireLogin, (_request, response) => {
     response.setHeader('Cache-Control', 'no-store')
     response.sendFile(join(projectRoot, 'public', 'casino.html'))
+})
+
+app.get('/battle.html', (request, response) => response.redirect(301, `/battle${request.url.slice(request.path.length)}`))
+app.get('/battle', requireLogin, (_request, response) => {
+    response.setHeader('Cache-Control', 'no-store')
+    response.sendFile(join(projectRoot, 'public', 'battle.html'))
 })
 
 app.get('/skills.html', (request, response) => {
@@ -144,6 +151,9 @@ async function startServer(): Promise<void> {
     setInterval(() => {
         void tickHouseLearns().catch(error => console.error('House Learns maintenance failed:', error))
     }, 30_000).unref()
+    setInterval(() => {
+        void tickCompanionDuels().catch(error => console.error('Companion duel maintenance failed:', error))
+    }, 5_000).unref()
 
     app.listen(port, () => {
         console.log(`Server listening on http://localhost:${port}`)

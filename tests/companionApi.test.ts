@@ -117,10 +117,10 @@ describe("companion API", () => {
         mocks.player = { companions: [{ key: "mossprout~gold", quantity: 1 }], equippedCompanions: ["mossprout~gold"] };
         mocks.circulation.mockResolvedValue([{ key: "mossprout", quantity: "100" }]);
         const inventory = await (await fetch(`${url}/player/other`)).json();
-        expect(inventory.companions[0]).toMatchObject({ name: "Gold Mossprout", equipped: true, effect: expect.stringContaining("6.25% more XP"), stats: { HP: 56.25 } });
+        expect(inventory.companions[0]).toMatchObject({ name: "Gold Mossprout", equipped: true, effect: expect.stringContaining("6.25% more XP"), stats: { HP: 56 } });
         const base = await (await fetch(`${url}/wiki/mossprout`)).json();
         const variant = await (await fetch(`${url}/wiki/mossprout~gold?details=1`)).json();
-        expect(variant).toMatchObject({ name: "Gold Mossprout", quantity: "100", stats: { HP: 56.25 }, variant: { denominator: 5000 } });
+        expect(variant).toMatchObject({ name: "Gold Mossprout", quantity: "100", stats: { HP: 56 }, variant: { denominator: 5000 } });
         expect(variant.weight).toBe(base.weight);
         expect(variant.percentage).toBeCloseTo(base.percentage / 5000, 15);
         expect(variant.rawDetails.bonus.multiplier).toBeCloseTo(1.0625);
