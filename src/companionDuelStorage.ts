@@ -69,7 +69,13 @@ export async function initializeCompanionDuels(): Promise<void> {
             expires_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp() + interval '10 minutes',
             last_seen TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), CHECK (challenger <> challenged)
         );
+        ALTER TABLE companion_duel_challenges ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'web';
         CREATE INDEX IF NOT EXISTS companion_duel_challenges_target_idx ON companion_duel_challenges (challenged);
+        CREATE TABLE IF NOT EXISTS companion_duel_discord_messages (
+            channel_id TEXT NOT NULL, message_id TEXT NOT NULL, owner_id TEXT NOT NULL REFERENCES players(id),
+            challenge_id UUID, duel_id UUID,
+            PRIMARY KEY (channel_id, message_id)
+        );
         CREATE TABLE IF NOT EXISTS companion_duel_queue (
             player_id TEXT PRIMARY KEY REFERENCES players(id),
             queued_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
@@ -216,7 +222,7 @@ function duelView(row: DuelRow, user: string) {
     };
 }
 
-async function createDuel(tx: Transaction, first: string, second: string, wager: number): Promise<DuelRow> {
+async function createDuel(tx: Transaction, first: string, second: string, wager: number, challengeId?: string): Promise<DuelRow> {
     await lockPlayers(tx.client, [first, second]);
     await assertAvailable(tx.client, first);
     await assertAvailable(tx.client, second);
@@ -228,6 +234,9 @@ async function createDuel(tx: Transaction, first: string, second: string, wager:
         INSERT INTO companion_duels (id, player_one, player_two, wager, state, status, deadline)
         VALUES ($1,$2,$3,$4,$5::jsonb,'active',clock_timestamp()+interval '60 seconds')
     `, [id, first, second, wager, JSON.stringify(state)]);
+    if (challengeId) await tx.client.query(
+        "UPDATE companion_duel_discord_messages SET duel_id=$2, challenge_id=NULL WHERE challenge_id=$1", [challengeId, id],
+    );
     await tx.client.query("DELETE FROM companion_duel_queue WHERE player_id=ANY($1::text[])", [[first, second]]);
     await tx.client.query("DELETE FROM companion_duel_challenges WHERE challenger=ANY($1::text[]) OR challenged=ANY($1::text[])", [[first, second]]);
     return readDuel(tx.client, id, first);
@@ -250,7 +259,8 @@ export async function searchDuelPlayers(user: string, search: string) {
     return result.rows;
 }
 
-export async function createDuelChallenge(user: string, opponent: string, wager: unknown) {
+export async function createDuelChallenge(user: string, opponent: string, wager: unknown,
+    discordMessage?: { channelId: string; messageId: string }) {
     validateWager(wager);
     if (!opponent || opponent === user || opponent.length > 100) throw new BattleRequestError("Choose another player.", 400);
     return transaction(async tx => {
@@ -266,7 +276,12 @@ export async function createDuelChallenge(user: string, opponent: string, wager:
         }
         await tx.client.query("DELETE FROM companion_duel_challenges WHERE challenger=$1", [user]);
         const id = randomUUID();
-        await tx.client.query("INSERT INTO companion_duel_challenges (id,challenger,challenged,wager) VALUES ($1,$2,$3,$4)", [id, user, opponent, wager]);
+        await tx.client.query("INSERT INTO companion_duel_challenges (id,challenger,challenged,wager,source) VALUES ($1,$2,$3,$4,$5)",
+            [id, user, opponent, wager, discordMessage ? "discord" : "web"]);
+        if (discordMessage) await tx.client.query(`
+            INSERT INTO companion_duel_discord_messages (channel_id,message_id,owner_id,challenge_id)
+            VALUES ($1,$2,$3,$4)
+        `, [discordMessage.channelId, discordMessage.messageId, user, id]);
         return { id };
     });
 }
@@ -275,10 +290,10 @@ export async function acceptDuelChallenge(user: string, id: string) {
     return transaction(async tx => {
         const result = await tx.client.query<ChallengeRow>(`${challengeSelect}
             WHERE c.id=$1 AND c.challenged=$2 AND c.expires_at>clock_timestamp()
-              AND c.last_seen>clock_timestamp()-interval '15 seconds' FOR UPDATE OF c`, [id, user]);
+              AND (c.source='discord' OR c.last_seen>clock_timestamp()-interval '15 seconds') FOR UPDATE OF c`, [id, user]);
         const challenge = result.rows[0];
         if (!challenge) throw new BattleRequestError("Challenge expired or the challenger is no longer online.", 409);
-        return duelView(await createDuel(tx, challenge.challenger, user, Number(challenge.wager)), user);
+        return duelView(await createDuel(tx, challenge.challenger, user, Number(challenge.wager), id), user);
     });
 }
 
@@ -324,7 +339,7 @@ export async function getDuelStatus(user: string) {
     return transaction(async tx => {
         await claim(tx, user);
         await tx.client.query("DELETE FROM companion_duel_queue WHERE player_id=$1 AND last_seen<=clock_timestamp()-interval '15 seconds'", [user]);
-        await tx.client.query("DELETE FROM companion_duel_challenges WHERE challenger=$1 AND last_seen<=clock_timestamp()-interval '15 seconds'", [user]);
+        await tx.client.query("DELETE FROM companion_duel_challenges WHERE challenger=$1 AND source='web' AND last_seen<=clock_timestamp()-interval '15 seconds'", [user]);
         await tx.client.query("UPDATE companion_duel_queue SET last_seen=clock_timestamp() WHERE player_id=$1", [user]);
         await tx.client.query("UPDATE companion_duel_challenges SET last_seen=clock_timestamp() WHERE challenger=$1", [user]);
         const active = await tx.client.query<DuelRow>(`${duelSelect}
@@ -333,7 +348,7 @@ export async function getDuelStatus(user: string) {
         if (row) await expire(tx, row);
         const challenges = await tx.client.query<ChallengeRow>(`${challengeSelect}
             WHERE (c.challenger=$1 OR c.challenged=$1) AND c.expires_at>clock_timestamp()
-              AND c.last_seen>clock_timestamp()-interval '15 seconds' ORDER BY c.expires_at`, [user]);
+              AND (c.source='discord' OR c.last_seen>clock_timestamp()-interval '15 seconds') ORDER BY c.expires_at`, [user]);
         const queue = await tx.client.query("SELECT 1 FROM companion_duel_queue WHERE player_id=$1", [user]);
         const owed = await tx.client.query<{ total: string }>(`
             SELECT COALESCE(sum(CASE WHEN player_one=$1 THEN due_one ELSE due_two END),0)::text AS total
@@ -356,6 +371,15 @@ export async function getDuel(user: string, id: string) {
         const row = await readDuel(tx.client, id, user);
         await expire(tx, row);
         return duelView(row, user);
+    });
+}
+
+export async function getDiscordDuelViews(user: string, id: string) {
+    return transaction(async tx => {
+        const row = await readDuel(tx.client, id, user);
+        await expire(tx, row);
+        const opponent = row.player_one === user ? row.player_two : row.player_one;
+        return { first: duelView(row, user), second: duelView(row, opponent), opponent };
     });
 }
 
@@ -402,9 +426,52 @@ export async function updateDuel(user: string, id: string, revision: number, act
 export async function tickCompanionDuels(): Promise<void> {
     await transaction(async tx => {
         await tx.client.query("DELETE FROM companion_duel_queue WHERE last_seen<=clock_timestamp()-interval '15 seconds'");
-        await tx.client.query("DELETE FROM companion_duel_challenges WHERE expires_at<=clock_timestamp() OR last_seen<=clock_timestamp()-interval '15 seconds'");
+        await tx.client.query("DELETE FROM companion_duel_challenges WHERE expires_at<=clock_timestamp() OR (source='web' AND last_seen<=clock_timestamp()-interval '15 seconds')");
         const expired = await tx.client.query<DuelRow>(`${duelSelect}
             WHERE d.status='active' AND d.deadline<=clock_timestamp() ORDER BY d.deadline LIMIT 100 FOR UPDATE OF d`);
         for (const row of expired.rows) await expire(tx, row);
     });
+}
+
+export async function trackDiscordDuelMessage(user: string, channelId: string, messageId: string, target: { challengeId: string } | { duelId: string }): Promise<void> {
+    await transaction(async tx => {
+        if ("challengeId" in target) {
+            const challenge = await tx.client.query(`
+                SELECT 1 FROM companion_duel_challenges
+                WHERE id=$1 AND (challenger=$2 OR challenged=$2) AND expires_at>clock_timestamp()
+                  AND (source='discord' OR last_seen>clock_timestamp()-interval '15 seconds')
+            `, [target.challengeId, user]);
+            if (!challenge.rowCount) throw new BattleRequestError("Challenge is no longer available.", 409);
+        } else {
+            const duel = await readDuel(tx.client, target.duelId, user);
+            if (duel.status !== "active" || duel.expired) throw new BattleRequestError("Battle has ended.", 409);
+        }
+        await tx.client.query(`
+            INSERT INTO companion_duel_discord_messages (channel_id,message_id,owner_id,challenge_id,duel_id)
+            VALUES ($1,$2,$3,$4,$5)
+        `, [channelId, messageId, user, "challengeId" in target ? target.challengeId : null,
+            "duelId" in target ? target.duelId : null]);
+    });
+}
+
+export async function getDiscordDuelMessages() {
+    const result = await getPool().query<{
+        channel_id: string; message_id: string; owner_id: string; duel_id: string | null;
+        challenge_id: string | null; challenger: string | null; challenged: string | null;
+        wager: string | null; expires_at: Date | null;
+    }>(`
+        SELECT m.*, c.challenger, c.challenged, c.wager::text, c.expires_at
+        FROM companion_duel_discord_messages m
+        LEFT JOIN companion_duel_challenges c ON c.id=m.challenge_id AND c.expires_at>clock_timestamp()
+            AND (c.source='discord' OR c.last_seen>clock_timestamp()-interval '15 seconds')
+    `);
+    return result.rows;
+}
+
+export async function removeDiscordDuelMessage(channelId: string, messageId: string, challengeId: string | null, duelId: string | null): Promise<void> {
+    await getPool().query(`
+        DELETE FROM companion_duel_discord_messages
+        WHERE channel_id=$1 AND message_id=$2 AND challenge_id IS NOT DISTINCT FROM $3::uuid
+            AND duel_id IS NOT DISTINCT FROM $4::uuid
+    `, [channelId, messageId, challengeId, duelId]);
 }

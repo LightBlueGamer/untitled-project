@@ -95,10 +95,22 @@ describe("companion practice battles", () => {
     test("handles saved battles from before revealed slots were tracked", () => {
         const battle = newCompanionBattle(["mossprout", "coinling"], () => 0);
         delete battle.revealedBotSlots;
+        delete battle.revealedPlayerSlots;
         expect(companionBattleView(battle).bot.team[1]).toBeNull();
         battle.botAction = { move: "switch", slot: 1 };
         playCompanionRound(battle, { move: "defend" }, noCrit);
         expect(companionBattleView(battle).bot.team.every(Boolean)).toBe(true);
+        expect(battle.revealedPlayerSlots).toEqual([0]);
+    });
+
+    test("keeps previously active practice companions revealed for spectators", () => {
+        const battle = newCompanionBattle(["mossprout", "coinling"], () => 0);
+        battle.botAction = { move: "defend" };
+        playCompanionRound(battle, { move: "switch", slot: 1 }, noCrit);
+        battle.botAction = { move: "defend" };
+        playCompanionRound(battle, { move: "switch", slot: 0 }, noCrit);
+        expect(battle.revealedPlayerSlots).toEqual([0, 1]);
+        expect(companionBattleView(battle)).not.toHaveProperty("revealedPlayerSlots");
     });
 
     test("defending reduces damage and resting restores only the active companion's stamina", () => {

@@ -12,6 +12,7 @@ import { debugLog } from "../../debugSettings.js";
 import { handleSkillButton } from "../commands/skills.js";
 import { handleLeaderboardButton } from "../commands/leaderboard.js";
 import { handleEquipmentReplacement } from "../equipmentInteractions.js";
+import { handleDuelButton, handlePracticeButton } from "../companionDuels.js";
 
 export default {
     name: "buttonInteraction",
@@ -19,6 +20,15 @@ export default {
     async execute(interaction: ButtonInteraction) {
         const { user, client } = interaction;
         if (user.bot) return;
+
+        if (interaction.customId.startsWith("practice:")) {
+            await handlePracticeButton(interaction);
+            return;
+        }
+        if (interaction.customId.startsWith("duel:")) {
+            await handleDuelButton(interaction);
+            return;
+        }
 
         if (interaction.customId.startsWith("equip_replace:")) {
             try {

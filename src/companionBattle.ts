@@ -115,7 +115,7 @@ export function newCompanionBattle(keys: string[], roll: (max: number) => number
     const battle: CompanionBattle = {
         version: 1, round: 1, player: { team, active: 0 },
         bot: { team: matchedTeam(team, roll), active: 0 }, botAction: null, result: null,
-        log: ["The battle begins."], events: [], revealedBotSlots: [0],
+        log: ["The battle begins."], events: [], revealedBotSlots: [0], revealedPlayerSlots: [0],
     };
     battle.botAction = botAction(battle, roll);
     return battle;
@@ -205,6 +205,7 @@ function resolveRound(
 ): void {
     validateAction(battle.player, action);
     battle.revealedBotSlots ??= [battle.bot.active];
+    battle.revealedPlayerSlots ??= [battle.player.active];
     const log: string[] = [];
     const events: BattleEvent[] = [];
     const snapshot = (side: BattleSide): PlaybackStatus => {

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import pg from "pg";
+import type { ButtonInteraction } from "discord.js";
 
 const mocks = vi.hoisted(() => ({ pool: null as pg.Pool | null, invalidate: vi.fn(async () => {}) }));
 vi.mock("../src/database.js", () => ({
@@ -13,10 +14,12 @@ vi.mock("../src/classes/Player.js", () => ({ default: { invalidate: mocks.invali
 import { initializeCompanionStorage } from "../src/companionStorage.js";
 import { initializeCompanionBattles, startBattle } from "../src/companionBattleStorage.js";
 import {
-    acceptDuelChallenge, cancelDuelChallenge, createDuelChallenge, getDuel, getDuelStatus, initializeCompanionDuels,
-    joinDuelQueue, searchDuelPlayers, tickCompanionDuels, updateDuel,
+    acceptDuelChallenge, cancelDuelChallenge, createDuelChallenge, getDiscordDuelMessages, getDiscordDuelViews,
+    getDuel, getDuelStatus, initializeCompanionDuels, joinDuelQueue, removeDiscordDuelMessage, searchDuelPlayers,
+    tickCompanionDuels, trackDiscordDuelMessage, updateDuel,
 } from "../src/companionDuelStorage.js";
 import type { CompanionBattle } from "../src/companionBattle.js";
+import { handleDuelButton } from "../src/bot/companionDuels.js";
 
 const databaseUrl = process.env.TEST_BATTLE_DATABASE_URL;
 describe.skipIf(!databaseUrl)("companion PvP with PostgreSQL", () => {
@@ -34,7 +37,7 @@ describe.skipIf(!databaseUrl)("companion PvP with PostgreSQL", () => {
         await initializeCompanionDuels();
     });
     beforeEach(async () => {
-        await mocks.pool!.query(`TRUNCATE companion_duels, companion_duel_challenges, companion_duel_queue,
+        await mocks.pool!.query(`TRUNCATE companion_duel_discord_messages, companion_duels, companion_duel_challenges, companion_duel_queue,
             companion_battles, player_companion_teams, player_companions, players CASCADE`);
         await mocks.pool!.query(`INSERT INTO players (id,data) VALUES
             ('one','{"name":"One","balance":1000}'),
@@ -116,6 +119,30 @@ describe.skipIf(!databaseUrl)("companion PvP with PostgreSQL", () => {
         expect(mocks.invalidate).toHaveBeenCalledWith("two");
     });
 
+    test("public buttons enforce participation and resolve private choices from both players", async () => {
+        const match = await challenge(0);
+        const reply = vi.fn();
+        const client = {};
+        const click = async (user: string, customId: string) => handleDuelButton({
+            user: { id: user }, customId, client, editReply: reply,
+            deferReply: vi.fn(), deferUpdate: vi.fn(),
+        } as unknown as ButtonInteraction);
+        await click("three", `duel:board:${match.id}:0:shared:attack`);
+        expect(reply.mock.calls.at(-1)![0].content).toContain("Battle not found");
+        expect((await getDuel("one", match.id)).submitted).toBe(false);
+        await click("one", `duel:board:${match.id}:0:shared:switch`);
+        expect(reply.mock.calls.at(-1)![0].components[0].toJSON().components[0].label).toBe("Coinling");
+        await click("one", `duel:boardpick:${match.id}:0:one:1`);
+        const other = await getDuel("two", match.id);
+        expect(other.opponentSubmitted).toBe(true);
+        expect(other.battle.bot.team[1]).toBeNull();
+        expect(JSON.stringify(other)).not.toContain('"move":"switch"');
+        await click("two", `duel:board:${match.id}:0:shared:rest`);
+        const resolved = await getDuel("two", match.id);
+        expect(resolved.revision).toBe(1);
+        expect(resolved.battle.bot.team[1]?.name).toBe("Coinling");
+    });
+
     test.each(["one", "neither"] as const)("settles a %s-player timeout exactly once", async submitted => {
         const match = await challenge();
         if (submitted === "one") await updateDuel("one", match.id, 0, { move: "defend" });
@@ -152,6 +179,48 @@ describe.skipIf(!databaseUrl)("companion PvP with PostgreSQL", () => {
         const invitation = await createDuelChallenge("one", "two", 100);
         expect(await balances()).toMatchObject({ one: 1000, two: 1000 });
         await mocks.pool!.query("UPDATE companion_duel_challenges SET last_seen=clock_timestamp()-interval '16 seconds' WHERE id=$1", [invitation.id]);
+        await expect(acceptDuelChallenge("two", invitation.id)).rejects.toMatchObject({ status: 409 });
+        expect(await balances()).toMatchObject({ one: 1000, two: 1000 });
+    });
+
+    test("keeps Discord challenges for ten minutes and connects website acceptance to the tracked message", async () => {
+        const invitation = await createDuelChallenge("one", "two", 100, { channelId: "channel", messageId: "message" });
+        await mocks.pool!.query("UPDATE companion_duel_challenges SET last_seen=clock_timestamp()-interval '30 seconds' WHERE id=$1", [invitation.id]);
+        await tickCompanionDuels();
+        expect((await getDuelStatus("two")).challenges[0]).toMatchObject({ id: invitation.id, wager: 100, incoming: true });
+        const match = await acceptDuelChallenge("two", invitation.id);
+        const tracked = (await getDiscordDuelMessages())[0];
+        expect(tracked).toMatchObject({ owner_id: "one", challenge_id: null, duel_id: match.id });
+        await removeDiscordDuelMessage("channel", "message", invitation.id, null);
+        expect(await getDiscordDuelMessages()).toHaveLength(1);
+        await updateDuel("one", match.id, 0, { move: "switch", slot: 1 });
+        const views = await getDiscordDuelViews("two", match.id);
+        expect(views.first.opponentSubmitted).toBe(true);
+        expect(views.first.battle.bot.team[1]).toBeNull();
+        expect(JSON.stringify(views.first)).not.toContain('"move":"switch"');
+        await expect(getDiscordDuelViews("three", match.id)).rejects.toMatchObject({ status: 404 });
+        await updateDuel("two", match.id, 0, { move: "rest" });
+        expect((await getDiscordDuelViews("two", match.id)).first.battle.bot.team[1]?.name).toBe("Coinling");
+    });
+
+    test("tracks website challenges or active duels only for their participants", async () => {
+        const invitation = await createDuelChallenge("one", "two", 0);
+        await expect(trackDiscordDuelMessage("three", "channel", "bad", { challengeId: invitation.id }))
+            .rejects.toMatchObject({ status: 409 });
+        await trackDiscordDuelMessage("two", "channel", "challenge", { challengeId: invitation.id });
+        const match = await acceptDuelChallenge("two", invitation.id);
+        await expect(trackDiscordDuelMessage("three", "channel", "bad", { duelId: match.id })).rejects.toMatchObject({ status: 404 });
+        await trackDiscordDuelMessage("two", "channel", "battle", { duelId: match.id });
+        expect((await getDiscordDuelMessages()).map(row => row.duel_id)).toEqual([match.id, match.id]);
+        await updateDuel("one", match.id, 0, "forfeit");
+        await expect(trackDiscordDuelMessage("two", "channel", "late", { duelId: match.id }))
+            .rejects.toMatchObject({ status: 409 });
+    });
+
+    test("expires Discord challenges after ten minutes without taking stakes", async () => {
+        const invitation = await createDuelChallenge("one", "two", 100, { channelId: "channel", messageId: "message" });
+        await mocks.pool!.query("UPDATE companion_duel_challenges SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1", [invitation.id]);
+        await tickCompanionDuels();
         await expect(acceptDuelChallenge("two", invitation.id)).rejects.toMatchObject({ status: 409 });
         expect(await balances()).toMatchObject({ one: 1000, two: 1000 });
     });

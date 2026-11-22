@@ -17,6 +17,11 @@ export async function initializeCompanionBattles(): Promise<void> {
             revision INTEGER NOT NULL DEFAULT 0,
             state JSONB NOT NULL,
             updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        CREATE TABLE IF NOT EXISTS companion_practice_discord_messages (
+            channel_id TEXT NOT NULL, message_id TEXT NOT NULL,
+            player_id TEXT NOT NULL REFERENCES players(id), battle_id UUID NOT NULL,
+            PRIMARY KEY (channel_id, message_id)
         )
     `);
 }
@@ -32,7 +37,7 @@ export async function getBattle(playerId: string) {
     return result.rows[0] && !result.rows[0].state.result ? view(result.rows[0]) : null;
 }
 
-export async function startBattle(playerId: string) {
+export async function startBattle(playerId: string, discordMessage?: { channelId: string; messageId: string }) {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
@@ -63,6 +68,10 @@ export async function startBattle(playerId: string) {
                  state = EXCLUDED.state, updated_at = now()`,
             [playerId, row.id, JSON.stringify(state)],
         );
+        if (discordMessage) await client.query(`
+            INSERT INTO companion_practice_discord_messages (channel_id,message_id,player_id,battle_id)
+            VALUES ($1,$2,$3,$4)
+        `, [discordMessage.channelId, discordMessage.messageId, playerId, row.id]);
         await client.query("COMMIT");
         return view(row);
     } catch (error) {
@@ -71,6 +80,39 @@ export async function startBattle(playerId: string) {
     } finally {
         client.release();
     }
+}
+
+export async function trackDiscordPracticeMessage(playerId: string, battleId: string, channelId: string, messageId: string): Promise<void> {
+    const result = await getPool().query(`
+        INSERT INTO companion_practice_discord_messages (channel_id,message_id,player_id,battle_id)
+        SELECT $3,$4,player_id,id FROM companion_battles
+        WHERE player_id=$1 AND id=$2 AND state->>'result' IS NULL
+    `, [playerId, battleId, channelId, messageId]);
+    if (!result.rowCount) throw new BattleRequestError("Practice battle has ended or changed.", 409);
+}
+
+export async function getDiscordPracticeMessages() {
+    const result = await getPool().query<{
+        channel_id: string; message_id: string; player_id: string; battle_id: string; player_name: string;
+        id: string | null; revision: number | null; state: CompanionBattle | null;
+    }>(`
+        SELECT m.*, COALESCE(NULLIF(btrim(p.data->>'name'),''),'Player') AS player_name,
+            b.id, b.revision, b.state
+        FROM companion_practice_discord_messages m JOIN players p ON p.id=m.player_id
+        LEFT JOIN companion_battles b ON b.player_id=m.player_id AND b.id=m.battle_id
+    `);
+    return result.rows.map(row => ({
+        channelId: row.channel_id, messageId: row.message_id, playerId: row.player_id,
+        battleId: row.battle_id, playerName: row.player_name,
+        revealedPlayerSlots: row.state?.revealedPlayerSlots ?? (row.state ? [row.state.player.active] : []),
+        match: row.id && row.revision !== null && row.state ? view({ id: row.id, revision: row.revision, state: row.state }) : null,
+    }));
+}
+
+export async function removeDiscordPracticeMessage(channelId: string, messageId: string, battleId: string): Promise<void> {
+    await getPool().query(`
+        DELETE FROM companion_practice_discord_messages WHERE channel_id=$1 AND message_id=$2 AND battle_id=$3
+    `, [channelId, messageId, battleId]);
 }
 
 export async function updateBattle(playerId: string, id: string, revision: number, action: BattleAction | "forfeit") {

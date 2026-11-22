@@ -1,12 +1,14 @@
 import { Client, ActivityType, Events, type Guild } from "discord.js";
 import { restoreCompanionEncounters } from "../companionEncounters.js";
 import { getHumanMemberIds, publishWebsiteDiscordStats } from "../siteStats.js";
+import { startDiscordDuelUpdates } from "../companionDuels.js";
 
 export default {
     name: "clientReady",
     once: true,
     async execute(client: Client) {
         if (!client.user) return console.error(`No client user was found.`);
+        startDiscordDuelUpdates(client);
         try {
             await restoreCompanionEncounters(client);
         } catch (error) {

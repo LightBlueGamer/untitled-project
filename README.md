@@ -12,6 +12,18 @@ introduced in that release.
 - Trading a companion is blocked if it would leave fewer copies than the team
   uses. Remove the required team member first. Rebuild and run
   `npm run deploy:commands` to register the new Discord command.
+- Use `/battle challenge` in a Discord server channel to challenge another player,
+  optionally with equal bets, and `/battle view` to see challenges or resume a
+  battle. Discord and website players share battles; Discord challenges remain
+  valid for ten minutes without a presence heartbeat. Shared messages update
+  automatically with a public canvas image and buttons. Only the two players can
+  use them; moves remain private until resolved, and Switch opens private team
+  choices. Unrevealed bench details stay private. Rebuild and
+  restart the bot and API, then run `npm run deploy:commands` to register it.
+ - Use `/battle practice` to battle a computer in Discord with a public updating
+  image and player-only buttons; `/battle view` resumes the same practice battle on
+  Discord or the website. The bot needs permission to send messages and attach files. Practice has no
+  bets, rewards, or round timer. Rebuild and redeploy commands to add the subcommand.
 - In the Companion Arena, a computer opponent borrows a random other player's
   identity but uses its own randomly selected, approximately matched team with
   normal variant odds. Unseen opponents stay hidden until they enter battle.
