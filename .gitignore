@@ -2,7 +2,9 @@ node_modules/
 dist/
 .vscode/
 package-lock.json
+!desktop/admin/package-lock.json
 .env
 /DEBUG-COMMANDS.md
 /LEVEL-XP.md
 desktop/presence/build/
+desktop/admin/build/

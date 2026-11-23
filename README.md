@@ -3,6 +3,71 @@
 Updates are listed newest first. Each entry summarizes the features and changes
 introduced in that release.
 
+## Windows administration desktop
+
+The optional administrator app connects to the Docker host over SSH to browse
+PostgreSQL tables, edit row fields, and read the combined bot and API
+console logs. Direct edits bypass application rules and do not invalidate
+caches; running services can overwrite changes. Back up the database first and
+coordinate changes with running services. The SSH account needs Docker Compose access;
+Docker access is effectively root access, so use a trusted administrator account
+and keep its SSH key secure. No management port or database port is exposed.
+
+On the server, update the project and run `docker compose up -d --build api bot`.
+This recreates those services and begins saving their stdout and stderr to
+`combined.log` in the `application_logs` Docker volume, tagged with timestamp,
+service and stream. Enabled debug messages are included. Previous `api.log`
+and `bot.log` files remain in the volume but are not shown or imported. The volume is
+persistent across container recreation, but is deleted by commands such as
+`docker compose down -v`; back it up separately. Existing console output before
+this change is not imported. The logs are not rotated or capped, so monitor
+disk space and arrange backups. If writing the log fails, the affected service
+stops instead of silently running without its persistent log. Logs may contain
+sensitive data. The existing website debug view still retains its most recent
+500 debug entries; the desktop reads the separate full console files.
+
+On Windows, install Node.js 22.12 or newer and Windows OpenSSH. Configure
+key-based SSH authentication (or an SSH agent), then connect once with the
+Windows `ssh` command and verify the host fingerprint. The desktop app uses
+strict host-key checking and cannot prompt for SSH passwords or unknown keys.
+The SSH user must be able to run `docker compose` without an interactive sudo
+prompt in the project directory.
+Each request starts a short-lived Compose container from the API image, so
+saved logs remain accessible even if the API or database is stopped, as long as
+Docker, the image, and the log volume are available.
+
+To run from source:
+
+```powershell
+cd desktop/admin
+npm ci
+npm start
+```
+
+For a standalone Windows folder, run `npm run package:windows` and copy the
+whole `build/Prestigious Ledger Admin-win32-x64` folder to Windows. Start
+`Prestigious Ledger Admin.exe` from that folder; the executable needs its
+accompanying files. Enter the SSH host, user, port, and absolute server project
+directory, then connect. Those non-secret connection details are saved locally.
+Select a table, optionally find a row by text, and select the row to edit its
+fields. Browse using Previous and Next. JSON and JSONB fields use an expandable
+tree to edit, add, remove, and change the type of keys and values; other fields
+are edited as text. Values are sent as text, JSON numbers must be valid, and SQL
+NULL is distinct from JSON null and an empty string. Primary keys
+and generated columns cannot be edited; tables without a primary key are
+read-only. Saving checks whether the row has changed since it was loaded.
+The app does not offer arbitrary SQL, row insertion, or deletion.
+
+The combined log opens at the latest 200 lines and checks for newly completed
+lines every 5 seconds while the log view is visible. The text filter applies to
+the current live view. Use Browse from start to read the full history in pages;
+enabling live updates returns to the latest entries. Each refresh uses a
+short-lived SSH/Compose request. Debug messages are displayed with their context
+instead of raw JSON; filtering and the stored logs still use the original text. Logs are saved
+continuously on the server even when the app is closed. Closing the window hides
+it in the Windows system tray; click the tray icon to reopen it, or use its
+right-click menu to exit.
+
 ## Windows Discord presence
 
 The optional Windows tray app shows your Prestigious Ledger level, prestige, XP
