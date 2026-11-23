@@ -63,9 +63,9 @@ async function loadCompanionWiki() {
       window.renderDetailedStats(document.querySelector('#wikiRawDetails'), [
         ['Companion ID', details.key],
         ['Base weight', number(details.baseWeight)],
-        ['Rarity multiplier', `${number(details.rarityMultiplier)}×`],
-        ['Weight after rarity', number(details.weightBeforeCirculation)],
+        ['Rarity selection weight', number(details.rarityWeight)],
         ['Circulation divisor', number(details.circulationDivisor)],
+        ['Adjusted individual total for rarity', number(details.rarityIndividualTotal)],
         ['Adjusted weight', number(details.adjustedWeight)],
         ['Total selection weight', number(details.totalWeight)],
         ['Chance when a companion appears', `${number(details.probabilityPercent)}%`],

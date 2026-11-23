@@ -2,7 +2,8 @@ import { Router } from "express";
 import { loadSession } from "../../auth.js";
 import Player from "../../classes/Player.js";
 import { getCompanionCirculation } from "../../companionStorage.js";
-import { companionEncounterWeight, companionIdentity, companionSelectionWeights, companionVariants, companions, getCompanion, rarityWeightMultipliers } from "../../resources/companions.js";
+import { companionIdentity, companionSelectionWeights, companionVariants, companions, getCompanion } from "../../resources/companions.js";
+import { rarityWeights } from "../../resources/rarities.js";
 
 const router = Router();
 
@@ -83,9 +84,12 @@ router.get("/wiki/:key", async (request, response) => {
         ...(request.query.details === "1" ? { rawDetails: {
             key: request.params.key,
             baseWeight: companion.chanceWeight,
-            rarityMultiplier: rarityWeightMultipliers[companion.rarity],
-            weightBeforeCirculation: companionEncounterWeight(companion),
+            rarityWeight: rarityWeights[companion.rarity],
             circulationDivisor: 1 + Number(counts.find(item => item.key === identity.baseKey)?.quantity ?? "0") / 100,
+            rarityIndividualTotal: Object.entries(companions)
+                .filter(([, entry]) => entry.rarity === companion.rarity)
+                .reduce((sum, [key, entry]) => sum + entry.chanceWeight
+                    / (1 + Number(counts.find(item => item.key === key)?.quantity ?? "0") / 100), 0),
             adjustedWeight: weight.weight,
             totalWeight: total,
             probabilityPercent: chance,

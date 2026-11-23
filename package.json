@@ -12,6 +12,7 @@
         "start:server": "node dist/server.js",
         "start:bot": "node dist/index.js",
         "start": "npm run build && concurrently \"npm run start:server\" \"npm run start:bot\"",
+        "chances": "npm run --silent build && node dist/scripts/chances.js",
         "test:watch": "vitest",
         "deploy:commands": "tsc && node dist/bot/deploy.js"
     },

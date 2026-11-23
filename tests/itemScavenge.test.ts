@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import Player from "../src/classes/Player.js";
 import { calculateScavengeWeights, getScavengeCooldownMs, scavengeCooldownMs, scavengeExperience, scavengeOdds } from "../src/itemStorage.js";
 import { items, tools } from "../src/resources/items.js";
+import { Rarity } from "../src/resources/rarities.js";
 import { formatRemaining } from "../src/bot/commands/scavenge.js";
 
 describe("scavenging", () => {
@@ -9,31 +10,33 @@ describe("scavenging", () => {
         const player = new Player("Test", "1");
         const candidates = [
             { key: "wild_berries", item: items.wild_berries },
+            { key: "fieldstone", item: items.fieldstone },
             { key: "sunstone", item: items.sunstone },
         ];
         const noTool = calculateScavengeWeights(candidates, new Map(), [], player, []);
         const crowded = calculateScavengeWeights(
-            candidates, new Map([["sunstone", 9_900]]), [], player, [],
+            candidates, new Map([["wild_berries", 9_900]]), [], player, [],
         );
-        expect(crowded[1]).toBeLessThan(noTool[1]);
-        expect(crowded[0]).toBeCloseTo(noTool[0]);
+        expect(crowded[0]).toBeLessThan(noTool[0]);
+        expect(crowded[1]).toBeGreaterThan(noTool[1]);
+        expect(crowded[2]).toBeCloseTo(noTool[2]);
 
         const raritySkilled = new Player("Test", "2", { skills: ["scavenging_efficiency", "rare_finder"] });
         const skillWeights = calculateScavengeWeights(candidates, new Map(), [], raritySkilled, []);
         expect(skillWeights[0]).toBeCloseTo(noTool[0]);
-        expect(skillWeights[1]).toBeCloseTo(noTool[1] * 1.2);
+        expect(skillWeights[2]).toBeCloseTo(noTool[2] * 1.2);
         expect(getScavengeCooldownMs(new Player("Test", "3"))).toBe(scavengeCooldownMs);
         expect(getScavengeCooldownMs(raritySkilled)).toBe(Math.floor(scavengeCooldownMs * 0.85));
 
         const withPick = calculateScavengeWeights(
-            [{ key: "iron_ore", item: items.iron_ore }],
+            [{ key: "iron_ore", item: items.iron_ore }, { key: "moonleaf", item: items.moonleaf }],
             new Map(),
             [tools.iron_pick],
             player,
             [],
         );
         const withoutPick = calculateScavengeWeights(
-            [{ key: "iron_ore", item: items.iron_ore }], new Map(), [], player, [],
+            [{ key: "iron_ore", item: items.iron_ore }, { key: "moonleaf", item: items.moonleaf }], new Map(), [], player, [],
         );
         expect(withPick[0]).toBeGreaterThan(withoutPick[0]);
     });
@@ -42,18 +45,45 @@ describe("scavenging", () => {
         const player = new Player("Test", "1");
         const candidates = [
             { key: "wild_berries", item: items.wild_berries },
+            { key: "fieldstone", item: items.fieldstone },
             { key: "sunstone", item: items.sunstone },
         ];
         const base = calculateScavengeWeights(candidates, new Map(), [], player, []);
         const scarce = calculateScavengeWeights(candidates, new Map([["wild_berries", 100]]), [], player, []);
         const abundant = calculateScavengeWeights(candidates, new Map([["wild_berries", 9_900]]), [], player, []);
         const capped = calculateScavengeWeights(candidates, new Map([["wild_berries", 100_000]]), [], player, []);
-        expect(scarce[0]).toBeCloseTo(base[0] / Math.sqrt(2));
-        expect(abundant[0]).toBeCloseTo(base[0] * 0.1);
+        expect(scarce[0] / scarce[1]).toBeCloseTo(base[0] / base[1] / Math.sqrt(2));
+        expect(abundant[0] / abundant[1]).toBeCloseTo(base[0] / base[1] * 0.1);
         expect(capped[0]).toBeCloseTo(abundant[0]);
         expect(1 / scavengeOdds(scarce)[0]!).toBeLessThan(1 / scavengeOdds(base)[0]!);
         expect(1 / scavengeOdds(abundant)[0]!).toBeLessThan(1 / scavengeOdds(scarce)[0]!);
-        expect(scarce[1]).toBe(base[1]);
+        expect(scarce[2]).toBeCloseTo(base[2]);
+    });
+
+    test("rarity roll has the requested baseline distribution and respects tool restrictions", () => {
+        const candidates = Object.entries(items).filter(([, item]) => item.canScavenge)
+            .map(([key, item]) => ({ key, item }));
+        const player = new Player("Test", "1");
+        const base = calculateScavengeWeights(candidates, new Map(), [], player, []);
+        const groups = Object.values(Rarity).map(rarity => candidates.reduce((sum, candidate, index) =>
+            sum + (candidate.item.rarity === rarity ? base[index] : 0), 0));
+        [55, 25, 12, 5, 2, 0.7, 0.3].forEach((expected, index) => expect(groups[index]).toBeCloseTo(expected));
+        const sieve = calculateScavengeWeights(candidates, new Map(), [tools.moonlit_sieve], player, []);
+        expect(sieve[candidates.findIndex(candidate => candidate.key === "wild_berries")]).toBe(0);
+        const common = candidates.findIndex(candidate => candidate.key === "fieldstone");
+        const rare = candidates.findIndex(candidate => candidate.key === "basalt_core");
+        const rarityTotal = (weights: number[], rarity: Rarity) => candidates.reduce((sum, candidate, index) =>
+            sum + (candidate.item.rarity === rarity ? weights[index] : 0), 0);
+        expect(rarityTotal(sieve, candidates[rare].item.rarity) / rarityTotal(sieve, candidates[common].item.rarity))
+            .toBeCloseTo(12 * 1.6 / 55);
+        const blocked = calculateScavengeWeights([{ key: "wild_berries", item: items.wild_berries }], new Map(), [tools.iron_pick], player, []);
+        expect(blocked).toEqual([0]);
+        expect(() => scavengeOdds(blocked)).toThrow();
+        const partlyBlocked = calculateScavengeWeights([
+            { key: "wild_berries", item: items.wild_berries },
+            { key: "iron_ore", item: items.iron_ore },
+        ], new Map(), [tools.iron_pick], player, []);
+        expect(scavengeOdds(partlyBlocked)).toEqual([null, 1]);
     });
 
     test("tool mastery adds a tool slot and cooldown responses show remaining time", () => {

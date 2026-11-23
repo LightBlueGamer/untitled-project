@@ -1,7 +1,7 @@
 import { getPool } from "./database.js";
 import Player, { type Data, type ExperienceResult } from "./classes/Player.js";
 import { Backpack, BackpackUpgrade, backpacks, CraftableItem, describeConsumableBonus, describeToolBonus, getScavengeWeight, items, Tool, tools, type Item } from "./resources/items.js";
-import { Rarity } from "./resources/rarities.js";
+import { Rarity, raritySelectionWeights } from "./resources/rarities.js";
 import type { PoolClient } from "pg";
 import { getRecipePinState, lockRecipePinState, pinnedIngredientKeys, recipeIngredients } from "./recipePins.js";
 
@@ -280,15 +280,24 @@ export function calculateScavengeWeights(
     const rarityBonus = bonuses
         .filter(bonus => bonus.type === "scavengeRarity")
         .reduce((multiplier, bonus) => multiplier * bonus.multiplier, 1);
-    return candidates.map(({ key, item }) => {
-        let weight = getScavengeWeight(item, equippedTools);
+    const rarityOrder = Object.values(Rarity);
+    const rarityMultipliers = Object.fromEntries(rarityOrder.map(rarity => [
+        rarity,
+        equippedTools.reduce((multiplier, tool) =>
+            multiplier * (tool.bonus.type === "rarityWeightMultiplier"
+                && rarityOrder.indexOf(rarity) >= rarityOrder.indexOf(tool.bonus.minimumRarity)
+                ? tool.bonus.multiplier : 1), 1)
+            * (rarityOrder.indexOf(rarity) >= rarityOrder.indexOf(Rarity.Rare)
+                ? player.scavengeRarityMultiplier * rarityBonus : 1),
+    ]));
+    // Rarity-wide tool multipliers cancel within each group; they are also applied to the rarity roll above.
+    const individualWeights = candidates.map(({ key, item }) => {
+        const weight = getScavengeWeight(item, equippedTools);
         const quantity = circulation.get(key) ?? 0;
-        weight *= Math.max(0.1, 1 / Math.sqrt(1 + quantity / 100));
-        if ([Rarity.Rare, Rarity.Epic, Rarity.Legendary, Rarity.Mythic, Rarity.Eternal].includes(item.rarity)) {
-            weight *= player.scavengeRarityMultiplier * rarityBonus;
-        }
-        return weight * player.scavengeWeightMultiplier;
+        return { rarity: item.rarity, weight: weight * Math.max(0.1, 1 / Math.sqrt(1 + quantity / 100)) };
     });
+    return raritySelectionWeights(individualWeights, rarityMultipliers)
+        .map(weight => weight * player.scavengeWeightMultiplier);
 }
 
 function chooseItem(candidates: readonly { key: string; item: Item }[], weights: readonly number[], random: () => number): Item {

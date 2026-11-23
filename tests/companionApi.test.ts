@@ -15,7 +15,8 @@ vi.mock("../src/companionStorage.js", () => ({
 }));
 
 import router from "../src/api/routes/companions.js";
-import { companionSelectionWeights, companions, rarityWeightMultipliers } from "../src/resources/companions.js";
+import { companionSelectionWeights, companions } from "../src/resources/companions.js";
+import { rarityWeights } from "../src/resources/rarities.js";
 
 let server: Server;
 let url: string;
@@ -97,14 +98,12 @@ describe("companion API", () => {
             weight: expected, stats: companions.mossprout.stats, description: companions.mossprout.description,
         });
         expect(data.percentage).toBeCloseTo(expected / weights.reduce((sum, item) => sum + item.weight, 0) * 100, 12);
-        expect(data.weight).toBe(companions.mossprout.chanceWeight * 5 / 2);
         expect(data).not.toHaveProperty("chanceWeight");
         expect(data).not.toHaveProperty("rawDetails");
         const detailed = await (await fetch(`${url}/wiki/mossprout?details=1`)).json();
         expect(detailed.rawDetails).toMatchObject({
             key: "mossprout", baseWeight: companions.mossprout.chanceWeight,
-            rarityMultiplier: rarityWeightMultipliers[companions.mossprout.rarity],
-            weightBeforeCirculation: companions.mossprout.chanceWeight * 5,
+            rarityWeight: rarityWeights[companions.mossprout.rarity],
             circulationDivisor: 2, adjustedWeight: expected,
             totalWeight: weights.reduce((sum, item) => sum + item.weight, 0),
             bonus: companions.mossprout.bonus,

@@ -168,14 +168,14 @@ const creatures: Readonly<Record<Rarity, readonly Creature[]>> = {
     ],
 };
 
-const tiers: Readonly<Record<Rarity, { level: number; weight: number }>> = {
-    [Rarity.Common]: { level: 0, weight: 5_000_000 },
-    [Rarity.Uncommon]: { level: 1, weight: 2_000_000 },
-    [Rarity.Rare]: { level: 2, weight: 1_000_000 },
-    [Rarity.Epic]: { level: 3, weight: 300_000 },
-    [Rarity.Legendary]: { level: 4, weight: 100_000 },
-    [Rarity.Mythic]: { level: 5, weight: 15_000 },
-    [Rarity.Eternal]: { level: 6, weight: 100 },
+const tiers: Readonly<Record<Rarity, number>> = {
+    [Rarity.Common]: 0,
+    [Rarity.Uncommon]: 1,
+    [Rarity.Rare]: 2,
+    [Rarity.Epic]: 3,
+    [Rarity.Legendary]: 4,
+    [Rarity.Mythic]: 5,
+    [Rarity.Eternal]: 6,
 };
 
 function specialtyBonus(specialty: Specialty, level: number): { bonus: CompanionBonus; text: string } {
@@ -215,7 +215,7 @@ function specialtyBonus(specialty: Specialty, level: number): { bonus: Companion
 export function createAdditionalCompanions(): Record<string, Companion> {
     const result: Record<string, Companion> = {};
     for (const rarity of Object.values(Rarity)) {
-        const { level, weight } = tiers[rarity];
+        const level = tiers[rarity];
         creatures[rarity].forEach(([name, story, specialty], index) => {
             const key = name.toLowerCase();
             if (Object.hasOwn(result, key)) throw new Error(`Duplicate companion key: ${key}`);
@@ -224,7 +224,7 @@ export function createAdditionalCompanions(): Record<string, Companion> {
                 name,
                 description: `${story} ${text}`,
                 rarity,
-                chanceWeight: Math.max(1, Math.floor(weight * (20 - index) / 20)),
+                chanceWeight: 100 - index * 2,
                 stats: {
                     HP: 38 + level * 10 + (index * 7) % 25,
                     DMG: 12 + level * 7 + (index * 5) % 17,

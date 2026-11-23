@@ -35,7 +35,7 @@ vi.mock("../src/companionStorage.js", () => ({
 }));
 
 import { chooseCompanion, handleCatchButton, handleEncounterMessage, restoreCompanionEncounters } from "../src/bot/companionEncounters.js";
-import { companionEncounterWeight, companions } from "../src/resources/companions.js";
+import { companionSelectionWeights, companions } from "../src/resources/companions.js";
 import { companionSkillMultiplier, SkillEffect } from "../src/resources/skills.js";
 
 afterEach(() => {
@@ -53,8 +53,8 @@ afterEach(() => {
 describe("companion encounters", () => {
     test("selection uses rarity, circulation and the triggering player's companion bonus", () => {
         const catalog = Object.entries(companions);
-        const weights = catalog.map(([key, companion]) =>
-            companionEncounterWeight(companion, companions.glimmerfox) / (key === "mossprout" ? 2 : 1));
+        const weights = companionSelectionWeights([{ key: "mossprout", quantity: "100" }], companions.glimmerfox)
+            .map(entry => entry.weight);
         const total = weights.reduce((sum, weight) => sum + weight, 0);
         let lower = 0;
         for (let i = 0; i < catalog.length; i++) {

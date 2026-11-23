@@ -131,7 +131,7 @@ describe("companion circulation page", () => {
             return { ok: true, status: 200, json: async () => ({
                 name: "Mossprout", rarity: "Common", description: "", quantity: "100", weight: 250,
                 percentage: 25, stats: {}, variants: [], rawDetails: {
-                    key: "mossprout", baseWeight: 100, rarityMultiplier: 5, weightBeforeCirculation: 500,
+                    key: "mossprout", baseWeight: 100, rarityWeight: 55, rarityIndividualTotal: 500,
                     circulationDivisor: 2, adjustedWeight: 250, totalWeight: 1000, probabilityPercent: 0.000000000034,
                     bonus: { type: "experienceMultiplier", multiplier: 1.05 },
                 },
@@ -146,8 +146,8 @@ describe("companion circulation page", () => {
         await vi.waitFor(() => expect(nodes.wikiRawDetails.children).toHaveLength(8));
         const values = Object.fromEntries(nodes.wikiRawDetails.children.map(row => [row.children[0].textContent, row.children[1].textContent]));
         expect(values).toMatchObject({
-            "Companion ID": "mossprout", "Base weight": "100", "Rarity multiplier": "5×",
-            "Weight after rarity": "500", "Circulation divisor": "2", "Adjusted weight": "250",
+            "Companion ID": "mossprout", "Base weight": "100", "Rarity selection weight": "55",
+            "Adjusted individual total for rarity": "500", "Circulation divisor": "2", "Adjusted weight": "250",
             "Total selection weight": "1,000", "Chance when a companion appears": "0.000000000034%",
         });
         expect(nodes.wikiBonusDetails.children[0].children.map(child => child.textContent)).toEqual(["XP multiplier", "1.05×"]);

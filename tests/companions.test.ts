@@ -1,21 +1,17 @@
 import { describe, expect, test } from "vitest";
 import {
     applyCompanionBonus,
-    companionEncounterWeight,
     companionSelectionWeights,
     companions,
     getCompanion,
-    rarityWeightMultipliers,
 } from "../src/resources/companions.js";
-import { Rarity } from "../src/resources/rarities.js";
+import { Rarity, rarityWeights } from "../src/resources/rarities.js";
 import { createAdditionalCompanions } from "../src/resources/additionalCompanions.js";
 
 describe("companion catalog", () => {
     test("provides unique creatures with valid stats, bonuses, rarities and weights", () => {
         const values = Object.values(companions);
-        expect(values.length).toBe(157);
-        expect(Math.max(...values.map(companion => companion.chanceWeight))).toBe(100_000_000);
-        expect(Math.min(...values.map(companion => companion.chanceWeight))).toBe(1);
+        expect(values.length).toBe(164);
         expect(new Set(values.map(companion => companion.name)).size).toBe(values.length);
         expect(new Set(values.map(companion => companion.rarity))).toEqual(new Set(Object.values(Rarity)));
         for (const [key, companion] of Object.entries(companions)) {
@@ -35,15 +31,15 @@ describe("companion catalog", () => {
         expect(getCompanion("toString")).toBeUndefined();
     });
 
-    test("adds twenty distinct companions of each rarity with varied useful bonuses", () => {
+    test("adds twenty-one distinct companions of each rarity with varied useful bonuses", () => {
         const added = createAdditionalCompanions();
-        expect(Object.keys(added)).toHaveLength(140);
-        expect(new Set(Object.values(added).map(companion => companion.name)).size).toBe(140);
+        expect(Object.keys(added)).toHaveLength(147);
+        expect(new Set(Object.values(added).map(companion => companion.name)).size).toBe(147);
         for (const rarity of Object.values(Rarity)) {
             const group = Object.entries(added).filter(([, companion]) => companion.rarity === rarity);
-            expect(group).toHaveLength(20);
+            expect(group).toHaveLength(21);
             expect(new Set(group.map(([, companion]) => companion.bonus.type)).size).toBeGreaterThanOrEqual(5);
-            expect(new Set(group.map(([, companion]) => companion.chanceWeight)).size).toBe(20);
+            expect(new Set(group.map(([, companion]) => companion.chanceWeight)).size).toBe(21);
             for (const [key, companion] of group) {
                 expect(companions[key]).toEqual(companion);
                 expect(companion.description.length).toBeGreaterThan(30);
@@ -67,35 +63,17 @@ describe("companion catalog", () => {
         expect(applyCompanionBonus(100, "balance", companions.auroragon)).toBe(125);
     });
 
-    test("rare encounter bonuses multiply only Rare-or-higher weights", () => {
-        let total = 0, rareTotal = 0, boostedTotal = 0, boostedRareTotal = 0;
-        for (const candidate of Object.values(companions)) {
-            const boosted = ![Rarity.Common, Rarity.Uncommon].includes(candidate.rarity);
-            const effectiveWeight = candidate.chanceWeight * rarityWeightMultipliers[candidate.rarity];
-            total += effectiveWeight;
-            boostedTotal += companionEncounterWeight(candidate, companions.glimmerfox);
-            if (boosted) {
-                rareTotal += effectiveWeight;
-                boostedRareTotal += companionEncounterWeight(candidate, companions.glimmerfox);
-            }
-            expect(companionEncounterWeight(candidate, companions.glimmerfox))
-                .toBeCloseTo(effectiveWeight * (boosted ? 1.25 : 1));
-            expect(companionEncounterWeight(candidate, companions.prismoth))
-                .toBeCloseTo(effectiveWeight * (boosted ? 1.5 : 1));
-            expect(companionEncounterWeight(candidate)).toBe(effectiveWeight);
-            expect(companionEncounterWeight(candidate, companions.mossprout)).toBe(effectiveWeight);
+    test("baseline rarity probabilities and individual weights are independent", () => {
+        const weights = companionSelectionWeights([]);
+        expect(Object.values(rarityWeights)).toEqual([55, 25, 12, 5, 2, 0.7, 0.3]);
+        for (const rarity of Object.values(Rarity)) {
+            const group = weights.filter(({ key }) => companions[key].rarity === rarity);
+            expect(group.reduce((sum, entry) => sum + entry.weight, 0)).toBeCloseTo(rarityWeights[rarity]);
         }
-        expect(boostedRareTotal / boostedTotal).toBeGreaterThan(rareTotal / total);
-    });
-
-    test("rarity changes the relative odds even at equal base weight", () => {
-        const common = { ...companions.mossprout, chanceWeight: 500_000 };
-        const eternal = { ...companions.auroragon, chanceWeight: 500_000 };
-        expect(companionEncounterWeight(common)).toBe(2_500_000);
-        expect(companionEncounterWeight(eternal)).toBe(100_000);
-        expect(companionEncounterWeight(common) / companionEncounterWeight(eternal)).toBe(25);
-        const factors = Object.values(Rarity).map(rarity => rarityWeightMultipliers[rarity]);
-        for (let i = 1; i < factors.length; i++) expect(factors[i]).toBeLessThan(factors[i - 1]);
+        const moss = weights.find(entry => entry.key === "mossprout")!.weight;
+        const coin = weights.find(entry => entry.key === "coinling")!.weight;
+        expect(moss / coin).toBeCloseTo(companions.mossprout.chanceWeight / companions.coinling.chanceWeight);
+        expect(Math.max(...weights.map(entry => 100 / entry.weight))).toBeLessThan(20_000);
     });
 
     test("rarity skills stack with equipped bonuses and circulation for every rarity", () => {
@@ -105,7 +83,6 @@ describe("companion catalog", () => {
         for (let i = 0; i < baseline.length; i++) {
             const candidate = companions[baseline[i].key];
             const rare = ![Rarity.Common, Rarity.Uncommon].includes(candidate.rarity);
-            expect(baseline[i].weight).toBeCloseTo(companionEncounterWeight(candidate) / 2);
             expect(boosted[i].weight).toBeCloseTo(baseline[i].weight * (rare ? 1.25 * 1.25 * 1.2 : 1));
         }
     });
@@ -119,7 +96,9 @@ describe("companion catalog", () => {
         expect(probability(some, "mossprout")).toBeLessThan(probability(base, "mossprout"));
         expect(probability(more, "mossprout")).toBeLessThan(probability(some, "mossprout"));
         expect(some.find(entry => entry.key === "coinling")!.weight)
-            .toBe(base.find(entry => entry.key === "coinling")!.weight);
+            .toBeGreaterThan(base.find(entry => entry.key === "coinling")!.weight);
+        expect(some.filter(entry => companions[entry.key].rarity === Rarity.Common)
+            .reduce((sum, entry) => sum + entry.weight, 0)).toBeCloseTo(55);
     });
 
     test("multiple equipped rarity bonuses multiply only rare-or-higher weights", () => {

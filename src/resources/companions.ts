@@ -1,4 +1,4 @@
-import { Rarity } from "./rarities.js";
+import { Rarity, raritySelectionWeights } from "./rarities.js";
 import { createAdditionalCompanions } from "./additionalCompanions.js";
 
 export interface CompanionStats {
@@ -34,7 +34,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 45, DMG: 12, DEF: 18, SPD: 16, CRIT: 3 },
         bonus: { type: "experienceMultiplier", multiplier: 1.05 },
         rarity: Rarity.Common,
-        chanceWeight: 100_000_000,
+        chanceWeight: 100,
     },
     coinling: {
         name: "Coinling",
@@ -42,7 +42,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 38, DMG: 14, DEF: 12, SPD: 22, CRIT: 5 },
         bonus: { type: "balanceMultiplier", multiplier: 1.05 },
         rarity: Rarity.Common,
-        chanceWeight: 85_000_000,
+        chanceWeight: 85,
     },
     sparkit: {
         name: "Sparkit",
@@ -50,7 +50,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 42, DMG: 24, DEF: 10, SPD: 28, CRIT: 7 },
         bonus: { type: "experienceFlat", amount: 4 },
         rarity: Rarity.Uncommon,
-        chanceWeight: 48_000_000,
+        chanceWeight: 100,
     },
     burrowbuck: {
         name: "Burrowbuck",
@@ -58,7 +58,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 55, DMG: 19, DEF: 23, SPD: 20, CRIT: 4 },
         bonus: { type: "balanceFlat", amount: 12 },
         rarity: Rarity.Uncommon,
-        chanceWeight: 40_000_000,
+        chanceWeight: 85,
     },
     glimmerfox: {
         name: "Glimmerfox",
@@ -66,7 +66,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 57, DMG: 28, DEF: 20, SPD: 38, CRIT: 10 },
         bonus: { type: "rareEncounterWeightMultiplier", multiplier: 1.25 },
         rarity: Rarity.Rare,
-        chanceWeight: 20_000_000,
+        chanceWeight: 100,
     },
     runowl: {
         name: "Runowl",
@@ -74,7 +74,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 65, DMG: 30, DEF: 27, SPD: 29, CRIT: 8 },
         bonus: { type: "skillPointsFlat", amount: 1 },
         rarity: Rarity.Epic,
-        chanceWeight: 8_000_000,
+        chanceWeight: 100,
     },
     solmane: {
         name: "Solmane",
@@ -82,7 +82,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 90, DMG: 48, DEF: 42, SPD: 45, CRIT: 12 },
         bonus: { type: "experienceMultiplier", multiplier: 1.15 },
         rarity: Rarity.Legendary,
-        chanceWeight: 3_000_000,
+        chanceWeight: 100,
     },
     prismoth: {
         name: "Prismoth",
@@ -90,7 +90,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 80, DMG: 45, DEF: 35, SPD: 60, CRIT: 16 },
         bonus: { type: "rareEncounterWeightMultiplier", multiplier: 1.5 },
         rarity: Rarity.Mythic,
-        chanceWeight: 1_000_000,
+        chanceWeight: 100,
     },
     auroragon: {
         name: "Auroragon",
@@ -98,7 +98,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 120, DMG: 70, DEF: 60, SPD: 55, CRIT: 18 },
         bonus: { type: "balanceMultiplier", multiplier: 1.25 },
         rarity: Rarity.Eternal,
-        chanceWeight: 1,
+        chanceWeight: 100,
     },
     pebblepup: {
         name: "Pebblepup",
@@ -106,7 +106,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 52, DMG: 15, DEF: 25, SPD: 14, CRIT: 3 },
         bonus: { type: "balanceFlat", amount: 5 },
         rarity: Rarity.Common,
-        chanceWeight: 75_000_000,
+        chanceWeight: 75,
     },
     dewkip: {
         name: "Dewkip",
@@ -114,7 +114,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 48, DMG: 13, DEF: 16, SPD: 23, CRIT: 4 },
         bonus: { type: "experienceMultiplier", multiplier: 1.03 },
         rarity: Rarity.Common,
-        chanceWeight: 70_000_000,
+        chanceWeight: 70,
     },
     bramblet: {
         name: "Bramblet",
@@ -122,7 +122,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 54, DMG: 23, DEF: 28, SPD: 17, CRIT: 6 },
         bonus: { type: "balanceMultiplier", multiplier: 1.08 },
         rarity: Rarity.Uncommon,
-        chanceWeight: 35_000_000,
+        chanceWeight: 75,
     },
     starglider: {
         name: "Starglider",
@@ -130,7 +130,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 60, DMG: 26, DEF: 22, SPD: 40, CRIT: 9 },
         bonus: { type: "rareEncounterWeightMultiplier", multiplier: 1.15 },
         rarity: Rarity.Rare,
-        chanceWeight: 16_000_000,
+        chanceWeight: 80,
     },
     frostlynx: {
         name: "Frostlynx",
@@ -138,7 +138,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 70, DMG: 38, DEF: 30, SPD: 42, CRIT: 11 },
         bonus: { type: "experienceMultiplier", multiplier: 1.10 },
         rarity: Rarity.Epic,
-        chanceWeight: 6_000_000,
+        chanceWeight: 75,
     },
     gildrake: {
         name: "Gildrake",
@@ -146,7 +146,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 92, DMG: 52, DEF: 45, SPD: 36, CRIT: 11 },
         bonus: { type: "balanceFlat", amount: 40 },
         rarity: Rarity.Legendary,
-        chanceWeight: 2_000_000,
+        chanceWeight: 70,
     },
     dreamwhale: {
         name: "Dreamwhale",
@@ -154,7 +154,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 110, DMG: 40, DEF: 58, SPD: 28, CRIT: 7 },
         bonus: { type: "experienceFlat", amount: 20 },
         rarity: Rarity.Mythic,
-        chanceWeight: 500_000,
+        chanceWeight: 50,
     },
     chronowing: {
         name: "Chronowing",
@@ -162,7 +162,7 @@ const catalog: Record<string, Companion> = {
         stats: { HP: 105, DMG: 60, DEF: 48, SPD: 70, CRIT: 17 },
         bonus: { type: "skillPointsFlat", amount: 1 },
         rarity: Rarity.Eternal,
-        chanceWeight: 10,
+        chanceWeight: 80,
     },
 };
 
@@ -276,24 +276,6 @@ export function applyCompanionBonuses(amount: number, reward: CompanionReward, a
     return [...flat, ...multipliers].reduce((value, companion) => applyCompanionBonus(value, reward, companion), amount);
 }
 
-export const rarityWeightMultipliers: Readonly<Record<Rarity, number>> = {
-    [Rarity.Common]: 5,
-    [Rarity.Uncommon]: 3,
-    [Rarity.Rare]: 1.5,
-    [Rarity.Epic]: 1,
-    [Rarity.Legendary]: 0.6,
-    [Rarity.Mythic]: 0.35,
-    [Rarity.Eternal]: 0.2,
-};
-
-export function companionEncounterWeight(candidate: Companion, active?: Companion): number {
-    const boostedRarities: readonly Rarity[] = [Rarity.Rare, Rarity.Epic, Rarity.Legendary, Rarity.Mythic, Rarity.Eternal];
-    const rarityWeight = candidate.chanceWeight * rarityWeightMultipliers[candidate.rarity];
-    return active?.bonus.type === "rareEncounterWeightMultiplier" && boostedRarities.includes(candidate.rarity)
-        ? rarityWeight * active.bonus.multiplier
-        : rarityWeight;
-}
-
 export function companionSelectionWeights(
     circulation: readonly { key: string; quantity: string }[],
     active?: Companion | readonly Companion[],
@@ -301,13 +283,14 @@ export function companionSelectionWeights(
 ): { key: string; weight: number }[] {
     const counts = new Map(circulation.map(({ key, quantity }) => [key, Number(quantity)]));
     const activeCompanions: readonly Companion[] = active === undefined ? [] : "bonus" in active ? [active] : active;
-    return Object.entries(companions).map(([key, companion]) => ({
-        key,
-        weight: activeCompanions.reduce((weight, equipped) =>
-            weight * (equipped.bonus.type === "rareEncounterWeightMultiplier"
-                && ![Rarity.Common, Rarity.Uncommon].includes(companion.rarity) ? equipped.bonus.multiplier : 1),
-        companionEncounterWeight(companion))
-            * ([Rarity.Rare, Rarity.Epic, Rarity.Legendary, Rarity.Mythic, Rarity.Eternal].includes(companion.rarity) ? rareMultiplier : 1)
-            / (1 + (counts.get(key) ?? 0) / 100),
-    }));
+    const entries = Object.entries(companions);
+    const boost = activeCompanions.reduce((multiplier, equipped) =>
+        multiplier * (equipped.bonus.type === "rareEncounterWeightMultiplier" ? equipped.bonus.multiplier : 1), rareMultiplier);
+    const multipliers = Object.fromEntries(Object.values(Rarity).map(rarity =>
+        [rarity, [Rarity.Common, Rarity.Uncommon].includes(rarity) ? 1 : boost]));
+    const weights = raritySelectionWeights(entries.map(([key, companion]) => ({
+        rarity: companion.rarity,
+        weight: companion.chanceWeight / (1 + (counts.get(key) ?? 0) / 100),
+    })), multipliers);
+    return entries.map(([key], index) => ({ key, weight: weights[index] }));
 }

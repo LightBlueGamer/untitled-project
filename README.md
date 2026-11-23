@@ -3,6 +3,23 @@
 Updates are listed newest first. Each entry summarizes the features and changes
 introduced in that release.
 
+## Chance list
+
+Run `npm run chances` to print all companion species and items with their
+rarities and baseline `1 in X` chances. To save only the list, use
+`npm run --silent chances > chances.txt`.
+Companion odds are per wild encounter and include all variants; item odds are
+per scavenge item roll. Non-scavengable items are marked accordingly. The
+offline baseline assumes zero circulation and no tools, skills, auras, prestige
+or consumable bonuses; actual odds vary and lootbox odds are different.
+Wild encounters and scavenging first select a rarity with weights Common 55,
+Uncommon 25, Rare 12, Epic 5, Legendary 2, Mythic 0.7 and Eternal 0.3,
+then select within that rarity using individual weights and circulation.
+Rarity bonuses adjust the rarity roll; tools also affect individual item weights
+and can exclude items. Rarities with no eligible items are omitted.
+Companion individual weights also apply to companion lootbox rewards; lootboxes
+retain their own rarity distributions. Variant chances are rolled separately.
+
 ## Companion teams
 
 - Each player can build one team of up to five owned companions on the profile
