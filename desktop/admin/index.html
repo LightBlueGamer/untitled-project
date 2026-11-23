@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Prestigious Ledger Admin</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">PL</div><div><strong>Prestigious</strong><span>ADMIN CONSOLE</span></div></div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav aria-label="Administration views">
+        <button id="database-tab" aria-pressed="true"><span class="nav-icon">▦</span> Database</button>
+        <button id="logs-tab" aria-pressed="false"><span class="nav-icon">≡</span> Logs</button>
+      </nav>
+      <div class="sidebar-bottom"><span class="status-dot"></span><span>Secure SSH connection</span></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><span>WORKSPACE <span class="crumb">/</span> <strong id="current-view">Database</strong></span><span class="top-note">PRESTIGIOUS LEDGER</span></header>
+      <main>
+        <div class="heading"><div><div class="eyebrow">ADMINISTRATION</div><h1 id="page-title">Database explorer</h1><p id="page-description">Browse and safely edit your stored data.</p></div><div class="connection-badge"><span id="connection-dot" class="status-dot offline"></span><span id="connection-label">Not connected</span></div></div>
+        <section class="card connection-card" aria-labelledby="connection-title">
+          <div class="section-title"><div><h2 id="connection-title">Server connection</h2><p>Connect to your Docker host using SSH.</p></div><span class="tag">SSH</span></div>
+          <div class="connection-grid">
+            <label>HOST<input id="host" autocomplete="off" placeholder="192.168.1.181"></label>
+            <label>USER<input id="user" autocomplete="off" placeholder="deploy"></label>
+            <label>PORT<input id="port" type="number" min="1" max="65535" value="22"></label>
+            <label>PROJECT DIRECTORY<input id="directory" autocomplete="off" placeholder="/home/deploy/untitled-project"></label>
+            <button id="connect" class="primary">Connect</button>
+          </div>
+          <p id="status" class="connection-status" role="status">Use a trusted host key and an SSH key or agent.</p>
+        </section>
+        <section id="database">
+          <div class="card">
+            <div class="section-title"><div><h2>Explore tables</h2><p>Select a table, then choose a row to view or edit its fields.</p></div><span class="tag">POSTGRESQL</span></div>
+            <div class="toolbar">
+              <label>TABLE<select id="tables"><option value="">Select a table</option></select></label>
+              <button id="refresh-table" class="secondary" disabled>Refresh</button>
+              <label>FIND IN ROWS<input id="row-filter" placeholder="Player ID or text"></label>
+              <button id="filter-rows" class="secondary" disabled>Find</button>
+              <div class="spacer"></div>
+              <button id="previous-page" class="secondary" disabled>Previous</button>
+              <span id="page-info" class="page-info">No table selected</span>
+              <button id="next-page" class="secondary" disabled>Next</button>
+            </div>
+            <p id="table-status" class="message" role="status">Connect to browse the database.</p>
+            <div class="table-wrap"><table id="row-table"><thead></thead><tbody></tbody></table></div>
+          </div>
+          <div id="editor-card" class="card editor-card" hidden>
+            <div class="section-title"><div><h2>Row editor</h2><p>Expand JSON fields to edit their keys and values. SQL NULL is different from JSON null and empty text.</p></div><span class="tag">EDIT ROW</span></div>
+            <p class="warning">Direct edits bypass application rules and may be overwritten by running services. Back up first and coordinate with those services.</p>
+            <div id="fields" class="fields"></div>
+            <div class="editor-actions"><span id="editor-status" class="message" role="status"></span><button id="save-row" class="primary">Save changes</button></div>
+          </div>
+        </section>
+        <section id="logs" hidden>
+          <div class="card">
+            <div class="section-title"><div><h2>Combined logs</h2><p>Bot and API output together, including enabled debug messages.</p></div><span class="tag">PERSISTENT</span></div>
+            <div class="toolbar log-toolbar">
+              <label>FILTER TEXT<input id="filter" placeholder="Search messages, source or level"></label>
+              <button id="load" class="primary">Apply filter</button>
+              <button id="history" class="secondary">Browse from start</button>
+              <button id="more" class="secondary" disabled>Load more / refresh</button>
+              <label class="live-toggle"><input id="live" type="checkbox" checked> Live updates</label>
+            </div>
+            <p class="message">Live updates show the latest 200 lines and refresh every 5 seconds while this view is open. Browse from start to read older entries in pages.</p>
+            <p id="log-status" class="message" role="status"></p>
+            <pre id="log-output" aria-label="Combined log output"></pre>
+          </div>
+        </section>
+        <footer>Closing the window keeps the app in the system tray. Use the tray menu to exit.</footer>
+      </main>
+    </div>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>

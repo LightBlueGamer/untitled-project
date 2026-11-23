@@ -33,7 +33,9 @@ services:
   bot:
     build: .
     restart: unless-stopped
-    command: ["node", "dist/index.js"]
+    command: ["node", "dist/adminLogRunner.js", "bot"]
+    volumes:
+      - application_logs:/var/log/prestigious
     environment:
       POSTGRES_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
@@ -49,7 +51,9 @@ services:
   api:
     build: .
     restart: unless-stopped
-    command: ["node", "dist/server.js"]
+    command: ["node", "dist/adminLogRunner.js", "api"]
+    volumes:
+      - application_logs:/var/log/prestigious
     ports:
       - "3001:3000"
     environment:
@@ -70,3 +74,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  application_logs:

@@ -29,6 +29,19 @@ export default defineConfig(
     },
   },
   {
+    files: ['desktop/admin/*.cjs'],
+    languageOptions: {
+      globals: { require: 'readonly', __dirname: 'readonly' },
+    },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    files: ['desktop/admin/renderer.js'],
+    languageOptions: {
+      globals: { document: 'readonly', localStorage: 'readonly', Option: 'readonly', window: 'readonly' },
+    },
+  },
+  {
     files: ['public/scripts/**/*.js'],
     languageOptions: {
       globals: {
