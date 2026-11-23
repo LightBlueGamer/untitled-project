@@ -15,9 +15,9 @@ import { Rarity } from "../src/resources/rarities.js";
 describe("item catalog", () => {
     test("includes categorized scavengable items across rarities with varied weights and prices", () => {
         const scavengable = Object.values(items).filter(item => item.canScavenge);
-        expect(scavengable).toHaveLength(150);
+        expect(scavengable).toHaveLength(151);
         const expectedRarityCounts: Record<Rarity, number> = {
-            [Rarity.Common]: 17,
+            [Rarity.Common]: 18,
             [Rarity.Uncommon]: 17,
             [Rarity.Rare]: 15,
             [Rarity.Epic]: 10,
@@ -31,7 +31,7 @@ describe("item catalog", () => {
         const categoryCounts: Record<ItemCategory, number> = {
             [ItemCategory.Material]: 36,
             [ItemCategory.Component]: 36,
-            [ItemCategory.Consumable]: 38,
+            [ItemCategory.Consumable]: 39,
             [ItemCategory.Treasure]: 40,
             [ItemCategory.Tool]: 0,
             [ItemCategory.Backpack]: 0,
@@ -60,7 +60,7 @@ describe("item catalog", () => {
             expect(Math.max(...weights)).toBeLessThanOrEqual(maximum);
         }
         expect(Object.values(tools)).toHaveLength(8);
-        expect(getScavengeWeight(items.wild_berries)).toBe(items.wild_berries.weight);
+        expect(getScavengeWeight(items.wild_berries)).toBe(1);
     });
 
     test("backpack upgrades are sequential and fit in the preceding capacity", () => {
@@ -115,7 +115,7 @@ describe("item catalog", () => {
         const ironOre: Item = items.iron_ore;
         const pick = tools.iron_pick;
         expect(ironOre.toolsWithBonus).toContain(pick);
-        expect(getScavengeWeight(ironOre, pick)).toBeCloseTo(ironOre.weight * 1.5 * 1.8);
+        expect(getScavengeWeight(ironOre, pick)).toBeCloseTo(1.5 * 1.8);
 
         const berries = items.wild_berries;
         expect(berries.blacklistTools).toContain(pick);
@@ -125,13 +125,13 @@ describe("item catalog", () => {
         const treasure = items.echo_crystal;
         const compass = tools.prospector_compass;
         expect(treasure.toolsWithBonus).toContain(compass);
-        expect(getScavengeWeight(treasure, compass)).toBeCloseTo(treasure.weight * 1.5 * 2.5);
+        expect(getScavengeWeight(treasure, compass)).toBeCloseTo(1.5 * 2.5);
 
         const sieve = tools.moonlit_sieve;
         const unrelatedRareItem = new Item(
             "Test Relic", "A test-only item.", 100, Rarity.Legendary, ItemCategory.Treasure, 100, true
         );
         expect(unrelatedRareItem.toolsWithBonus).not.toContain(sieve);
-        expect(getScavengeWeight(unrelatedRareItem, sieve)).toBe(160);
+        expect(getScavengeWeight(unrelatedRareItem, sieve)).toBe(1.6);
     });
 });

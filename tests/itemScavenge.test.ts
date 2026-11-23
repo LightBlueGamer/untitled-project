@@ -67,7 +67,17 @@ describe("scavenging", () => {
         const base = calculateScavengeWeights(candidates, new Map(), [], player, []);
         const groups = Object.values(Rarity).map(rarity => candidates.reduce((sum, candidate, index) =>
             sum + (candidate.item.rarity === rarity ? base[index] : 0), 0));
-        [55, 25, 12, 5, 2, 0.7, 0.3].forEach((expected, index) => expect(groups[index]).toBeCloseTo(expected));
+        [65.47, 22, 7, 3, 1.5, 0.8, 0.23]
+            .forEach((expected, index) => expect(groups[index]).toBeCloseTo(expected, 10));
+        const total = base.reduce((sum, weight) => sum + weight, 0);
+        const eternal = candidates.filter(candidate => candidate.item.rarity === Rarity.Eternal);
+        expect(total / groups[6]).toBeCloseTo(100 / 0.23, 6);
+        for (const rarity of Object.values(Rarity)) {
+            const indices = candidates.flatMap((candidate, index) => candidate.item.rarity === rarity ? [index] : []);
+            for (const index of indices) expect(base[index]).toBeCloseTo(base[indices[0]], 10);
+        }
+        const eternalIndex = candidates.findIndex(candidate => candidate.item.rarity === Rarity.Eternal);
+        expect(total / base[eternalIndex]).toBeCloseTo(100 * eternal.length / 0.23, 6);
         const sieve = calculateScavengeWeights(candidates, new Map(), [tools.moonlit_sieve], player, []);
         expect(sieve[candidates.findIndex(candidate => candidate.key === "wild_berries")]).toBe(0);
         const common = candidates.findIndex(candidate => candidate.key === "fieldstone");
@@ -75,7 +85,7 @@ describe("scavenging", () => {
         const rarityTotal = (weights: number[], rarity: Rarity) => candidates.reduce((sum, candidate, index) =>
             sum + (candidate.item.rarity === rarity ? weights[index] : 0), 0);
         expect(rarityTotal(sieve, candidates[rare].item.rarity) / rarityTotal(sieve, candidates[common].item.rarity))
-            .toBeCloseTo(12 * 1.6 / 55);
+            .toBeCloseTo(7 * 1.6 / 65.47);
         const blocked = calculateScavengeWeights([{ key: "wild_berries", item: items.wild_berries }], new Map(), [tools.iron_pick], player, []);
         expect(blocked).toEqual([0]);
         expect(() => scavengeOdds(blocked)).toThrow();

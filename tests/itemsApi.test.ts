@@ -40,6 +40,11 @@ describe("item API", () => {
         expect(data.categories).toEqual(Object.values(ItemCategory));
         expect(data.items).toHaveLength(Object.keys(items).length);
         expect(data.items.find(item => item.key === "iron_ore").circulation).toBe("17");
+        expect(data.items.find(item => item.key === "potato")).toMatchObject({
+            name: "Potato", rarity: "Common", category: ItemCategory.Consumable,
+            canScavenge: true, odds: expect.any(Number),
+            description: expect.stringContaining("Adds a 3% chance to find an extra item"),
+        });
         expect(data.items.find(item => item.key === "iron_pick").circulation).toBe("0");
         const candidates = Object.entries(items).filter(([, item]) => item.canScavenge)
             .map(([key, item]) => ({ key, item }));
@@ -105,7 +110,7 @@ describe("item API", () => {
         const weights = calculateScavengeWeights(candidates, new Map([["iron_ore", 17]]), [], new Player("Test", "1"), []);
         const weight = weights[candidates.findIndex(candidate => candidate.key === "iron_ore")];
         expect(detail.rawDetails).toMatchObject({
-            key: "iron_ore", baseWeight: items.iron_ore.weight, adjustedWeight: weight,
+            key: "iron_ore", baseWeight: 1, adjustedWeight: weight,
             totalWeight: weights.reduce((sum, value) => sum + value, 0),
             baseScavengeExperience: scavengeExperience(items.iron_ore, 1),
         });

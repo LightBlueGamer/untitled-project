@@ -52,7 +52,15 @@ describe("companion API", () => {
         expect(data.companions).toHaveLength(Object.keys(companions).length + 1);
         expect(data.companions).toContainEqual(expect.objectContaining({ key: "mossprout", quantity: "9007199254740993" }));
         expect(data.companions).toContainEqual(expect.objectContaining({ key: "coinling", quantity: "0" }));
-        expect(data.companions).toContainEqual({ key: "retired", name: null, rarity: null, quantity: "2" });
+        expect(data.companions).toContainEqual({ key: "retired", name: null, rarity: null, quantity: "2", odds: null });
+        const weights = companionSelectionWeights(await mocks.circulation());
+        const total = weights.reduce((sum, entry) => sum + entry.weight, 0);
+        for (const key of ["mossprout", "coinling", "auroragon"]) {
+            const odds = data.companions.find((entry: { key: string }) => entry.key === key).odds;
+            expect(odds).toBeCloseTo(total / weights.find(entry => entry.key === key)!.weight);
+            const wiki = await (await fetch(`${url}/wiki/${key}`)).json();
+            expect(odds).toBeCloseTo(100 / wiki.percentage);
+        }
     });
 
     test("mine requires login and exposes the logged-in player's inventory", async () => {
@@ -102,7 +110,7 @@ describe("companion API", () => {
         expect(data).not.toHaveProperty("rawDetails");
         const detailed = await (await fetch(`${url}/wiki/mossprout?details=1`)).json();
         expect(detailed.rawDetails).toMatchObject({
-            key: "mossprout", baseWeight: companions.mossprout.chanceWeight,
+            key: "mossprout", baseWeight: 1,
             rarityWeight: rarityWeights[companions.mossprout.rarity],
             circulationDivisor: 2, adjustedWeight: expected,
             totalWeight: weights.reduce((sum, item) => sum + item.weight, 0),

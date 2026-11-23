@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Item Catalog | Prestigious Ledger</title>
+    <title>Items | Compendium | Prestigious Ledger</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <script src="/scripts/theme.js"></script>
     <link rel="stylesheet" href="/styles/main.css">
   </head>
@@ -13,13 +14,26 @@
       <main>
         <div class="hero">
           <div>
-            <div class="eyebrow">Scavenging and crafting</div>
-            <h1>Item catalog</h1>
-            <p>Browse item types, rarities, prices, chances, recipes, and tool bonuses.</p>
+            <div class="eyebrow">The adventurer's archive</div>
+            <h1>Compendium</h1>
+            <p>Explore the creatures and treasures discovered across the realm.</p>
           </div>
-          <a class="btn" href="/wiki">Read the game guide</a>
+          <a class="btn secondary-btn" href="/wiki">Read the game guide</a>
         </div>
-        <div class="panel">
+        <nav class="compendium-sections" aria-label="Compendium sections">
+          <a class="compendium-section" href="/compendium">
+            <span class="compendium-section-icon" aria-hidden="true">✦</span>
+            <span><strong>Companions</strong><small>Creatures &amp; discoveries</small></span>
+          </a>
+          <a class="compendium-section" href="/items" aria-current="page">
+            <span class="compendium-section-icon" aria-hidden="true">◇</span>
+            <span><strong>Items</strong><small>Materials &amp; treasures</small></span>
+          </a>
+        </nav>
+        <section class="panel" aria-labelledby="compendiumListTitle">
+          <div class="compendium-list-heading">
+            <div><h2 id="compendiumListTitle">Item catalog</h2><p>Browse item types, rarities, prices, chances, recipes, and tool bonuses.</p></div>
+          </div>
           <div class="toolbar">
             <label for="itemSearch">Search</label>
             <input id="itemSearch" class="search" type="search" placeholder="Search by name, key, category, or rarity">
@@ -45,7 +59,7 @@
             </table>
           </div>
           <p class="status">Approximate odds per search, based on current circulation with no tools or bonuses. Your actual odds may differ.</p>
-        </div>
+        </section>
       </main>
     </div>
     <script src="/scripts/nav.js"></script>

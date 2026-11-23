@@ -3,322 +3,323 @@ Companion chances are per wild encounter (species including all variants), not p
 Item chances are per scavenge item roll, not lootbox rewards.
 
 Companions:
-Mossprout (Common) - approximately 1 in 36.55
-Coinling (Common) - approximately 1 in 42.99
-Sparkit (Uncommon) - approximately 1 in 77.6
-Burrowbuck (Uncommon) - approximately 1 in 91.29
-Glimmerfox (Rare) - approximately 1 in 155
-Runowl (Epic) - approximately 1 in 371
-Solmane (Legendary) - approximately 1 in 925
-Prismoth (Mythic) - approximately 1 in 2,614.29
-Auroragon (Eternal) - approximately 1 in 6,200
-Pebblepup (Common) - approximately 1 in 48.73
-Dewkip (Common) - approximately 1 in 52.21
-Bramblet (Uncommon) - approximately 1 in 103.47
-Starglider (Rare) - approximately 1 in 193.75
-Frostlynx (Epic) - approximately 1 in 494.67
-Gildrake (Legendary) - approximately 1 in 1,321.43
-Dreamwhale (Mythic) - approximately 1 in 5,228.57
-Chronowing (Eternal) - approximately 1 in 7,750
-Thistlekit (Common) - approximately 1 in 36.55
-Puddlefin (Common) - approximately 1 in 37.29
-Acornip (Common) - approximately 1 in 38.07
-Breezebug (Common) - approximately 1 in 38.88
-Cloverhop (Common) - approximately 1 in 39.72
-Mudpip (Common) - approximately 1 in 40.61
-Tumbletuft (Common) - approximately 1 in 41.53
-Shellbit (Common) - approximately 1 in 42.49
-Daisydot (Common) - approximately 1 in 43.51
-Reedwhisk (Common) - approximately 1 in 44.57
-Fuzzlet (Common) - approximately 1 in 45.68
-Pinepuff (Common) - approximately 1 in 46.85
-Nibbloom (Common) - approximately 1 in 48.09
-Drizzletoad (Common) - approximately 1 in 49.39
-Sootsqueak (Common) - approximately 1 in 50.76
-Bramblebee (Common) - approximately 1 in 52.21
-Spriggle (Common) - approximately 1 in 53.74
-Lichenling (Common) - approximately 1 in 55.37
-Rippletail (Common) - approximately 1 in 57.1
-Snugglemole (Common) - approximately 1 in 58.94
-Pennybadger (Common) - approximately 1 in 60.91
-Coppercurl (Uncommon) - approximately 1 in 77.6
-Lanternmidge (Uncommon) - approximately 1 in 79.18
-Fernfawn (Uncommon) - approximately 1 in 80.83
-Cindermink (Uncommon) - approximately 1 in 82.55
-Brookstride (Uncommon) - approximately 1 in 84.35
-Marbleback (Uncommon) - approximately 1 in 86.22
-Honeyquill (Uncommon) - approximately 1 in 88.18
-Whisperwing (Uncommon) - approximately 1 in 90.23
-Glintscale (Uncommon) - approximately 1 in 92.38
-Duskmoth (Uncommon) - approximately 1 in 94.63
-Nectaroo (Uncommon) - approximately 1 in 97
-Cloudskip (Uncommon) - approximately 1 in 99.49
-Flintfox (Uncommon) - approximately 1 in 102.11
-Tidepincer (Uncommon) - approximately 1 in 104.86
-Willowisp (Uncommon) - approximately 1 in 107.78
-Crestbeak (Uncommon) - approximately 1 in 110.86
-Cobaltusk (Uncommon) - approximately 1 in 114.12
-Petaldrift (Uncommon) - approximately 1 in 117.58
-Runnelotter (Uncommon) - approximately 1 in 121.25
-Saffronnewt (Uncommon) - approximately 1 in 125.16
-Copperscale (Uncommon) - approximately 1 in 129.33
-Moonglade (Rare) - approximately 1 in 155
-Emberquill (Rare) - approximately 1 in 158.16
-Opalorca (Rare) - approximately 1 in 161.46
-Vaultweasel (Rare) - approximately 1 in 164.89
-Mistmantle (Rare) - approximately 1 in 168.48
-Stormpetrel (Rare) - approximately 1 in 172.22
-Crysturtle (Rare) - approximately 1 in 176.14
-Rimehare (Rare) - approximately 1 in 180.23
-Sundapple (Rare) - approximately 1 in 184.52
-Hollowhorn (Rare) - approximately 1 in 189.02
-Coralwyrm (Rare) - approximately 1 in 193.75
-Gloamraven (Rare) - approximately 1 in 198.72
-Jadekoi (Rare) - approximately 1 in 203.95
-Mothscribe (Rare) - approximately 1 in 209.46
-Dunescout (Rare) - approximately 1 in 215.28
-Bellstag (Rare) - approximately 1 in 221.43
-Violetide (Rare) - approximately 1 in 227.94
-Silverstoat (Rare) - approximately 1 in 234.85
-Glacierpup (Rare) - approximately 1 in 242.19
-Thornoracle (Rare) - approximately 1 in 250
-Fatefeather (Rare) - approximately 1 in 258.33
-Runeforge (Epic) - approximately 1 in 371
-Thunderlynx (Epic) - approximately 1 in 378.57
-Aetherhare (Epic) - approximately 1 in 386.46
-Gildedgriff (Epic) - approximately 1 in 394.68
-Starbadger (Epic) - approximately 1 in 403.26
-Obsidianox (Epic) - approximately 1 in 412.22
-Velvetwyrm (Epic) - approximately 1 in 421.59
-Crownheron (Epic) - approximately 1 in 431.4
-Fablefox (Epic) - approximately 1 in 441.67
-Hailfalcon (Epic) - approximately 1 in 452.44
-Briarwarden (Epic) - approximately 1 in 463.75
-Magmahorn (Epic) - approximately 1 in 475.64
-Luminseal (Epic) - approximately 1 in 488.16
-Quicksilver (Epic) - approximately 1 in 501.35
-Wispweaver (Epic) - approximately 1 in 515.28
-Ancientantler (Epic) - approximately 1 in 530
-Tempestfin (Epic) - approximately 1 in 545.59
-Sunstonecub (Epic) - approximately 1 in 562.12
-Nightbloom (Epic) - approximately 1 in 579.69
-Echoibis (Epic) - approximately 1 in 598.39
-Vaultstag (Epic) - approximately 1 in 618.33
-Dawnphoenix (Legendary) - approximately 1 in 925
-Goldentitan (Legendary) - approximately 1 in 943.88
-Runesphinx (Legendary) - approximately 1 in 963.54
-Stormleviathan (Legendary) - approximately 1 in 984.04
-Mooncarver (Legendary) - approximately 1 in 1,005.43
-Embercrown (Legendary) - approximately 1 in 1,027.78
-Starforger (Legendary) - approximately 1 in 1,051.14
-Jewelbasilisk (Legendary) - approximately 1 in 1,075.58
-Voidranger (Legendary) - approximately 1 in 1,101.19
-Elderquill (Legendary) - approximately 1 in 1,128.05
-Sunspire (Legendary) - approximately 1 in 1,156.25
-Tidecolossus (Legendary) - approximately 1 in 1,185.9
-Frostregent (Legendary) - approximately 1 in 1,217.11
-Duskpaladin (Legendary) - approximately 1 in 1,250
-Horizonhart (Legendary) - approximately 1 in 1,284.72
-Lorekeeper (Legendary) - approximately 1 in 1,321.43
-Ashenwing (Legendary) - approximately 1 in 1,360.29
-Pearlkraken (Legendary) - approximately 1 in 1,401.52
-Cometmane (Legendary) - approximately 1 in 1,445.31
-Viridianwyrm (Legendary) - approximately 1 in 1,491.94
-Luckwyrm (Legendary) - approximately 1 in 1,541.67
-Astralwhale (Mythic) - approximately 1 in 2,614.29
-Infinityowl (Mythic) - approximately 1 in 2,667.64
-Nebulacat (Mythic) - approximately 1 in 2,723.21
-Gildedmoon (Mythic) - approximately 1 in 2,781.16
-Dreamweaver (Mythic) - approximately 1 in 2,841.61
-Worldshell (Mythic) - approximately 1 in 2,904.76
-Solarseraph (Mythic) - approximately 1 in 2,970.78
-Riftseeker (Mythic) - approximately 1 in 3,039.87
-Everrune (Mythic) - approximately 1 in 3,112.24
-Prismstag (Mythic) - approximately 1 in 3,188.15
-Celestialmanta (Mythic) - approximately 1 in 3,267.86
-Vaultdragon (Mythic) - approximately 1 in 3,351.65
-Twilightkirin (Mythic) - approximately 1 in 3,439.85
-Fatespinner (Mythic) - approximately 1 in 3,532.82
-Arcanepillar (Mythic) - approximately 1 in 3,630.95
-Auricchimera (Mythic) - approximately 1 in 3,734.69
-Mirrormoth (Mythic) - approximately 1 in 3,844.54
-Deepstar (Mythic) - approximately 1 in 3,961.04
-Equinoxwolf (Mythic) - approximately 1 in 4,084.82
-Veilstrider (Mythic) - approximately 1 in 4,216.59
-Fortunox (Mythic) - approximately 1 in 4,357.14
-Aeonwarden (Eternal) - approximately 1 in 6,200
-Originwyrm (Eternal) - approximately 1 in 6,326.53
-Endlessvoyager (Eternal) - approximately 1 in 6,458.33
-Eternaltreasury (Eternal) - approximately 1 in 6,595.74
-Firstlight (Eternal) - approximately 1 in 6,739.13
-Cosmicmonarch (Eternal) - approximately 1 in 6,888.89
-Timelessscribe (Eternal) - approximately 1 in 7,045.45
-Starseam (Eternal) - approximately 1 in 7,209.3
-Beyondwalker (Eternal) - approximately 1 in 7,380.95
-Gildedinfinity (Eternal) - approximately 1 in 7,560.98
-Primalchorus (Eternal) - approximately 1 in 7,750
-Nebulathrone (Eternal) - approximately 1 in 7,948.72
-Allknowing (Eternal) - approximately 1 in 8,157.89
-Eversun (Eternal) - approximately 1 in 8,378.38
-Wovenfate (Eternal) - approximately 1 in 8,611.11
-Radiantarchive (Eternal) - approximately 1 in 8,857.14
-Dawnofages (Eternal) - approximately 1 in 9,117.65
-Worldshaper (Eternal) - approximately 1 in 9,393.94
-Chronosage (Eternal) - approximately 1 in 9,687.5
+Mossprout (Common) - approximately 1 in 38.19
+Coinling (Common) - approximately 1 in 38.19
+Sparkit (Uncommon) - approximately 1 in 109.09
+Burrowbuck (Uncommon) - approximately 1 in 109.09
+Glimmerfox (Rare) - approximately 1 in 328.57
+Runowl (Epic) - approximately 1 in 766.67
+Solmane (Legendary) - approximately 1 in 1,533.33
+Prismoth (Mythic) - approximately 1 in 2,875
+Auroragon (Eternal) - approximately 1 in 10,000
+Pebblepup (Common) - approximately 1 in 38.19
+Dewkip (Common) - approximately 1 in 38.19
+Bramblet (Uncommon) - approximately 1 in 109.09
+Starglider (Rare) - approximately 1 in 328.57
+Frostlynx (Epic) - approximately 1 in 766.67
+Gildrake (Legendary) - approximately 1 in 1,533.33
+Dreamwhale (Mythic) - approximately 1 in 2,875
+Chronowing (Eternal) - approximately 1 in 10,000
+Thistlekit (Common) - approximately 1 in 38.19
+Puddlefin (Common) - approximately 1 in 38.19
+Acornip (Common) - approximately 1 in 38.19
+Breezebug (Common) - approximately 1 in 38.19
+Cloverhop (Common) - approximately 1 in 38.19
+Mudpip (Common) - approximately 1 in 38.19
+Tumbletuft (Common) - approximately 1 in 38.19
+Shellbit (Common) - approximately 1 in 38.19
+Daisydot (Common) - approximately 1 in 38.19
+Reedwhisk (Common) - approximately 1 in 38.19
+Fuzzlet (Common) - approximately 1 in 38.19
+Pinepuff (Common) - approximately 1 in 38.19
+Nibbloom (Common) - approximately 1 in 38.19
+Drizzletoad (Common) - approximately 1 in 38.19
+Sootsqueak (Common) - approximately 1 in 38.19
+Bramblebee (Common) - approximately 1 in 38.19
+Spriggle (Common) - approximately 1 in 38.19
+Lichenling (Common) - approximately 1 in 38.19
+Rippletail (Common) - approximately 1 in 38.19
+Snugglemole (Common) - approximately 1 in 38.19
+Pennybadger (Common) - approximately 1 in 38.19
+Coppercurl (Uncommon) - approximately 1 in 109.09
+Lanternmidge (Uncommon) - approximately 1 in 109.09
+Fernfawn (Uncommon) - approximately 1 in 109.09
+Cindermink (Uncommon) - approximately 1 in 109.09
+Brookstride (Uncommon) - approximately 1 in 109.09
+Marbleback (Uncommon) - approximately 1 in 109.09
+Honeyquill (Uncommon) - approximately 1 in 109.09
+Whisperwing (Uncommon) - approximately 1 in 109.09
+Glintscale (Uncommon) - approximately 1 in 109.09
+Duskmoth (Uncommon) - approximately 1 in 109.09
+Nectaroo (Uncommon) - approximately 1 in 109.09
+Cloudskip (Uncommon) - approximately 1 in 109.09
+Flintfox (Uncommon) - approximately 1 in 109.09
+Tidepincer (Uncommon) - approximately 1 in 109.09
+Willowisp (Uncommon) - approximately 1 in 109.09
+Crestbeak (Uncommon) - approximately 1 in 109.09
+Cobaltusk (Uncommon) - approximately 1 in 109.09
+Petaldrift (Uncommon) - approximately 1 in 109.09
+Runnelotter (Uncommon) - approximately 1 in 109.09
+Saffronnewt (Uncommon) - approximately 1 in 109.09
+Copperscale (Uncommon) - approximately 1 in 109.09
+Moonglade (Rare) - approximately 1 in 328.57
+Emberquill (Rare) - approximately 1 in 328.57
+Opalorca (Rare) - approximately 1 in 328.57
+Vaultweasel (Rare) - approximately 1 in 328.57
+Mistmantle (Rare) - approximately 1 in 328.57
+Stormpetrel (Rare) - approximately 1 in 328.57
+Crysturtle (Rare) - approximately 1 in 328.57
+Rimehare (Rare) - approximately 1 in 328.57
+Sundapple (Rare) - approximately 1 in 328.57
+Hollowhorn (Rare) - approximately 1 in 328.57
+Coralwyrm (Rare) - approximately 1 in 328.57
+Gloamraven (Rare) - approximately 1 in 328.57
+Jadekoi (Rare) - approximately 1 in 328.57
+Mothscribe (Rare) - approximately 1 in 328.57
+Dunescout (Rare) - approximately 1 in 328.57
+Bellstag (Rare) - approximately 1 in 328.57
+Violetide (Rare) - approximately 1 in 328.57
+Silverstoat (Rare) - approximately 1 in 328.57
+Glacierpup (Rare) - approximately 1 in 328.57
+Thornoracle (Rare) - approximately 1 in 328.57
+Fatefeather (Rare) - approximately 1 in 328.57
+Runeforge (Epic) - approximately 1 in 766.67
+Thunderlynx (Epic) - approximately 1 in 766.67
+Aetherhare (Epic) - approximately 1 in 766.67
+Gildedgriff (Epic) - approximately 1 in 766.67
+Starbadger (Epic) - approximately 1 in 766.67
+Obsidianox (Epic) - approximately 1 in 766.67
+Velvetwyrm (Epic) - approximately 1 in 766.67
+Crownheron (Epic) - approximately 1 in 766.67
+Fablefox (Epic) - approximately 1 in 766.67
+Hailfalcon (Epic) - approximately 1 in 766.67
+Briarwarden (Epic) - approximately 1 in 766.67
+Magmahorn (Epic) - approximately 1 in 766.67
+Luminseal (Epic) - approximately 1 in 766.67
+Quicksilver (Epic) - approximately 1 in 766.67
+Wispweaver (Epic) - approximately 1 in 766.67
+Ancientantler (Epic) - approximately 1 in 766.67
+Tempestfin (Epic) - approximately 1 in 766.67
+Sunstonecub (Epic) - approximately 1 in 766.67
+Nightbloom (Epic) - approximately 1 in 766.67
+Echoibis (Epic) - approximately 1 in 766.67
+Vaultstag (Epic) - approximately 1 in 766.67
+Dawnphoenix (Legendary) - approximately 1 in 1,533.33
+Goldentitan (Legendary) - approximately 1 in 1,533.33
+Runesphinx (Legendary) - approximately 1 in 1,533.33
+Stormleviathan (Legendary) - approximately 1 in 1,533.33
+Mooncarver (Legendary) - approximately 1 in 1,533.33
+Embercrown (Legendary) - approximately 1 in 1,533.33
+Starforger (Legendary) - approximately 1 in 1,533.33
+Jewelbasilisk (Legendary) - approximately 1 in 1,533.33
+Voidranger (Legendary) - approximately 1 in 1,533.33
+Elderquill (Legendary) - approximately 1 in 1,533.33
+Sunspire (Legendary) - approximately 1 in 1,533.33
+Tidecolossus (Legendary) - approximately 1 in 1,533.33
+Frostregent (Legendary) - approximately 1 in 1,533.33
+Duskpaladin (Legendary) - approximately 1 in 1,533.33
+Horizonhart (Legendary) - approximately 1 in 1,533.33
+Lorekeeper (Legendary) - approximately 1 in 1,533.33
+Ashenwing (Legendary) - approximately 1 in 1,533.33
+Pearlkraken (Legendary) - approximately 1 in 1,533.33
+Cometmane (Legendary) - approximately 1 in 1,533.33
+Viridianwyrm (Legendary) - approximately 1 in 1,533.33
+Luckwyrm (Legendary) - approximately 1 in 1,533.33
+Astralwhale (Mythic) - approximately 1 in 2,875
+Infinityowl (Mythic) - approximately 1 in 2,875
+Nebulacat (Mythic) - approximately 1 in 2,875
+Gildedmoon (Mythic) - approximately 1 in 2,875
+Dreamweaver (Mythic) - approximately 1 in 2,875
+Worldshell (Mythic) - approximately 1 in 2,875
+Solarseraph (Mythic) - approximately 1 in 2,875
+Riftseeker (Mythic) - approximately 1 in 2,875
+Everrune (Mythic) - approximately 1 in 2,875
+Prismstag (Mythic) - approximately 1 in 2,875
+Celestialmanta (Mythic) - approximately 1 in 2,875
+Vaultdragon (Mythic) - approximately 1 in 2,875
+Twilightkirin (Mythic) - approximately 1 in 2,875
+Fatespinner (Mythic) - approximately 1 in 2,875
+Arcanepillar (Mythic) - approximately 1 in 2,875
+Auricchimera (Mythic) - approximately 1 in 2,875
+Mirrormoth (Mythic) - approximately 1 in 2,875
+Deepstar (Mythic) - approximately 1 in 2,875
+Equinoxwolf (Mythic) - approximately 1 in 2,875
+Veilstrider (Mythic) - approximately 1 in 2,875
+Fortunox (Mythic) - approximately 1 in 2,875
+Aeonwarden (Eternal) - approximately 1 in 10,000
+Originwyrm (Eternal) - approximately 1 in 10,000
+Endlessvoyager (Eternal) - approximately 1 in 10,000
+Eternaltreasury (Eternal) - approximately 1 in 10,000
+Firstlight (Eternal) - approximately 1 in 10,000
+Cosmicmonarch (Eternal) - approximately 1 in 10,000
+Timelessscribe (Eternal) - approximately 1 in 10,000
+Starseam (Eternal) - approximately 1 in 10,000
+Beyondwalker (Eternal) - approximately 1 in 10,000
+Gildedinfinity (Eternal) - approximately 1 in 10,000
+Primalchorus (Eternal) - approximately 1 in 10,000
+Nebulathrone (Eternal) - approximately 1 in 10,000
+Allknowing (Eternal) - approximately 1 in 10,000
+Eversun (Eternal) - approximately 1 in 10,000
+Wovenfate (Eternal) - approximately 1 in 10,000
+Radiantarchive (Eternal) - approximately 1 in 10,000
+Dawnofages (Eternal) - approximately 1 in 10,000
+Worldshaper (Eternal) - approximately 1 in 10,000
+Chronosage (Eternal) - approximately 1 in 10,000
 Omnistar (Eternal) - approximately 1 in 10,000
-Jackpotitan (Eternal) - approximately 1 in 10,333.33
+Jackpotitan (Eternal) - approximately 1 in 10,000
 
 Items:
-Wild Berries (Common) - approximately 1 in 48.34
-Fieldstone (Common) - approximately 1 in 48.42
-Scrap Cloth (Common) - approximately 1 in 48.54
-Iron Ore (Uncommon) - approximately 1 in 107.07
-Moonleaf (Uncommon) - approximately 1 in 107.44
-Amber Shard (Rare) - approximately 1 in 207.02
-Glass Shard (Rare) - approximately 1 in 207.78
-Silver Ore (Epic) - approximately 1 in 401.73
-Sunstone (Legendary) - approximately 1 in 913.11
-Echo Crystal (Mythic) - approximately 1 in 2,636.73
-Starfall Relic (Eternal) - approximately 1 in 6,049.73
-Flint (Common) - approximately 1 in 48.45
-Copper Ore (Common) - approximately 1 in 48.59
-Pine Resin (Common) - approximately 1 in 48.67
-Clay Lump (Common) - approximately 1 in 48.76
-Bone Fragment (Common) - approximately 1 in 48.85
-Coal Chunk (Uncommon) - approximately 1 in 107.34
-Tin Ore (Uncommon) - approximately 1 in 107.66
-Hardwood (Uncommon) - approximately 1 in 107.92
-Cobalt Ore (Uncommon) - approximately 1 in 108.52
-Basalt Core (Rare) - approximately 1 in 208.25
-Gold Ore (Rare) - approximately 1 in 209.12
-Meteor Iron (Rare) - approximately 1 in 209.9
-Mithril Ore (Epic) - approximately 1 in 402.82
-Froststeel (Epic) - approximately 1 in 404.95
-Dragonbone (Legendary) - approximately 1 in 916.17
-Void Slag (Mythic) - approximately 1 in 2,654.59
-Copper Wire (Common) - approximately 1 in 48.43
-Leather Strip (Common) - approximately 1 in 48.57
-Wooden Handle (Common) - approximately 1 in 48.72
-Linen Roll (Uncommon) - approximately 1 in 106.92
-Brass Fitting (Uncommon) - approximately 1 in 107.24
-Resin Lump (Uncommon) - approximately 1 in 107.6
-Gear Set (Uncommon) - approximately 1 in 108.07
-Quartz Lens (Rare) - approximately 1 in 207.38
-Silver Wire (Rare) - approximately 1 in 208.25
-Clockwork Spring (Rare) - approximately 1 in 208.8
-Glowcap (Rare) - approximately 1 in 209.49
-Prism Glass (Epic) - approximately 1 in 401.73
-Runed Plate (Epic) - approximately 1 in 404.15
-Storm Thread (Legendary) - approximately 1 in 913.11
-Phoenix Quill (Legendary) - approximately 1 in 920.13
-Dream Spindle (Mythic) - approximately 1 in 2,642.93
-Worldglass (Eternal) - approximately 1 in 5,926.65
-Healing Moss (Common) - approximately 1 in 48.48
-Dried Fruit (Common) - approximately 1 in 48.61
-Fresh Mushroom (Common) - approximately 1 in 48.74
-Wild Mint (Common) - approximately 1 in 48.87
-River Reed (Uncommon) - approximately 1 in 107.03
-Bitterroot (Uncommon) - approximately 1 in 107.39
-Sunberry (Uncommon) - approximately 1 in 107.78
-Pepper Pod (Uncommon) - approximately 1 in 108.15
-Blue Mushroom (Rare) - approximately 1 in 207.57
-Silver Thyme (Rare) - approximately 1 in 208.51
-Emberroot (Rare) - approximately 1 in 209.3
-Frost Plum (Epic) - approximately 1 in 401.26
-Star Anise (Epic) - approximately 1 in 403.45
-Golden Pear (Legendary) - approximately 1 in 911.57
-Phoenix Pepper (Legendary) - approximately 1 in 917.61
-Moonwater (Mythic) - approximately 1 in 2,631.37
-Ambrosia Berry (Mythic) - approximately 1 in 2,671.2
-Eternal Nectar (Eternal) - approximately 1 in 6,003.74
-Old Coin (Common) - approximately 1 in 49.14
-Brass Button (Common) - approximately 1 in 49.31
-Sea Glass (Uncommon) - approximately 1 in 108.23
-Etched Token (Uncommon) - approximately 1 in 108.63
-Carved Figurine (Uncommon) - approximately 1 in 109.16
-Buried Locket (Rare) - approximately 1 in 209.49
-Sailor's Compass (Rare) - approximately 1 in 210.38
-Forgotten Medal (Rare) - approximately 1 in 211.27
-Royal Seal (Epic) - approximately 1 in 404.95
-Antique Hourglass (Epic) - approximately 1 in 406.99
-Serpent Idol (Epic) - approximately 1 in 409
-Sunken Crown (Legendary) - approximately 1 in 922.12
-Stargazer Map (Legendary) - approximately 1 in 927.27
-Singing Goblet (Mythic) - approximately 1 in 2,646.44
-Dragon Egg Fossil (Mythic) - approximately 1 in 2,677.11
-Celestial Dial (Mythic) - approximately 1 in 2,721.76
-Crown of Dawn (Eternal) - approximately 1 in 5,895.19
-Nameless Archive (Eternal) - approximately 1 in 6,130.08
-Granite Chip (Common) - approximately 1 in 50.35
-Birch Bark (Common) - approximately 1 in 49.84
-Chalk Stone (Common) - approximately 1 in 49.47
-Zinc Ore (Uncommon) - approximately 1 in 109.52
-Peat Brick (Uncommon) - approximately 1 in 108.42
-Smoky Quartz (Uncommon) - approximately 1 in 107.54
-Cinnabar (Rare) - approximately 1 in 209.12
-Jade Ore (Rare) - approximately 1 in 206.16
-Platinum Ore (Epic) - approximately 1 in 398.73
-Thunderstone (Epic) - approximately 1 in 393.23
-Adamant Shale (Legendary) - approximately 1 in 892.2
-Glacier Iron (Legendary) - approximately 1 in 880.42
-Riftstone (Mythic) - approximately 1 in 2,521.66
-Titanium Bloom (Mythic) - approximately 1 in 2,488.44
-Astral Geode (Eternal) - approximately 1 in 4,643.71
-Creation Shard (Eternal) - approximately 1 in 4,587.29
-Hemp Cord (Common) - approximately 1 in 50.24
-Wooden Peg (Common) - approximately 1 in 49.78
-Bone Needle (Common) - approximately 1 in 49.4
-Copper Clasp (Uncommon) - approximately 1 in 109.33
-Waxed Thread (Uncommon) - approximately 1 in 108.32
-Leather Pouch (Uncommon) - approximately 1 in 107.34
-Polished Amber (Rare) - approximately 1 in 208.51
-Steel Buckle (Rare) - approximately 1 in 206.04
-Electrum Pin (Epic) - approximately 1 in 400.04
-Windup Core (Epic) - approximately 1 in 393.93
-Sapphire Bearing (Legendary) - approximately 1 in 892.2
-Living Fiber (Legendary) - approximately 1 in 880.85
-Gravity Lens (Mythic) - approximately 1 in 2,516.75
-Astral Chain (Mythic) - approximately 1 in 2,485.5
-Genesis Cog (Eternal) - approximately 1 in 4,640.08
-Reality Thread (Eternal) - approximately 1 in 4,582.75
-Sweet Root (Common) - approximately 1 in 50.14
-Pond Cress (Common) - approximately 1 in 49.68
-Hazelnut (Common) - approximately 1 in 49.31
-Juniper Berry (Uncommon) - approximately 1 in 109.74
-Chamomile (Uncommon) - approximately 1 in 108.23
-Wild Garlic (Uncommon) - approximately 1 in 107.49
-Rainbow Chard (Rare) - approximately 1 in 209.49
-Honeycomb (Rare) - approximately 1 in 207.19
-Cinder Truffle (Rare) - approximately 1 in 205.4
-Glacier Berry (Epic) - approximately 1 in 399.35
-Dream Melon (Epic) - approximately 1 in 394.72
-Saffron Bloom (Epic) - approximately 1 in 391.71
-Royal Cacao (Legendary) - approximately 1 in 891.16
-Comet Citrus (Legendary) - approximately 1 in 879.21
-Stardust Tea (Mythic) - approximately 1 in 2,521.66
-Celestial Fig (Mythic) - approximately 1 in 2,487.43
-First Spring Water (Eternal) - approximately 1 in 4,633.34
-Worldtree Fruit (Eternal) - approximately 1 in 4,578.5
-Cracked Die (Common) - approximately 1 in 49.97
-Copper Thimble (Uncommon) - approximately 1 in 108.07
-Glass Bead (Rare) - approximately 1 in 210.38
-Pilgrim's Charm (Rare) - approximately 1 in 208
-Broken Signet (Rare) - approximately 1 in 205.81
-Bronze Astrolabe (Epic) - approximately 1 in 400.04
-Engraved Flute (Epic) - approximately 1 in 396.01
-Buried Diadem (Epic) - approximately 1 in 392.42
-Empress's Mirror (Legendary) - approximately 1 in 899.28
-Stormglass Orb (Legendary) - approximately 1 in 889.3
-Phoenix Tapestry (Legendary) - approximately 1 in 882.74
-Queen's Last Letter (Legendary) - approximately 1 in 877.1
-Lunar Orrery (Mythic) - approximately 1 in 2,537.99
-Oracle Sundial (Mythic) - approximately 1 in 2,512.45
-Tideglass Hour (Mythic) - approximately 1 in 2,496.45
-Memory Casket (Mythic) - approximately 1 in 2,480.28
-First Light Circlet (Eternal) - approximately 1 in 4,683.67
-Infinite Compass (Eternal) - approximately 1 in 4,630.24
-Origin Prism (Eternal) - approximately 1 in 4,601.24
-The Last Page (Eternal) - approximately 1 in 4,575.85
+Wild Berries (Common) - approximately 1 in 42.77
+Fieldstone (Common) - approximately 1 in 42.77
+Scrap Cloth (Common) - approximately 1 in 42.77
+Iron Ore (Uncommon) - approximately 1 in 122.73
+Moonleaf (Uncommon) - approximately 1 in 122.73
+Amber Shard (Rare) - approximately 1 in 357.14
+Glass Shard (Rare) - approximately 1 in 357.14
+Silver Ore (Epic) - approximately 1 in 666.67
+Sunstone (Legendary) - approximately 1 in 1,200
+Echo Crystal (Mythic) - approximately 1 in 2,250
+Starfall Relic (Eternal) - approximately 1 in 6,521.74
+Flint (Common) - approximately 1 in 42.77
+Copper Ore (Common) - approximately 1 in 42.77
+Pine Resin (Common) - approximately 1 in 42.77
+Clay Lump (Common) - approximately 1 in 42.77
+Bone Fragment (Common) - approximately 1 in 42.77
+Coal Chunk (Uncommon) - approximately 1 in 122.73
+Tin Ore (Uncommon) - approximately 1 in 122.73
+Hardwood (Uncommon) - approximately 1 in 122.73
+Cobalt Ore (Uncommon) - approximately 1 in 122.73
+Basalt Core (Rare) - approximately 1 in 357.14
+Gold Ore (Rare) - approximately 1 in 357.14
+Meteor Iron (Rare) - approximately 1 in 357.14
+Mithril Ore (Epic) - approximately 1 in 666.67
+Froststeel (Epic) - approximately 1 in 666.67
+Dragonbone (Legendary) - approximately 1 in 1,200
+Void Slag (Mythic) - approximately 1 in 2,250
+Copper Wire (Common) - approximately 1 in 42.77
+Leather Strip (Common) - approximately 1 in 42.77
+Wooden Handle (Common) - approximately 1 in 42.77
+Linen Roll (Uncommon) - approximately 1 in 122.73
+Brass Fitting (Uncommon) - approximately 1 in 122.73
+Resin Lump (Uncommon) - approximately 1 in 122.73
+Gear Set (Uncommon) - approximately 1 in 122.73
+Quartz Lens (Rare) - approximately 1 in 357.14
+Silver Wire (Rare) - approximately 1 in 357.14
+Clockwork Spring (Rare) - approximately 1 in 357.14
+Glowcap (Rare) - approximately 1 in 357.14
+Prism Glass (Epic) - approximately 1 in 666.67
+Runed Plate (Epic) - approximately 1 in 666.67
+Storm Thread (Legendary) - approximately 1 in 1,200
+Phoenix Quill (Legendary) - approximately 1 in 1,200
+Dream Spindle (Mythic) - approximately 1 in 2,250
+Worldglass (Eternal) - approximately 1 in 6,521.74
+Potato (Common) - approximately 1 in 42.77
+Healing Moss (Common) - approximately 1 in 42.77
+Dried Fruit (Common) - approximately 1 in 42.77
+Fresh Mushroom (Common) - approximately 1 in 42.77
+Wild Mint (Common) - approximately 1 in 42.77
+River Reed (Uncommon) - approximately 1 in 122.73
+Bitterroot (Uncommon) - approximately 1 in 122.73
+Sunberry (Uncommon) - approximately 1 in 122.73
+Pepper Pod (Uncommon) - approximately 1 in 122.73
+Blue Mushroom (Rare) - approximately 1 in 357.14
+Silver Thyme (Rare) - approximately 1 in 357.14
+Emberroot (Rare) - approximately 1 in 357.14
+Frost Plum (Epic) - approximately 1 in 666.67
+Star Anise (Epic) - approximately 1 in 666.67
+Golden Pear (Legendary) - approximately 1 in 1,200
+Phoenix Pepper (Legendary) - approximately 1 in 1,200
+Moonwater (Mythic) - approximately 1 in 2,250
+Ambrosia Berry (Mythic) - approximately 1 in 2,250
+Eternal Nectar (Eternal) - approximately 1 in 6,521.74
+Old Coin (Common) - approximately 1 in 42.77
+Brass Button (Common) - approximately 1 in 42.77
+Sea Glass (Uncommon) - approximately 1 in 122.73
+Etched Token (Uncommon) - approximately 1 in 122.73
+Carved Figurine (Uncommon) - approximately 1 in 122.73
+Buried Locket (Rare) - approximately 1 in 357.14
+Sailor's Compass (Rare) - approximately 1 in 357.14
+Forgotten Medal (Rare) - approximately 1 in 357.14
+Royal Seal (Epic) - approximately 1 in 666.67
+Antique Hourglass (Epic) - approximately 1 in 666.67
+Serpent Idol (Epic) - approximately 1 in 666.67
+Sunken Crown (Legendary) - approximately 1 in 1,200
+Stargazer Map (Legendary) - approximately 1 in 1,200
+Singing Goblet (Mythic) - approximately 1 in 2,250
+Dragon Egg Fossil (Mythic) - approximately 1 in 2,250
+Celestial Dial (Mythic) - approximately 1 in 2,250
+Crown of Dawn (Eternal) - approximately 1 in 6,521.74
+Nameless Archive (Eternal) - approximately 1 in 6,521.74
+Granite Chip (Common) - approximately 1 in 42.77
+Birch Bark (Common) - approximately 1 in 42.77
+Chalk Stone (Common) - approximately 1 in 42.77
+Zinc Ore (Uncommon) - approximately 1 in 122.73
+Peat Brick (Uncommon) - approximately 1 in 122.73
+Smoky Quartz (Uncommon) - approximately 1 in 122.73
+Cinnabar (Rare) - approximately 1 in 357.14
+Jade Ore (Rare) - approximately 1 in 357.14
+Platinum Ore (Epic) - approximately 1 in 666.67
+Thunderstone (Epic) - approximately 1 in 666.67
+Adamant Shale (Legendary) - approximately 1 in 1,200
+Glacier Iron (Legendary) - approximately 1 in 1,200
+Riftstone (Mythic) - approximately 1 in 2,250
+Titanium Bloom (Mythic) - approximately 1 in 2,250
+Astral Geode (Eternal) - approximately 1 in 6,521.74
+Creation Shard (Eternal) - approximately 1 in 6,521.74
+Hemp Cord (Common) - approximately 1 in 42.77
+Wooden Peg (Common) - approximately 1 in 42.77
+Bone Needle (Common) - approximately 1 in 42.77
+Copper Clasp (Uncommon) - approximately 1 in 122.73
+Waxed Thread (Uncommon) - approximately 1 in 122.73
+Leather Pouch (Uncommon) - approximately 1 in 122.73
+Polished Amber (Rare) - approximately 1 in 357.14
+Steel Buckle (Rare) - approximately 1 in 357.14
+Electrum Pin (Epic) - approximately 1 in 666.67
+Windup Core (Epic) - approximately 1 in 666.67
+Sapphire Bearing (Legendary) - approximately 1 in 1,200
+Living Fiber (Legendary) - approximately 1 in 1,200
+Gravity Lens (Mythic) - approximately 1 in 2,250
+Astral Chain (Mythic) - approximately 1 in 2,250
+Genesis Cog (Eternal) - approximately 1 in 6,521.74
+Reality Thread (Eternal) - approximately 1 in 6,521.74
+Sweet Root (Common) - approximately 1 in 42.77
+Pond Cress (Common) - approximately 1 in 42.77
+Hazelnut (Common) - approximately 1 in 42.77
+Juniper Berry (Uncommon) - approximately 1 in 122.73
+Chamomile (Uncommon) - approximately 1 in 122.73
+Wild Garlic (Uncommon) - approximately 1 in 122.73
+Rainbow Chard (Rare) - approximately 1 in 357.14
+Honeycomb (Rare) - approximately 1 in 357.14
+Cinder Truffle (Rare) - approximately 1 in 357.14
+Glacier Berry (Epic) - approximately 1 in 666.67
+Dream Melon (Epic) - approximately 1 in 666.67
+Saffron Bloom (Epic) - approximately 1 in 666.67
+Royal Cacao (Legendary) - approximately 1 in 1,200
+Comet Citrus (Legendary) - approximately 1 in 1,200
+Stardust Tea (Mythic) - approximately 1 in 2,250
+Celestial Fig (Mythic) - approximately 1 in 2,250
+First Spring Water (Eternal) - approximately 1 in 6,521.74
+Worldtree Fruit (Eternal) - approximately 1 in 6,521.74
+Cracked Die (Common) - approximately 1 in 42.77
+Copper Thimble (Uncommon) - approximately 1 in 122.73
+Glass Bead (Rare) - approximately 1 in 357.14
+Pilgrim's Charm (Rare) - approximately 1 in 357.14
+Broken Signet (Rare) - approximately 1 in 357.14
+Bronze Astrolabe (Epic) - approximately 1 in 666.67
+Engraved Flute (Epic) - approximately 1 in 666.67
+Buried Diadem (Epic) - approximately 1 in 666.67
+Empress's Mirror (Legendary) - approximately 1 in 1,200
+Stormglass Orb (Legendary) - approximately 1 in 1,200
+Phoenix Tapestry (Legendary) - approximately 1 in 1,200
+Queen's Last Letter (Legendary) - approximately 1 in 1,200
+Lunar Orrery (Mythic) - approximately 1 in 2,250
+Oracle Sundial (Mythic) - approximately 1 in 2,250
+Tideglass Hour (Mythic) - approximately 1 in 2,250
+Memory Casket (Mythic) - approximately 1 in 2,250
+First Light Circlet (Eternal) - approximately 1 in 6,521.74
+Infinite Compass (Eternal) - approximately 1 in 6,521.74
+Origin Prism (Eternal) - approximately 1 in 6,521.74
+The Last Page (Eternal) - approximately 1 in 6,521.74
 Healing Balm (Uncommon) - not scavengable
 Trail Rations (Common) - not scavengable
 Reinforced Gloves (Rare) - not scavengable

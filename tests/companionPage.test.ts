@@ -23,6 +23,17 @@ class Element {
 }
 
 describe("companion circulation page", () => {
+    test("compendium sections link to separate companion and item catalogs", () => {
+        const companions = readFileSync("public/companions.html", "utf8");
+        const items = readFileSync("public/items.html", "utf8");
+        expect(companions).toContain('href="/compendium" aria-current="page"');
+        expect(companions).toContain('href="/items"');
+        expect(items).toContain('href="/compendium"');
+        expect(items).toContain('href="/items" aria-current="page"');
+        expect(companions).toContain('id="companionBody"');
+        expect(items).toContain('id="itemBody"');
+    });
+
     test("detailed overview defaults off when logged out and rejects invalid settings", async () => {
         const fetch = vi.fn()
             .mockResolvedValueOnce({ status: 401, ok: false })
@@ -33,9 +44,9 @@ describe("companion circulation page", () => {
         await expect(runInContext("window.detailedOverviewEnabled()", context)).rejects.toThrow("Invalid detailed overview setting");
     });
 
-    test("sorts by rarity, name and exact counts, renders safe links and retries", async () => {
+    test("sorts by rarity, name, chance and exact counts, renders safe links and retries", async () => {
         const status = new Element(), body = new Element(), retry = new Element();
-        const buttons = ["name", "rarity", "quantity"].map(key => {
+        const buttons = ["name", "rarity", "odds", "quantity"].map(key => {
             const button = new Element();
             button.dataset.sort = key;
             return button;
@@ -47,9 +58,9 @@ describe("companion circulation page", () => {
         const fetch = vi.fn()
             .mockResolvedValueOnce({ ok: false, status: 503 })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ companions: [
-                { name: "Mossprout", key: "mossprout", rarity: "Common", quantity: "9007199254740993" },
-                { name: "Auroragon", key: "auroragon", rarity: "Eternal", quantity: "9007199254740992" },
-                { name: null, key: "old", rarity: null, quantity: "0" },
+                { name: "Mossprout", key: "mossprout", rarity: "Common", quantity: "9007199254740993", odds: 123.6 },
+                { name: "Auroragon", key: "auroragon", rarity: "Eternal", quantity: "9007199254740992", odds: 6000.4 },
+                { name: null, key: "old", rarity: null, quantity: "0", odds: null },
             ] }) });
         const context = createContext({
             fetch,
@@ -66,14 +77,24 @@ describe("companion circulation page", () => {
         expect(status.textContent).toBe("3 companion species");
         expect(body.children.map(row => row.className)).toEqual(["rarity-eternal", "rarity-common", "rarity-retired"]);
         expect(body.children[0].children[0].children[0].href).toBe("/companion?key=auroragon");
+        expect(body.children[0].children[2].textContent).toBe("1 in 6,000");
         expect(body.children[2].children[0].textContent).toBe("old (retired)");
+        expect(body.children[2].children[2].textContent).toBe("—");
         buttons[0].listeners.click();
         expect(body.children[0].children[0].children[0].textContent).toBe("Auroragon");
         buttons[2].listeners.click();
-        expect(body.children[0].children[0].children[0].textContent).toBe("Mossprout");
-        expect(body.children[0].children[2].textContent).toBe(BigInt("9007199254740993").toLocaleString());
+        expect(body.children[0].children[0].children[0].textContent).toBe("Auroragon");
         expect(buttons[2].header.setAttribute).toHaveBeenLastCalledWith("aria-sort", "descending");
         buttons[2].listeners.click();
+        expect(body.children[0].children[0].children[0].textContent).toBe("Mossprout");
+        expect(body.children[0].children[2].textContent).toBe("1 in 124");
+        expect(body.children[2].children[0].textContent).toBe("old (retired)");
+        expect(buttons[2].header.setAttribute).toHaveBeenLastCalledWith("aria-sort", "ascending");
+        buttons[3].listeners.click();
+        expect(body.children[0].children[0].children[0].textContent).toBe("Mossprout");
+        expect(body.children[0].children[3].textContent).toBe(BigInt("9007199254740993").toLocaleString());
+        expect(buttons[3].header.setAttribute).toHaveBeenLastCalledWith("aria-sort", "descending");
+        buttons[3].listeners.click();
         expect(body.children[0].children[0].textContent).toBe("old (retired)");
         search.value = "ETERNAL";
         search.listeners.input();

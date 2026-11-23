@@ -241,7 +241,7 @@ router.get("/:key", async (request, response) => {
         const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
         return {
             key: request.params.key,
-            baseWeight: ingredient.weight,
+            baseWeight: ingredient.canScavenge ? 1 : 0,
             adjustedWeight,
             totalWeight,
             probabilityPercent: adjustedWeight / totalWeight * 100,

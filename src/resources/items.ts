@@ -267,6 +267,7 @@ addScavengeItems(ItemCategory.Component, [
 ]);
 
 addScavengeItems(ItemCategory.Consumable, [
+    ["potato", "Potato", "A humble potato, hearty enough for any adventurer.", Rarity.Common, 5, 80_000_000],
     ["healing_moss", "Healing Moss", "Soft moss with soothing, restorative properties.", Rarity.Common, 5, 82_000_000],
     ["dried_fruit", "Dried Fruit", "A sweet, long-lasting trail snack.", Rarity.Common, 4, 68_000_000],
     ["fresh_mushroom", "Fresh Mushroom", "An edible forest mushroom with an earthy flavor.", Rarity.Common, 5, 56_000_000],
@@ -579,6 +580,7 @@ export const items: Record<string, Item> = {
 };
 
 const consumableBonuses: Record<string, ConsumableBonus> = {
+    potato: { type: "extraFindChance", multiplier: 0.03, durationMinutes: 20 },
     wild_berries: { type: "scavengeRarity", multiplier: 1.05, durationMinutes: 20 },
     moonleaf: { type: "scavengeRarity", multiplier: 1.2, durationMinutes: 30 },
     healing_moss: { type: "extraFindChance", multiplier: 0.03, durationMinutes: 20 },
@@ -631,7 +633,7 @@ export function getScavengeWeight(item: Item, tool?: Tool | readonly Tool[]): nu
     const activeTools = tool ? Array.isArray(tool) ? tool : [tool] : [];
     if (!item.canScavenge || activeTools.some(activeTool => item.blacklistTools.includes(activeTool))) return 0;
 
-    let weight = item.weight;
+    let weight = 1;
     for (const activeTool of activeTools) {
         if (item.toolsWithBonus.includes(activeTool)) weight *= listedToolBonusMultiplier;
         if (activeTool.bonus.type === "categoryWeightMultiplier" && item.category === activeTool.bonus.category) {

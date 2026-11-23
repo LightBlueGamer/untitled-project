@@ -9,13 +9,13 @@ export enum Rarity {
 }
 
 export const rarityWeights: Readonly<Record<Rarity, number>> = {
-    [Rarity.Common]: 55,
-    [Rarity.Uncommon]: 25,
-    [Rarity.Rare]: 12,
-    [Rarity.Epic]: 5,
-    [Rarity.Legendary]: 2,
-    [Rarity.Mythic]: 0.7,
-    [Rarity.Eternal]: 0.3,
+    [Rarity.Common]: 65.47,
+    [Rarity.Uncommon]: 22,
+    [Rarity.Rare]: 7,
+    [Rarity.Epic]: 3,
+    [Rarity.Legendary]: 1.5,
+    [Rarity.Mythic]: 0.8,
+    [Rarity.Eternal]: 0.23,
 };
 
 export function raritySelectionWeights(

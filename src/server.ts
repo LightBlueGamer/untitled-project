@@ -75,7 +75,7 @@ app.get('/companions.html', (request, response) => {
     response.redirect(301, `/companions${request.url.slice(request.path.length)}`)
 })
 
-app.get('/companions', (_request, response) => {
+app.get(['/compendium', '/companions'], (_request, response) => {
     response.sendFile(join(projectRoot, 'public', 'companions.html'))
 })
 

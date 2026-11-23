@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Prestigious Ledger | Discord Adventure Bot</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <script src="/scripts/theme.js"></script>
     <link rel="stylesheet" href="/styles/main.css">
   </head>
@@ -11,17 +12,19 @@
     <div class="wrap">
       <header id="siteHeader"></header>
       <main>
-        <section class="home-hero">
+        <section id="start" class="home-hero">
           <div class="home-hero-copy">
-            <div class="eyebrow">A Discord adventure, written by you</div>
-            <h1>Your story is <em>just beginning.</em></h1>
-            <p>Turn everyday conversation into an adventure. Grow your skills, discover companions, and leave your mark on the ledger.</p>
+            <div class="eyebrow home-hero-eyebrow"><span aria-hidden="true">✦</span> An RPG for your Discord community</div>
+            <h1>Make your server <em>an adventure.</em></h1>
+            <p>Give your community a world to discover. Catch companions, uncover treasures, and grow stronger together as you chat.</p>
             <div class="home-actions">
-              <a id="inviteBot" class="btn" href="#" target="_blank" rel="noopener noreferrer">Add to your server <span aria-hidden="true">↗</span></a>
+              <a id="inviteBot" class="btn home-primary-action" href="#" target="_blank" rel="noopener noreferrer">Add to your server <span aria-hidden="true">↗</span></a>
               <a id="installUser" class="btn secondary-btn" href="#" target="_blank" rel="noopener noreferrer">Add to your account</a>
-              <a class="home-text-link" href="/leaderboard">Explore the leaderboard <span aria-hidden="true">→</span></a>
             </div>
             <p id="inviteStatus" class="status" role="status"></p>
+            <div class="home-hero-highlights" aria-label="Adventure highlights">
+              <span>Collect companions</span><span>Find treasures</span><span>Build your team</span>
+            </div>
           </div>
           <div class="home-hero-art" aria-hidden="true">
             <div class="hero-orbit hero-orbit-outer"></div>
@@ -33,80 +36,81 @@
           </div>
         </section>
 
-        <section class="home-stats" aria-label="Community statistics">
-          <article class="panel home-stat">
-            <span class="eyebrow">Servers</span>
-            <strong id="serverCount">Loading…</strong>
-            <span>where the bot is active</span>
-          </article>
-          <article class="panel home-stat">
-            <span class="eyebrow">Unique players</span>
-            <strong id="userCount">Loading…</strong>
-            <span>human members across servers</span>
-          </article>
-          <article class="panel home-stat">
-            <span class="eyebrow">Total balance</span>
-            <strong id="balanceTotal">Loading…</strong>
-            <span>held by all players</span>
-          </article>
-          <article class="panel home-stat">
-            <span class="eyebrow">Lifetime XP</span>
-            <strong id="experienceTotal">Loading…</strong>
-            <span>earned by all players</span>
-          </article>
-        </section>
-
-        <section class="home-section">
+        <section class="home-section home-features">
           <div class="hero">
             <div>
-              <div class="eyebrow">The realm at a glance</div>
-              <h2>Top adventurers</h2>
+              <div class="eyebrow">More than a bot</div>
+              <h2>A little adventure in every day.</h2>
+              <p>There’s always something new to discover with your community.</p>
             </div>
-            <a class="btn" href="/leaderboard">View leaderboard</a>
-          </div>
-          <div id="homeStatus" class="status" role="status" aria-live="polite">Gathering community records…</div>
-          <ol id="topPlayers" class="top-players panel"></ol>
-        </section>
-
-        <section class="home-section">
-          <div class="hero">
-            <div>
-              <div class="eyebrow">Make your mark</div>
-              <h2>What you can do</h2>
-            </div>
+            <a class="home-text-link" href="/wiki">Explore the game guide <span aria-hidden="true">→</span></a>
           </div>
           <div class="feature-grid">
             <article class="panel feature-card">
-              <span class="feature-icon" aria-hidden="true">✧</span>
-              <h3>Grow through conversation</h3>
-              <p>Earn XP and currency by chatting. Level up to gain skill points and unlock upgrades.</p>
+              <span class="feature-icon" aria-hidden="true">✦</span>
+              <h3>Meet your companions</h3>
+              <p>Catch creatures that appear in chat, discover rare variants, and build a team of your favorites.</p>
             </article>
             <article class="panel feature-card">
               <span class="feature-icon" aria-hidden="true">◇</span>
-              <h3>Build your skill tree</h3>
-              <p>Choose your path through connected skills that improve rewards and companion encounters.</p>
+              <h3>Find something unexpected</h3>
+              <p>Scavenge for materials and treasures, craft useful tools, and trade with other players.</p>
             </article>
             <article class="panel feature-card">
-              <span class="feature-icon" aria-hidden="true">✦</span>
-              <h3>Find companions</h3>
-              <p>Catch companions, collect their rarities, and equip them for bonuses to your progression.</p>
+              <span class="feature-icon" aria-hidden="true">✧</span>
+              <h3>Grow as you chat</h3>
+              <p>Earn XP and currency through conversation, then spend skill points to make your adventure your own.</p>
+            </article>
+            <article class="panel feature-card">
+              <span class="feature-icon" aria-hidden="true">⚔</span>
+              <h3>Enter the arena</h3>
+              <p>Put your companion team to the test against a computer opponent or challenge another player.</p>
             </article>
             <article class="panel feature-card">
               <span class="feature-icon" aria-hidden="true">♠</span>
-              <h3>Play together</h3>
-              <p>Visit the casino for Plinko, Blackjack, poker, Pass the Bills, and multiplayer lobbies.</p>
+              <h3>Play your hand</h3>
+              <p>Visit the casino for games including Blackjack and poker, with solo and multiplayer options.</p>
             </article>
             <article class="panel feature-card">
               <span class="feature-icon" aria-hidden="true">♜</span>
-              <h3>Prestige for lasting buffs</h3>
-              <p>Reset your progression when you qualify to earn prestige levels and permanent bonuses.</p>
-            </article>
-            <article class="panel feature-card">
-              <span class="feature-icon" aria-hidden="true">⌘</span>
-              <h3>Explore the guide</h3>
-              <p>Learn about game systems, commands, skills, and companions in the <a href="/wiki">wiki</a>.</p>
+              <h3>Leave your mark</h3>
+              <p>Choose your path through the skill tree, earn permanent prestige bonuses, and climb the leaderboard.</p>
             </article>
           </div>
+        </section>
+
+        <section class="home-section home-get-started">
+          <div>
+            <div class="eyebrow">Your first steps</div>
+            <h2>From conversation to quest.</h2>
+            <p>Your adventure starts right where your community already hangs out.</p>
+            <a class="home-text-link" href="#start">Get started <span aria-hidden="true">↑</span></a>
+          </div>
+          <ol class="home-steps">
+            <li><span>01</span><div><strong>Bring the bot along</strong><p>Add Prestigious Ledger to your Discord server.</p></div></li>
+            <li><span>02</span><div><strong>Start chatting</strong><p>Earn rewards from eligible messages and watch for wild companions.</p></div></li>
+            <li><span>03</span><div><strong>Make it your own</strong><p>Scavenge, unlock skills, and build a team for the arena.</p></div></li>
+          </ol>
+        </section>
+
+        <section class="home-section" aria-labelledby="communityTitle">
+          <div class="hero">
+            <div>
+              <div class="eyebrow">The realm at a glance</div>
+              <h2 id="communityTitle">The community ledger</h2>
+              <p>A look at the adventures unfolding across servers.</p>
+            </div>
+            <a class="home-text-link" href="/leaderboard">View leaderboard <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="home-stats" aria-label="Community statistics">
+            <article class="panel home-stat"><span class="eyebrow">Servers</span><strong id="serverCount">Loading…</strong><span>where the bot is active</span></article>
+            <article class="panel home-stat"><span class="eyebrow">Unique players</span><strong id="userCount">Loading…</strong><span>human members across servers</span></article>
+            <article class="panel home-stat"><span class="eyebrow">Total balance</span><strong id="balanceTotal">Loading…</strong><span>held by all players</span></article>
+            <article class="panel home-stat"><span class="eyebrow">Lifetime XP</span><strong id="experienceTotal">Loading…</strong><span>earned by all players</span></article>
+          </div>
+          <h3 class="home-leaderboard-heading">Top adventurers</h3>
+          <div id="homeStatus" class="status" role="status" aria-live="polite">Gathering community records…</div>
+          <ol id="topPlayers" class="top-players panel"></ol>
         </section>
       </main>
     </div>

@@ -5,3 +5,4 @@ package-lock.json
 .env
 /DEBUG-COMMANDS.md
 /LEVEL-XP.md
+desktop/presence/build/

@@ -2,26 +2,25 @@ const siteHeader = document.querySelector('#siteHeader');
 
 siteHeader.className = 'site-header';
 siteHeader.innerHTML = `
-  <a class="site-brand" href="/"><span class="brand-emblem" aria-hidden="true">✦</span><span class="brand-copy"><strong>Prestigious Ledger</strong><small>AN ADVENTURER'S COMPANION</small></span></a>
-  <nav id="accountNav" class="account-nav" aria-label="Account navigation">
+  <a id="homeTab" class="site-brand" href="/"><img class="brand-emblem" src="/logo.svg" alt=""><span class="brand-copy"><strong>Prestigious Ledger</strong><small>AN ADVENTURER'S COMPANION</small></span></a>
+  <div class="header-actions">
     <a id="loginLink" class="btn hidden" href="/auth/discord">Login with Discord</a>
-    <span id="accountName" class="account-name hidden"></span>
-    <a id="homeTab" class="nav-link" href="/">Home</a>
-    <a id="companionsTab" class="nav-link" href="/companions">Companions</a>
-    <a id="itemsTab" class="nav-link" href="/items">Items</a>
+    <a id="accountName" class="account-name hidden" href="/leaderboard?view=profile" title="View your profile"></a>
+    <form id="logoutForm" class="hidden" action="/auth/logout" method="post">
+      <button class="nav-link logout-link" type="submit">Log out</button>
+    </form>
+    <button id="themeToggle" class="nav-link theme-toggle" type="button" aria-label="Switch to light theme">☀ Light</button>
+  </div>
+  <nav id="accountNav" class="account-nav" aria-label="Main navigation">
+    <a id="compendiumTab" class="nav-link" href="/compendium">Compendium</a>
     <a id="storeTab" class="nav-link" href="/store">Store</a>
     <a id="wikiTab" class="nav-link" href="/wiki">Wiki</a>
     <div id="loggedInNav" class="logged-in-nav hidden">
-      <a id="leaderboardTab" class="nav-link" href="/leaderboard">Leaderboard</a>
-      <a id="profileTab" class="nav-link" href="/leaderboard?view=profile">Profile</a>
-      <a id="casinoTab" class="nav-link" href="/casino">Casino</a>
       <a id="battleTab" class="nav-link" href="/battle">Arena</a>
+      <a id="casinoTab" class="nav-link" href="/casino">Casino</a>
+      <a id="leaderboardTab" class="nav-link" href="/leaderboard">Leaderboard</a>
       <a id="developerTab" class="nav-link hidden" href="/developer">Developer</a>
-      <form action="/auth/logout" method="post">
-        <button class="nav-link" type="submit">Log out</button>
-      </form>
     </div>
-    <button id="themeToggle" class="nav-link theme-toggle" type="button" aria-label="Switch to light theme">☀ Light</button>
   </nav>
   <div id="shopRestockAlert" class="shop-restock-alert hidden" role="status" aria-live="polite">
     <a id="shopAlertLink" href="/store#bot-shop">The Bot Shop has a new selection. View shop</a>
@@ -36,9 +35,8 @@ window.ledgerTheme.refresh();
 const navLinks = {
   home: siteHeader.querySelector('#homeTab'),
   leaderboard: siteHeader.querySelector('#leaderboardTab'),
-  profile: siteHeader.querySelector('#profileTab'),
-  companions: siteHeader.querySelector('#companionsTab'),
-  items: siteHeader.querySelector('#itemsTab'),
+  profile: siteHeader.querySelector('#accountName'),
+  compendium: siteHeader.querySelector('#compendiumTab'),
   store: siteHeader.querySelector('#storeTab'),
   casino: siteHeader.querySelector('#casinoTab'),
   battle: siteHeader.querySelector('#battleTab'),
@@ -66,10 +64,9 @@ if (location.pathname === '/') {
   setNavCurrent('battle');
 } else if (location.pathname.startsWith('/skills')) {
   setNavCurrent('profile');
-} else if (location.pathname.startsWith('/companions') || location.pathname.startsWith('/companion')) {
-  setNavCurrent('companions');
-} else if (location.pathname.startsWith('/items') || location.pathname.startsWith('/item')) {
-  setNavCurrent('items');
+} else if (location.pathname === '/compendium' || location.pathname.startsWith('/companion')
+    || location.pathname.startsWith('/item')) {
+  setNavCurrent('compendium');
 } else if (location.pathname.startsWith('/store') || location.pathname.startsWith('/auction')) {
   setNavCurrent('store');
 } else if (location.pathname.startsWith('/wiki')) {
@@ -114,6 +111,9 @@ const authReady = fetch('/api/auth/me', { cache: 'no-store' })
       .classList.toggle('hidden', Boolean(auth.user) || !auth.enabled);
     siteHeader
       .querySelector('#loggedInNav')
+      .classList.toggle('hidden', !auth.user);
+    siteHeader
+      .querySelector('#logoutForm')
       .classList.toggle('hidden', !auth.user);
     siteHeader.querySelector('#developerTab').classList.toggle('hidden', !auth.isDeveloper);
 

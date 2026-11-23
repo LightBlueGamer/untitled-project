@@ -17,6 +17,12 @@ function renderCompanions() {
     if (companionSort.key === 'quantity') {
       const left = BigInt(a.quantity), right = BigInt(b.quantity);
       comparison = left < right ? -1 : left > right ? 1 : 0;
+    } else if (companionSort.key === 'odds') {
+      if (a.odds == null || b.odds == null) {
+        return (a.odds == null ? 1 : 0) - (b.odds == null ? 1 : 0)
+          || (a.name ?? a.key).localeCompare(b.name ?? b.key);
+      }
+      comparison = a.odds - b.odds;
     } else if (companionSort.key === 'rarity') {
       comparison = rarityOrder.indexOf(a.rarity) - rarityOrder.indexOf(b.rarity);
     } else {
@@ -37,7 +43,11 @@ function renderCompanions() {
       nameCell.textContent = `${companion.key} (retired)`;
     }
     row.appendChild(nameCell);
-    [companion.rarity ?? 'Retired', BigInt(companion.quantity).toLocaleString()].forEach(value => {
+    [
+      companion.rarity ?? 'Retired',
+      companion.odds == null ? '—' : `1 in ${Math.round(companion.odds).toLocaleString()}`,
+      BigInt(companion.quantity).toLocaleString(),
+    ].forEach(value => {
       const cell = document.createElement('td');
       cell.textContent = value;
       row.appendChild(cell);

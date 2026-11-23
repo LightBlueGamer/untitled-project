@@ -65,15 +65,22 @@ describe("companion catalog", () => {
 
     test("baseline rarity probabilities and individual weights are independent", () => {
         const weights = companionSelectionWeights([]);
-        expect(Object.values(rarityWeights)).toEqual([55, 25, 12, 5, 2, 0.7, 0.3]);
+        expect(Object.values(rarityWeights)).toEqual([65.47, 22, 7, 3, 1.5, 0.8, 0.23]);
         for (const rarity of Object.values(Rarity)) {
             const group = weights.filter(({ key }) => companions[key].rarity === rarity);
-            expect(group.reduce((sum, entry) => sum + entry.weight, 0)).toBeCloseTo(rarityWeights[rarity]);
+            expect(group.reduce((sum, entry) => sum + entry.weight, 0)).toBeCloseTo(rarityWeights[rarity], 10);
+            for (const entry of group) expect(entry.weight).toBeCloseTo(group[0].weight, 10);
         }
         const moss = weights.find(entry => entry.key === "mossprout")!.weight;
         const coin = weights.find(entry => entry.key === "coinling")!.weight;
-        expect(moss / coin).toBeCloseTo(companions.mossprout.chanceWeight / companions.coinling.chanceWeight);
-        expect(Math.max(...weights.map(entry => 100 / entry.weight))).toBeLessThan(20_000);
+        expect(moss / coin).toBeCloseTo(1);
+        const total = weights.reduce((sum, entry) => sum + entry.weight, 0);
+        const eternal = weights.filter(({ key }) => companions[key].rarity === Rarity.Eternal)
+            .reduce((sum, entry) => sum + entry.weight, 0);
+        expect(total / eternal).toBeCloseTo(100 / 0.23, 6);
+        for (const entry of weights.filter(({ key }) => companions[key].rarity === Rarity.Eternal)) {
+            expect(total / entry.weight).toBeCloseTo(10_000, 6);
+        }
     });
 
     test("rarity skills stack with equipped bonuses and circulation for every rarity", () => {
@@ -98,7 +105,7 @@ describe("companion catalog", () => {
         expect(some.find(entry => entry.key === "coinling")!.weight)
             .toBeGreaterThan(base.find(entry => entry.key === "coinling")!.weight);
         expect(some.filter(entry => companions[entry.key].rarity === Rarity.Common)
-            .reduce((sum, entry) => sum + entry.weight, 0)).toBeCloseTo(55);
+            .reduce((sum, entry) => sum + entry.weight, 0)).toBeCloseTo(65.47);
     });
 
     test("multiple equipped rarity bonuses multiply only rare-or-higher weights", () => {

@@ -10,11 +10,16 @@ const router = Router();
 router.get("/circulation", async (_request, response) => {
     const counts = await getCompanionCirculation();
     const byKey = new Map(counts.map(({ key, quantity }) => [key, quantity]));
-    const catalog = Object.entries(companions).map(([key, companion]) => ({
-        key, name: companion.name, rarity: companion.rarity, quantity: byKey.get(key) ?? "0",
-    }));
+    const weights = companionSelectionWeights(counts);
+    const total = weights.reduce((sum, entry) => sum + entry.weight, 0);
+    const odds = new Map(weights.map(({ key, weight }) => [key, weight > 0 ? total / weight : null]));
+    const catalog = Object.entries(companions).map(([key, companion]) => {
+        const chance = odds.get(key);
+        if (chance === undefined) throw new Error(`Missing companion selection weight: ${key}`);
+        return { key, name: companion.name, rarity: companion.rarity, quantity: byKey.get(key) ?? "0", odds: chance };
+    });
     const retired = counts.filter(({ key }) => !Object.hasOwn(companions, key))
-        .map(({ key, quantity }) => ({ key, name: null, rarity: null, quantity }));
+        .map(({ key, quantity }) => ({ key, name: null, rarity: null, quantity, odds: null }));
     response.setHeader("Cache-Control", "no-store");
     response.json({ companions: [...catalog, ...retired] });
 });
@@ -83,12 +88,12 @@ router.get("/wiki/:key", async (request, response) => {
         ],
         ...(request.query.details === "1" ? { rawDetails: {
             key: request.params.key,
-            baseWeight: companion.chanceWeight,
+            baseWeight: 1,
             rarityWeight: rarityWeights[companion.rarity],
             circulationDivisor: 1 + Number(counts.find(item => item.key === identity.baseKey)?.quantity ?? "0") / 100,
             rarityIndividualTotal: Object.entries(companions)
                 .filter(([, entry]) => entry.rarity === companion.rarity)
-                .reduce((sum, [key, entry]) => sum + entry.chanceWeight
+                .reduce((sum, [key]) => sum + 1
                     / (1 + Number(counts.find(item => item.key === key)?.quantity ?? "0") / 100), 0),
             adjustedWeight: weight.weight,
             totalWeight: total,

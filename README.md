@@ -3,6 +3,41 @@
 Updates are listed newest first. Each entry summarizes the features and changes
 introduced in that release.
 
+## Windows Discord presence
+
+The optional Windows tray app shows your Prestigious Ledger level, prestige, XP
+and balance as Discord Rich Presence. Run `Prestigious-Ledger-Presence.exe`
+with the Discord desktop app open and activity sharing enabled. The app detects
+the signed-in Discord user locally and reads their public player profile from
+`https://prestigious.mot-dnd.org`; it does not store a Discord token. Your
+activity is visible to others according to your Discord privacy settings.
+
+Right-click the tray icon to view connection errors, refresh, open your profile,
+toggle Windows startup, or quit. It retries when Discord or the website is
+unavailable. The first run enables startup for the current Windows user; turn
+it off in the tray before deleting or moving the executable. Moving it requires
+running it again to update the startup path. The app refreshes every minute.
+Discord may prioritize another running game's activity. To update the app, quit
+it from the tray before replacing the executable, then start the new version.
+If it cannot connect, the tray status shows the current step or error.
+
+To build it on 64-bit Windows with Go 1.24 or newer:
+
+```powershell
+cd desktop/presence
+New-Item -ItemType Directory -Force build
+go build -trimpath -ldflags="-s -w -H=windowsgui" -o build/Prestigious-Ledger-Presence.exe .
+```
+
+The app must be able to access the website and its Discord application ID.
+If Discord rejects the Rich Presence request, the tray status reports the error.
+
+## Compendium
+
+The Compendium brings the companion circulation and item catalog together under
+one navigation entry. Switch between their separate lists from either page;
+existing companion and item links continue to work.
+
 ## Chance list
 
 Run `npm run chances` to print all companion species and items with their
@@ -12,13 +47,13 @@ Companion odds are per wild encounter and include all variants; item odds are
 per scavenge item roll. Non-scavengable items are marked accordingly. The
 offline baseline assumes zero circulation and no tools, skills, auras, prestige
 or consumable bonuses; actual odds vary and lootbox odds are different.
-Wild encounters and scavenging first select a rarity with weights Common 55,
-Uncommon 25, Rare 12, Epic 5, Legendary 2, Mythic 0.7 and Eternal 0.3,
-then select within that rarity using individual weights and circulation.
+Wild encounters and scavenging first select a rarity with weights Common 65.47,
+Uncommon 22, Rare 7, Epic 3, Legendary 1.5, Mythic 0.8 and Eternal 0.23,
+then select within that rarity using equal base weights adjusted by circulation.
 Rarity bonuses adjust the rarity roll; tools also affect individual item weights
 and can exclude items. Rarities with no eligible items are omitted.
-Companion individual weights also apply to companion lootbox rewards; lootboxes
-retain their own rarity distributions. Variant chances are rolled separately.
+Companion lootbox rewards retain their own individual weights and rarity
+distributions. Variant chances are rolled separately.
 
 ## Companion teams
 
@@ -349,6 +384,7 @@ bonuses still apply separately.
   chance. There is no inactivity reset timer.
 - Added companion circulation and detail pages, plus player profile
   collections. Companion circulation can be searched by name, key, or rarity.
+  The companion list also shows and sorts by current species encounter odds.
   Catching companions and updating circulation are atomic.
 - Added a categorized scavenging and crafting catalog with 20 materials,
   components, consumables, and treasures; rarity-scale encounter weights;

@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Companion Circulation | Prestigious Ledger</title>
+    <title>Companions | Compendium | Prestigious Ledger</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <script src="/scripts/theme.js"></script>
     <link rel="stylesheet" href="/styles/main.css">
   </head>
@@ -13,16 +14,28 @@
       <main>
         <div class="hero">
           <div>
-            <div class="eyebrow">Creature records</div>
-            <h1>Companion circulation</h1>
-            <p>Discover the creatures adventurers have found across the realm.</p>
+            <div class="eyebrow">The adventurer's archive</div>
+            <h1>Compendium</h1>
+            <p>Explore the creatures and treasures discovered across the realm.</p>
           </div>
           <div class="hero-links">
-            <a class="btn" href="/items">Browse items</a>
-            <a class="btn" href="/wiki">Read the game guide</a>
+            <a class="btn secondary-btn" href="/wiki">Read the game guide</a>
           </div>
         </div>
-        <div class="panel">
+        <nav class="compendium-sections" aria-label="Compendium sections">
+          <a class="compendium-section" href="/compendium" aria-current="page">
+            <span class="compendium-section-icon" aria-hidden="true">✦</span>
+            <span><strong>Companions</strong><small>Creatures &amp; discoveries</small></span>
+          </a>
+          <a class="compendium-section" href="/items">
+            <span class="compendium-section-icon" aria-hidden="true">◇</span>
+            <span><strong>Items</strong><small>Materials &amp; treasures</small></span>
+          </a>
+        </nav>
+        <section class="panel" aria-labelledby="compendiumListTitle">
+          <div class="compendium-list-heading">
+            <div><h2 id="compendiumListTitle">Companion circulation</h2><p>Discover the creatures adventurers have found across the realm.</p></div>
+          </div>
           <div class="toolbar">
             <label for="companionSearch">Search</label>
             <input id="companionSearch" class="search" type="search" placeholder="Search by name, key, or rarity">
@@ -34,12 +47,14 @@
               <thead><tr>
                 <th scope="col" data-sort="name"><button type="button" class="sort-button" data-sort="name">Companions <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
                 <th scope="col" data-sort="rarity"><button type="button" class="sort-button" data-sort="rarity">Rarity <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
+                <th scope="col" data-sort="odds"><button type="button" class="sort-button" data-sort="odds">Chance (1 in X) <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
                 <th scope="col" data-sort="quantity"><button type="button" class="sort-button" data-sort="quantity">In circulation <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
               </tr></thead>
               <tbody id="companionBody"></tbody>
             </table>
           </div>
-        </div>
+          <p class="status">Approximate species odds per wild encounter, based on current circulation without player bonuses or the channel aura. Variants are rolled separately.</p>
+        </section>
       </main>
     </div>
     <script src="/scripts/nav.js"></script>

@@ -71,12 +71,9 @@ async function loadHomeStats() {
       });
     }
 
-    if (stats.discordStatsUpdatedAt) {
-      const checkedAt = new Date(stats.discordStatsUpdatedAt);
-      homeStatus.textContent = `Server membership last checked ${checkedAt.toLocaleString()}.`;
-    } else {
-      homeStatus.textContent = 'Live server membership stats are temporarily unavailable.';
-    }
+    homeStatus.textContent = stats.discordStatsUpdatedAt
+      ? ''
+      : 'Live server membership stats are temporarily unavailable.';
   } catch (error) {
     console.error('Could not load homepage statistics:', error);
     inviteBot.classList.add('hidden');

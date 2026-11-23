@@ -290,7 +290,7 @@ export function companionSelectionWeights(
         [rarity, [Rarity.Common, Rarity.Uncommon].includes(rarity) ? 1 : boost]));
     const weights = raritySelectionWeights(entries.map(([key, companion]) => ({
         rarity: companion.rarity,
-        weight: companion.chanceWeight / (1 + (counts.get(key) ?? 0) / 100),
+        weight: 1 / (1 + (counts.get(key) ?? 0) / 100),
     })), multipliers);
     return entries.map(([key], index) => ({ key, weight: weights[index] }));
 }

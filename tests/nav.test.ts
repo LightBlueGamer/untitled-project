@@ -1,0 +1,97 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, test, vi } from "vitest";
+
+function setup(auth: { enabled: boolean; user: { displayName: string } | null; isDeveloper: boolean }, pathname = "/leaderboard") {
+    const nodes = new Map<string, {
+        textContent: string;
+        classList: { add: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn>; toggle: ReturnType<typeof vi.fn> };
+        setAttribute: ReturnType<typeof vi.fn>;
+        removeAttribute: ReturnType<typeof vi.fn>;
+        addEventListener: ReturnType<typeof vi.fn>;
+    }>();
+    const header = {
+        className: "",
+        innerHTML: "",
+        querySelector(selector: string) {
+            if (!nodes.has(selector)) nodes.set(selector, {
+                textContent: "",
+                classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() },
+                setAttribute: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(),
+            });
+            return nodes.get(selector)!;
+        },
+    };
+    const fetch = vi.fn(async (url: string) => ({
+        ok: true, json: async () => url === "/api/auth/me" ? auth : { generation: "1", unread: true },
+    }));
+    const context = createContext({
+        document: { querySelector: () => header },
+        window: { ledgerTheme: { toggle: vi.fn(), refresh: vi.fn() }, setInterval: vi.fn() },
+        location: { pathname, search: "?view=profile" },
+        URLSearchParams, fetch, console,
+    });
+    runInContext(readFileSync("public/scripts/nav.js", "utf8"), context);
+    return { header, nodes, context, fetch };
+}
+
+describe("shared navigation", () => {
+    test("shows account actions and retains the current page and shop alert", async () => {
+        const { header, nodes, context, fetch } = setup({
+            enabled: true, user: { displayName: "Adventurer" }, isDeveloper: true,
+        });
+        await runInContext("authReady", context);
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/bot-shop/alert", { cache: "no-store" }));
+        await vi.waitFor(() => expect(nodes.get("#shopRestockAlert")!.classList.toggle).toHaveBeenCalledWith("hidden", false));
+        expect(nodes.get("#loggedInNav")!.classList.toggle).toHaveBeenCalledWith("hidden", false);
+        expect(nodes.get("#logoutForm")!.classList.toggle).toHaveBeenCalledWith("hidden", false);
+        expect(nodes.get("#developerTab")!.classList.toggle).toHaveBeenCalledWith("hidden", false);
+        expect(nodes.get("#accountName")!.textContent).toBe("Adventurer");
+        expect(nodes.get("#accountName")!.setAttribute).toHaveBeenCalledWith("aria-current", "page");
+        expect(header.innerHTML).toContain('id="homeTab" class="site-brand" href="/"');
+        expect(header.innerHTML).toContain('<img class="brand-emblem" src="/logo.svg" alt="">');
+        expect(header.innerHTML).toContain('id="accountName" class="account-name hidden" href="/leaderboard?view=profile"');
+        expect(header.innerHTML).not.toContain('id="profileTab"');
+        expect(header.innerHTML).toContain('action="/auth/logout" method="post"');
+    });
+
+    test("username opens the profile in place on the leaderboard page", async () => {
+        const { nodes, context } = setup({ enabled: true, user: { displayName: "Adventurer" }, isDeveloper: false });
+        await runInContext("authReady", context);
+        const showOwnProfile = vi.fn();
+        context.showOwnProfile = showOwnProfile;
+        const handler = nodes.get("#accountName")!.addEventListener.mock.calls.find(call => call[0] === "click")![1];
+        const event = { preventDefault: vi.fn() };
+        handler(event);
+        expect(event.preventDefault).toHaveBeenCalledOnce();
+        expect(showOwnProfile).toHaveBeenCalledOnce();
+    });
+
+    test("keeps authenticated controls hidden for guests", async () => {
+        const { nodes, context, fetch } = setup({ enabled: true, user: null, isDeveloper: false });
+        await runInContext("authReady", context);
+        expect(nodes.get("#loginLink")!.classList.toggle).toHaveBeenCalledWith("hidden", false);
+        expect(nodes.get("#loggedInNav")!.classList.toggle).toHaveBeenCalledWith("hidden", true);
+        expect(nodes.get("#logoutForm")!.classList.toggle).toHaveBeenCalledWith("hidden", true);
+        expect(nodes.get("#developerTab")!.classList.toggle).toHaveBeenCalledWith("hidden", true);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(["/compendium", "/companions", "/companion", "/items", "/item"])(
+        "marks the compendium as current on %s",
+        async pathname => {
+            const { nodes, context } = setup({ enabled: true, user: null, isDeveloper: false }, pathname);
+            await runInContext("authReady", context);
+            expect(nodes.get("#compendiumTab")!.setAttribute).toHaveBeenCalledWith("aria-current", "page");
+        },
+    );
+
+    test("every page uses the shared logo as its favicon", () => {
+        for (const directory of ["public", "private"]) {
+            for (const file of readdirSync(directory).filter(name => name.endsWith(".html"))) {
+                expect(readFileSync(`${directory}/${file}`, "utf8"))
+                    .toContain('<link rel="icon" type="image/svg+xml" href="/logo.svg">');
+            }
+        }
+    });
+});
