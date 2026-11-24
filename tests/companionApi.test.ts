@@ -112,10 +112,12 @@ describe("companion API", () => {
         expect(detailed.rawDetails).toMatchObject({
             key: "mossprout", baseWeight: 1,
             rarityWeight: rarityWeights[companions.mossprout.rarity],
-            circulationDivisor: 2, adjustedWeight: expected,
+            circulationDivisor: 5, adjustedWeight: expected,
             totalWeight: weights.reduce((sum, item) => sum + item.weight, 0),
             bonus: companions.mossprout.bonus,
         });
+        const commonCount = Object.values(companions).filter(item => item.rarity === companions.mossprout.rarity).length;
+        expect(detailed.rawDetails.rarityIndividualTotal).toBeCloseTo(commonCount - 2 + 1 / 5 + 1 / 3);
         expect(detailed.rawDetails.probabilityPercent).toBe(data.percentage);
         expect((await fetch(`${url}/wiki/retired`)).status).toBe(404);
     });

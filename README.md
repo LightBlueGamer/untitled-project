@@ -195,6 +195,12 @@ or consumable bonuses; actual odds vary and lootbox odds are different.
 Wild encounters and scavenging first select a rarity with weights Common 65.47,
 Uncommon 22, Rare 7, Epic 3, Legendary 1.5, Mythic 0.8 and Eternal 0.23,
 then select within that rarity using equal base weights adjusted by circulation.
+Companion weights are divided by `1 + circulation / 25`; item weights by
+`sqrt(1 + circulation / 10)`, with a 10% minimum for items reached at 990
+copies. These are relative
+weights: every roll still produces a reward, and high-circulation entries can
+still appear. Nine copies reduce weight by about 26% for companions and 27%
+for items compared with zero copies; actual odds also depend on other entries.
 Rarity bonuses adjust the rarity roll; tools also affect individual item weights
 and can exclude items. Rarities with no eligible items are omitted.
 Companion lootbox rewards retain their own individual weights and rarity

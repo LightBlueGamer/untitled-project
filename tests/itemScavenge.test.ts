@@ -49,10 +49,12 @@ describe("scavenging", () => {
             { key: "sunstone", item: items.sunstone },
         ];
         const base = calculateScavengeWeights(candidates, new Map(), [], player, []);
+        const nine = calculateScavengeWeights(candidates, new Map([["wild_berries", 9]]), [], player, []);
         const scarce = calculateScavengeWeights(candidates, new Map([["wild_berries", 100]]), [], player, []);
         const abundant = calculateScavengeWeights(candidates, new Map([["wild_berries", 9_900]]), [], player, []);
         const capped = calculateScavengeWeights(candidates, new Map([["wild_berries", 100_000]]), [], player, []);
-        expect(scarce[0] / scarce[1]).toBeCloseTo(base[0] / base[1] / Math.sqrt(2));
+        expect(nine[0] / nine[1]).toBeCloseTo(base[0] / base[1] / Math.sqrt(1.9));
+        expect(scarce[0] / scarce[1]).toBeCloseTo(base[0] / base[1] / Math.sqrt(11));
         expect(abundant[0] / abundant[1]).toBeCloseTo(base[0] / base[1] * 0.1);
         expect(capped[0]).toBeCloseTo(abundant[0]);
         expect(1 / scavengeOdds(scarce)[0]!).toBeLessThan(1 / scavengeOdds(base)[0]!);
