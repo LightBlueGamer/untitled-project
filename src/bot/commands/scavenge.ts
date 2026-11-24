@@ -2,7 +2,7 @@ import { EmbedBuilder, SlashCommandBuilder, type ChatInputCommandInteraction } f
 import Player from "../../classes/Player.js";
 import { scavengeForPlayer, type ScavengeResult } from "../../itemStorage.js";
 import { tools } from "../../resources/items.js";
-import { expireLevelUpMessage, levelUpMessage } from "../levelUp.js";
+import { announceLevelUp, levelUpMessage } from "../levelUp.js";
 import { websiteUrl } from "../website.js";
 import { playerMention } from "../playerName.js";
 
@@ -59,8 +59,10 @@ export default {
         }
         if (result.progression.didLevelUp) {
             try {
-                const announcement = await interaction.followUp(levelUpMessage(String(interaction.user), result.progression));
-                expireLevelUpMessage(() => interaction.webhook.deleteMessage(announcement.id));
+                await announceLevelUp(interaction.guild, levelUpMessage(String(interaction.user), result.progression), async content => {
+                    const announcement = await interaction.followUp(content);
+                    return () => interaction.webhook.deleteMessage(announcement.id);
+                });
             } catch (error) {
                 console.error("Failed to announce scavenging level-up:", error);
             }

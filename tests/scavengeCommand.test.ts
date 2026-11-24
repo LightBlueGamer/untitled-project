@@ -3,20 +3,48 @@ import type { ChatInputCommandInteraction } from "discord.js";
 
 vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
 vi.mock("../src/itemStorage.js", () => ({ scavengeForPlayer: vi.fn() }));
+vi.mock("../src/guildLevelStorage.js", () => ({ getGuildLevelSettings: vi.fn() }));
 
 import Player from "../src/classes/Player.js";
 import { scavengeForPlayer } from "../src/itemStorage.js";
 import { items } from "../src/resources/items.js";
 import command from "../src/bot/commands/scavenge.js";
 import { levelUpMessage } from "../src/bot/levelUp.js";
+import { getGuildLevelSettings } from "../src/guildLevelStorage.js";
 
 afterEach(() => {
     vi.restoreAllMocks();
+    vi.mocked(getGuildLevelSettings).mockReset();
     vi.useRealTimers();
     delete process.env.WEBSITE_URL;
 });
 
 describe("scavenge command", () => {
+    test("sends scavenging level-ups to the selected permanent channel", async () => {
+        vi.useFakeTimers();
+        const player = new Player("Test", "1", { experience: 80 });
+        const { progression, experienceAwarded } = player.addScavengeExperience(20);
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        vi.mocked(scavengeForPlayer).mockResolvedValue({
+            status: "found", key: "wild_berries", item: items.wild_berries, quantity: 1,
+            odds: 123, experienceAwarded, progression, equippedTools: [],
+            nextScavengeAt: new Date().toISOString(), pinnedIngredient: false,
+        });
+        vi.mocked(getGuildLevelSettings).mockResolvedValue({ enabled: false, channelId: "9", levelFormula: "", messageFormula: "" });
+        const send = vi.fn().mockResolvedValue({});
+        const followUp = vi.fn();
+        const deleted = vi.fn();
+        const interaction = {
+            user: { id: "1", toString: () => "<@1>" }, client: {}, deferReply: vi.fn(), editReply: vi.fn(), followUp,
+            guild: { id: "123", channels: { fetch: vi.fn().mockResolvedValue({ isSendable: () => true, send }) } },
+            webhook: { deleteMessage: deleted },
+        } as unknown as ChatInputCommandInteraction;
+        await command.execute(interaction);
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("leveled up") }));
+        expect(followUp).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(deleted).not.toHaveBeenCalled();
+    });
     test("publishes a lasting result with item link, actual odds and XP; level-up expires separately", async () => {
         vi.useFakeTimers();
         process.env.WEBSITE_URL = "https://game.example";

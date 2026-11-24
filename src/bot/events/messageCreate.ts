@@ -5,7 +5,8 @@ import {
 import Player, { PlayerConflictError, type MessageRewardResult } from "../../classes/Player.js";
 import { handleEncounterMessage } from "../companionEncounters.js";
 import { debugLog, isDebugEnabled } from "../../debugSettings.js";
-import { expireLevelUpMessage, levelUpMessage } from "../levelUp.js";
+import { announceLevelUp, levelUpMessage } from "../levelUp.js";
+import { awardGuildMessageXp } from "../../guildLevelStorage.js";
 import { getLootboxBonuses, savePlayerWithLootbox } from "../../lootboxStorage.js";
 import { lootboxDropChance, rollLootboxRarity } from "../../resources/lootboxes.js";
 import { type Rarity } from "../../resources/rarities.js";
@@ -24,6 +25,25 @@ export default {
             if (await handleEncounterMessage(message)) return;
         } catch (error) {
             console.error("Failed to process companion encounter:", error);
+        }
+        if (message.guildId && message.guild) {
+            try {
+                const progression = await awardGuildMessageXp(message.guildId, member.id, Math.floor(Math.random() * 26) + 15);
+                if (progression && progression.levelsGained > 0) {
+                    const summary = progression.prestiged
+                        ? `reached server prestige ${progression.player.prestige}!`
+                        : `reached server level ${progression.player.level}!`;
+                    await announceLevelUp(message.guild, {
+                        content: `${String(member)}, ${summary}`,
+                        allowedMentions: { users: [member.id] },
+                    }, async content => {
+                        const announcement = await (message.channel as GuildTextBasedChannel).send(content);
+                        return () => announcement.delete();
+                    }, progression.settings.channelId);
+                }
+            } catch (error) {
+                console.error("Failed to award or announce server message XP:", error);
+            }
         }
         if (!cd.has(member.id)) {
             cd.add(member.id);
@@ -106,9 +126,10 @@ export default {
             }
 
             if (didLevelUp) {
-                const announcement = await (message.channel as GuildTextBasedChannel)
-                    .send(levelUpMessage(String(member), result));
-                expireLevelUpMessage(() => announcement.delete());
+                await announceLevelUp(message.guild, levelUpMessage(String(member), result), async content => {
+                    const announcement = await (message.channel as GuildTextBasedChannel).send(content);
+                    return () => announcement.delete();
+                });
             }
         }
     },

@@ -20,6 +20,7 @@ interface LoginSession {
     id: string;
     username: string;
     displayName: string;
+    discordAccessToken?: string;
 }
 
 interface DiscordTokenResponse {
@@ -100,7 +101,7 @@ authRouter.get("/discord", async (_request, response) => {
     authorizationUrl.searchParams.set("client_id", configuration.clientId);
     authorizationUrl.searchParams.set("redirect_uri", configuration.redirectUri);
     authorizationUrl.searchParams.set("response_type", "code");
-    authorizationUrl.searchParams.set("scope", "identify");
+    authorizationUrl.searchParams.set("scope", "identify guilds");
     authorizationUrl.searchParams.set("state", state);
 
     response.redirect(authorizationUrl.toString());
@@ -170,7 +171,7 @@ export const discordOAuthCallback: RequestHandler = async (
 
         const token =
             (await tokenResponse.json()) as DiscordTokenResponse;
-        if (!token.access_token || !token.token_type) {
+        if (!token.access_token || token.token_type?.toLowerCase() !== "bearer") {
             throw new Error("Discord returned an incomplete access token");
         }
         const userResponse = await fetch(
@@ -197,6 +198,7 @@ export const discordOAuthCallback: RequestHandler = async (
             id: user.id,
             username: user.username,
             displayName: user.global_name || user.username,
+            discordAccessToken: token.access_token,
         };
         const sessionId = randomBytes(32).toString("base64url");
 
@@ -288,7 +290,7 @@ authApiRouter.get("/me", async (request, response) => {
 
     response.json({
         enabled: oauthConfiguration() !== null,
-        user,
+        user: user && { id: user.id, username: user.username, displayName: user.displayName },
         isDeveloper: isDeveloper(user),
     });
 });

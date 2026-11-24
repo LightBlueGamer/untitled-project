@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin | Prestigious Ledger</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <script src="/scripts/theme.js"></script>
+    <link rel="stylesheet" href="/styles/main.css">
+  </head>
+  <body>
+    <div class="wrap">
+      <header id="siteHeader"></header>
+      <main>
+        <div class="hero">
+          <div>
+            <div class="eyebrow">Server administration</div>
+            <h1 id="adminTitle">Admin</h1>
+            <p id="adminDescription">Servers where you can manage the server.</p>
+          </div>
+        </div>
+        <section class="panel admin-servers" aria-label="Your servers">
+          <a id="adminBack" class="home-text-link hidden" href="/admin">← Back to servers</a>
+          <p id="adminStatus" class="status" role="status" aria-live="polite">Loading servers...</p>
+          <a id="adminReconnect" class="btn hidden" href="/auth/discord">Sign in again</a>
+          <a id="adminInvite" class="btn hidden" target="_blank" rel="noopener noreferrer">Add bot to this server</a>
+          <ul id="adminServerList" class="admin-server-list"></ul>
+          <form id="guildSettings" class="guild-settings hidden">
+            <h2>Leveling settings</h2>
+            <label class="guild-checkbox">
+              <input id="guildLevelEnabled" type="checkbox" role="switch">
+              <span class="guild-switch-track" aria-hidden="true"><span></span></span>
+              <span>Enable server leveling and automatic prestige</span>
+            </label>
+            <label for="guildLevelChannel">Level-up announcement channel</label>
+            <select id="guildLevelChannel"></select>
+            <p>Without a selected channel, level-up messages appear in the original channel and are deleted after 30 seconds. Selected-channel messages are permanent; the bot needs permission to send there.</p>
+            <label for="guildLevelFormula">XP required for the next server level</label>
+            <div class="guild-formula-input">
+              <input id="guildLevelFormula" type="text" maxlength="200" required>
+              <button id="resetLevelFormula" class="btn secondary-btn" type="button" aria-label="Reset next-level XP formula to default">Reset to default</button>
+            </div>
+            <label for="guildMessageFormula">XP awarded per message</label>
+            <div class="guild-formula-input">
+              <input id="guildMessageFormula" type="text" maxlength="200" required>
+              <button id="resetMessageFormula" class="btn secondary-btn" type="button" aria-label="Reset message XP formula to default">Reset to default</button>
+            </div>
+            <p>Use <code>level</code> and <code>prestige</code> in either formula; the message formula also supports <code>baseXp</code> (15–40) and <code>random(X, Y)</code> (inclusive integer bounds). Use numbers, +, -, *, /, ^ and parentheses. Custom results round to the nearest integer; <code>default</code> uses the exact global level curve. Server XP is separate from global XP. Save to apply changes.</p>
+            <button id="guildSettingsSave" class="btn" type="submit">Save settings</button>
+            <span id="guildSettingsStatus" class="status" role="status" aria-live="polite"></span>
+          </form>
+          <section id="guildManagement" class="guild-management hidden" aria-label="Server leveling management">
+            <p id="guildManagementDisabled" role="status">Enable server leveling and save settings to manage rewards and progress.</p>
+            <fieldset id="guildManagementControls" disabled>
+            <h2>Role rewards</h2>
+            <p>Rewards match the specified prestige and/or level exactly. Existing matching members are queued for the role; earned roles are kept.</p>
+            <p id="guildRewardStatus" class="status" role="status" aria-live="polite"></p>
+            <ul id="guildRewardList" class="guild-reward-list"></ul>
+            <form id="guildRewardForm" class="guild-reward-form">
+              <label>Prestige (optional)<input id="rewardPrestige" type="number" min="0" max="27" step="1"></label>
+              <label>Level (optional)<input id="rewardLevel" type="number" min="1" max="2147483647" step="1"></label>
+              <label>Role<select id="rewardRole" required></select></label>
+              <button class="btn" type="submit">Add reward</button>
+            </form>
+            <h2>Server leaderboard</h2>
+            <p>Manage server-specific progress. Saving an increase queues newly reached role rewards.</p>
+            <p id="guildPlayerStatus" class="status" role="status" aria-live="polite"></p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Member</th><th>Prestige</th><th>Level</th><th>XP</th><th>Actions</th></tr></thead>
+                <tbody id="guildPlayers"></tbody>
+              </table>
+            </div>
+            <div class="guild-player-pages"><button id="guildPlayersPrevious" class="btn secondary-btn" type="button">Previous</button><span id="guildPlayersPage"></span><button id="guildPlayersNext" class="btn secondary-btn" type="button">Next</button></div>
+            </fieldset>
+          </section>
+        </section>
+      </main>
+    </div>
+    <script src="/scripts/nav.js"></script>
+    <script src="/scripts/guild-management.js"></script>
+    <script src="/scripts/admin.js"></script>
+  </body>
+</html>

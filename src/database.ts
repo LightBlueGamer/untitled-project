@@ -76,6 +76,46 @@ export async function initDatabase(): Promise<void> {
         )
     `);
         await client.query(`
+        CREATE TABLE IF NOT EXISTS guild_level_settings (
+            guild_id TEXT PRIMARY KEY,
+            enabled BOOLEAN NOT NULL DEFAULT false,
+            channel_id TEXT,
+            level_formula TEXT NOT NULL,
+            message_formula TEXT NOT NULL
+        )
+    `);
+        await client.query(`
+        CREATE TABLE IF NOT EXISTS guild_level_players (
+            guild_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            level INTEGER NOT NULL DEFAULT 1,
+            prestige INTEGER NOT NULL DEFAULT 0,
+            experience BIGINT NOT NULL DEFAULT 0,
+            last_awarded_at TIMESTAMPTZ,
+            PRIMARY KEY (guild_id, user_id)
+        )
+    `);
+        await client.query(`
+        CREATE TABLE IF NOT EXISTS guild_level_rewards (
+            id BIGSERIAL PRIMARY KEY,
+            guild_id TEXT NOT NULL,
+            prestige INTEGER,
+            level INTEGER,
+            role_id TEXT NOT NULL,
+            CHECK (prestige IS NOT NULL OR level IS NOT NULL)
+        )
+    `);
+        await client.query(`
+        CREATE TABLE IF NOT EXISTS guild_level_role_queue (
+            reward_id BIGINT NOT NULL REFERENCES guild_level_rewards(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            next_attempt TIMESTAMPTZ NOT NULL DEFAULT now(),
+            last_error TEXT,
+            PRIMARY KEY (reward_id, user_id)
+        )
+    `);
+        await client.query(`
             INSERT INTO debug_settings (topic, scope)
             SELECT DISTINCT topic, 'global' FROM debug_settings WHERE scope <> 'global'
             ON CONFLICT DO NOTHING

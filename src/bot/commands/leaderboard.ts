@@ -71,7 +71,7 @@ export default {
     devMode: false,
     data: new SlashCommandBuilder().setName("leaderboard").setDescription("View the global leaderboard.").toJSON(),
     async execute(interaction: ChatInputCommandInteraction): Promise<void> {
-        await interaction.deferReply({ flags: [MessageFlags.Ephemeral] });
+        await interaction.deferReply();
         const players = rankPlayers(await Player.findAll());
         await interaction.editReply(leaderboardView(players, interaction.user.id, 0));
     },
