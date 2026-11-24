@@ -98,6 +98,14 @@ stops instead of silently running without its persistent log. Logs may contain
 sensitive data. The existing website debug view still retains its most recent
 500 debug entries; the desktop reads the separate full console files.
 
+The one-shot `log-permissions` service prepares the log volume before the API
+and bot start. It fixes ownership of the directory and `combined.log` for the
+non-root application user without truncating existing logs. Only this setup
+service runs as root; the directory and file remain private (0700 and 0600).
+If startup reports `EACCES` for `combined.log`, update and run
+`docker compose up -d --build api bot` so the permission setup runs before
+restarting the services. Do not delete the log volume to repair permissions.
+
 On Windows, install Node.js 22.12 or newer and Windows OpenSSH. Configure
 key-based SSH authentication (or an SSH agent), then connect once with the
 Windows `ssh` command and verify the host fingerprint. The desktop app uses

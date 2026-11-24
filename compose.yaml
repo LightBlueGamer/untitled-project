@@ -30,6 +30,23 @@ services:
       timeout: 5s
       retries: 10
 
+  log-permissions:
+    build: .
+    user: root
+    network_mode: none
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /var/log/prestigious &&
+        touch /var/log/prestigious/combined.log &&
+        chown non-root:non-root /var/log/prestigious /var/log/prestigious/combined.log &&
+        chmod 700 /var/log/prestigious &&
+        chmod 600 /var/log/prestigious/combined.log
+    volumes:
+      - application_logs:/var/log/prestigious
+
   bot:
     build: .
     restart: unless-stopped
@@ -43,6 +60,8 @@ services:
       WEBSITE_URL: ${WEBSITE_URL}
       DEVELOPER_ID: ${DEVELOPER_ID}
     depends_on:
+      log-permissions:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -66,6 +85,8 @@ services:
       DEVELOPER_ID: ${DEVELOPER_ID}
       NODE_ENV: development
     depends_on:
+      log-permissions:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:

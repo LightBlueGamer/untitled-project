@@ -345,7 +345,7 @@ export async function syncDiscordDuels(client: Client): Promise<void> {
                     console.warn(`Removed unavailable Discord duel message ${row.message_id}.`);
                     continue;
                 }
-                console.error(`Failed to update Discord duel message ${row.message_id}:`, error);
+                console.error("Failed to update Discord duel message %s:", row.message_id, error);
             }
         }
         for (const row of await getDiscordPracticeMessages()) {
@@ -379,7 +379,7 @@ export async function syncDiscordDuels(client: Client): Promise<void> {
                     console.warn(`Removed unavailable Discord practice message ${row.messageId}.`);
                     continue;
                 }
-                console.error(`Failed to update Discord practice message ${row.messageId}:`, error);
+                console.error("Failed to update Discord practice message %s:", row.messageId, error);
             }
         }
     } finally {

@@ -22,7 +22,7 @@ export default {
         try {
             await command.execute(interaction);
         } catch (error) {
-            console.error(`Command ${interaction.commandName} failed:`, error);
+            console.error("Command %s failed:", interaction.commandName, error);
             if (interaction.deferred) {
                 await interaction.editReply({ content: "The command failed. Please try again." });
             } else if (!interaction.replied) {

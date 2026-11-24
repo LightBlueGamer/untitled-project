@@ -31,7 +31,7 @@ export default {
                     await publishWebsiteDiscordStats(client, membersByGuild);
                 }
             } catch (error) {
-                console.error(`Failed to refresh website member stats for guild ${guild.id}:`, error);
+                console.error("Failed to refresh website member stats for guild %s:", guild.id, error);
             }
         };
         const refreshMissingGuildMembers = async () => {
