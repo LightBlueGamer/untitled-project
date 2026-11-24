@@ -25,7 +25,7 @@ export async function processGuildReward(client: Client): Promise<boolean> {
             await member.roles.add(role, "Server leveling reward");
             await connection.query("DELETE FROM guild_level_role_queue WHERE reward_id = $1 AND user_id = $2", [job.reward_id, job.user_id]);
         } catch (error) {
-            console.error(`Could not grant server reward ${job.reward_id} to ${job.user_id}:`, error);
+            console.error("Could not grant server reward %s to %s:", job.reward_id, job.user_id, error);
             const message = error instanceof Error ? error.message.slice(0, 240) : "Unknown Discord error";
             await connection.query(`
                 UPDATE guild_level_role_queue SET attempts = attempts + 1, last_error = $3,

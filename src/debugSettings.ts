@@ -61,5 +61,5 @@ export function debugLog(topic: DebugTopic, _scope: string, message: string, con
         const entry = { timestamp: new Date().toISOString(), topic, message, ...context };
         console.log(`[debug:${topic}] ${JSON.stringify(entry)}`);
         await getCache().multi().lPush(logKey, JSON.stringify(entry)).lTrim(logKey, 0, maxLogs - 1).exec();
-    })().catch(error => console.error(`Failed to record ${topic} debug log:`, error));
+    })().catch(error => console.error("Failed to record debug log:", topic, error));
 }

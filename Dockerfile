@@ -1,4 +1,4 @@
-FROM node:26-alpine AS builder
+FROM node:27.0.0-alpha.0.1.1-alpine3.23 AS builder
 WORKDIR /app
 
 COPY package.json ./
@@ -7,7 +7,7 @@ RUN npm install
 COPY . .
 RUN npm run build
 
-FROM node:26-alpine
+FROM node:27.0.0-alpha.0.1.1-alpine3.23
 WORKDIR /app
 
 RUN apk add --no-cache font-dejavu
@@ -20,4 +20,7 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/private ./private
 
+RUN addgroup -S non-root && adduser -S -G non-root non-root \
+    && chown -R non-root:non-root /app
+USER non-root
 CMD ["node", "dist/index.js"]
