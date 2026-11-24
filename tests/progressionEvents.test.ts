@@ -15,6 +15,10 @@ vi.mock("../src/resources/lootboxes.js", async importOriginal => ({
     ...await importOriginal<typeof import("../src/resources/lootboxes.js")>(),
     lootboxDropChance: vi.fn(() => 0),
 }));
+vi.mock("../src/guildLevelStorage.js", () => ({
+    awardGuildMessageXp: vi.fn(),
+    getGuildLevelSettings: vi.fn(),
+}));
 
 import Player, { PlayerConflictError } from "../src/classes/Player.js";
 import messageEvent from "../src/bot/events/messageCreate.js";
@@ -22,6 +26,7 @@ import buttonEvent from "../src/bot/events/buttonInteraction.js";
 import { PrestigeBuffs } from "../src/resources/prestigeBuffs.js";
 import { getLootboxBonuses, savePlayerWithLootbox } from "../src/lootboxStorage.js";
 import { lootboxDropChance } from "../src/resources/lootboxes.js";
+import { awardGuildMessageXp, getGuildLevelSettings } from "../src/guildLevelStorage.js";
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -29,9 +34,56 @@ afterEach(() => {
     vi.unstubAllEnvs();
     diagnostics.debugLog.mockClear();
     diagnostics.isDebugEnabled.mockReset();
+    vi.mocked(awardGuildMessageXp).mockReset();
+    vi.mocked(getGuildLevelSettings).mockReset();
 });
 
 describe("progression events", () => {
+    test("awards and announces server progression independently of the global cooldown", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        const player = new Player("Test", "guild-level-player");
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        const save = vi.spyOn(player, "save").mockResolvedValue();
+        const send = vi.fn().mockResolvedValue({ delete: vi.fn() });
+        vi.mocked(awardGuildMessageXp).mockResolvedValueOnce({
+            player: { userId: player.id, level: 2, prestige: 0, experience: 0 },
+            awarded: 15, levelsGained: 1, prestiged: false,
+            settings: { enabled: true, channelId: "9", levelFormula: "10", messageFormula: "baseXp" },
+        }).mockResolvedValue(null);
+        const message = {
+            member: { id: player.id, user: { bot: false }, toString: () => "<@guild-level-player>" },
+            guildId: "123", guild: { id: "123", channels: { fetch: vi.fn().mockResolvedValue({ isSendable: () => true, send }) } },
+            client: {}, channel: { send: vi.fn() },
+        } as unknown as Message;
+        await messageEvent.execute(message);
+        await messageEvent.execute(message);
+        expect(awardGuildMessageXp).toHaveBeenCalledTimes(2);
+        expect(awardGuildMessageXp).toHaveBeenCalledWith("123", player.id, 15);
+        expect(save).toHaveBeenCalledOnce();
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("server level 2") }));
+    });
+
+    test("sends global message level-ups to the selected permanent channel", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        vi.mocked(awardGuildMessageXp).mockResolvedValue(null);
+        vi.mocked(getGuildLevelSettings).mockResolvedValue({ enabled: false, channelId: "9", levelFormula: "", messageFormula: "" });
+        const player = new Player("Test", "global-channel-player", { experience: 75 });
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        vi.spyOn(player, "save").mockResolvedValue();
+        const send = vi.fn().mockResolvedValue({ delete: vi.fn() });
+        const originalSend = vi.fn();
+        await messageEvent.execute({
+            member: { id: player.id, user: { bot: false }, toString: () => "<@global-channel-player>" },
+            guildId: "123", guild: { id: "123", channels: { fetch: vi.fn().mockResolvedValue({ isSendable: () => true, send }) } },
+            client: {}, channel: { send: originalSend },
+        } as unknown as Message);
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("leveled up") }));
+        expect(originalSend).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect((await send.mock.results[0].value).delete).not.toHaveBeenCalled();
+    });
     test("DMs the developer the saved reward once, not messages on cooldown", async () => {
         vi.useFakeTimers();
         vi.stubEnv("DEVELOPER_ID", "developer-dm");

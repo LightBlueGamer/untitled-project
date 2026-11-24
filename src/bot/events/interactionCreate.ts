@@ -9,7 +9,7 @@ export default {
         if (user.bot) return;
 
         const skipPlayerInitialization =
-            ((interaction.isChatInputCommand() || interaction.isAutocomplete()) && ["companion", "team", "debug", "skills", "profile", "leaderboard"].includes(interaction.commandName)) ||
+            ((interaction.isChatInputCommand() || interaction.isAutocomplete()) && ["companion", "team", "debug", "skills", "profile", "leaderboard", "server-level"].includes(interaction.commandName)) ||
             (interaction.isButton() && (interaction.customId.startsWith("practice:") || interaction.customId.startsWith("duel:") || interaction.customId.startsWith("companion_list:") || interaction.customId.startsWith("companion_catch:") || interaction.customId.startsWith("skills:") || interaction.customId.startsWith("leaderboard:") || interaction.customId.startsWith("equip_replace:")));
         if (!skipPlayerInitialization) await Player.get(user.id, client);
 

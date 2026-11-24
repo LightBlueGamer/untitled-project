@@ -3,6 +3,78 @@
 Updates are listed newest first. Each entry summarizes the features and changes
 introduced in that release.
 
+## Server admin page
+
+The Admin tab lists servers where the signed-in user owns the server or has
+Manage Server or Administrator permission, whether or not the bot has joined.
+Select a server
+icon to open its admin page; hover over an icon to see its name. Server access
+is checked again when the page loads. If the bot is not in the server, the
+page offers an invite for that server; refresh after adding it. The API needs
+`DISCORD_TOKEN` to check bot membership and `DISCORD_CLIENT_ID` to create the
+invite. Sign in again
+to grant Discord's server-list access if you signed in before this feature or
+if Discord access expires or is revoked. Discord access tokens are stored in the
+server-side Redis login session and removed with it on logout or expiry.
+
+### Server leveling
+
+On a server's Admin page, enable server leveling and save the settings. It is
+disabled by default and stores progress separately for each server and member;
+disabling it preserves existing progress. Eligible chat messages award server
+XP at most once per 30 seconds per member per server, independently of global
+XP, skills, companions and rewards. The default level curve matches the global
+curve. Server prestige happens automatically at level `10 * 2 ^ prestige`,
+resetting the server level and XP; it does not grant global prestige buffs.
+Use `/server-level profile` and `/server-level leaderboard` to view progress.
+Rebuild and restart the API and bot and run `npm run deploy:commands` to
+register the new command.
+
+Admins can set separate formulas for XP needed for the next server level and
+XP awarded per message. Both support `level`, `prestige`, decimal numbers,
+`+`, `-`, `*`, `/`, `^` and parentheses. The message formula also supports
+`baseXp`, an independent random integer from 15 to 40, and `random(X, Y)`,
+which chooses an integer between the inclusive integer bounds X and Y.
+Each random call is rolled when a message is awarded. Level requirements
+cannot use random values. Custom results round to the nearest integer;
+`default` for the level formula preserves the exact global curve. The reset
+buttons restore each default in the form; save to apply them. Previously saved
+formulas using `floor()` or `ceil()` remain usable unchanged, but new formulas
+cannot use them. Level requirements must be between 1 and
+`9007199254740991`, and message awards between 0 and 100000. Formulas are
+checked before saving and again for each award; a formula that becomes invalid
+at a later level prevents that award and is logged. Changing a formula keeps
+existing progress and applies the new curve on the next eligible message. An
+award that would advance more than 10,000 levels is rejected and logged.
+
+An optional announcement channel applies to both global and server level-ups,
+including global XP from scavenging, even if server leveling is disabled.
+Messages sent there are not automatically deleted. Without a selected channel,
+announcements go to the triggering channel and expire after 30 seconds. The
+channel selector includes text and announcement channels visible to the admin;
+the bot must also be able to send there. If sending to the configured channel
+fails, the bot logs the error and posts a permanent notice in the triggering
+channel instead.
+If announcement settings cannot be loaded, the bot also keeps the fallback
+message and reports the failure there.
+
+Server admins with Manage Roles can add any number of role rewards for an exact
+prestige, level, or both. The role must be below both the admin's and the bot's
+highest roles (the server owner is exempt from the admin hierarchy limit).
+Rewards and leaderboard controls are available after enabling and saving server
+leveling; disabling leveling preserves their existing data.
+Existing members currently matching a new reward are queued;
+future progression and manual increases queue crossed milestones. Queued grants
+are retried on failure and the page shows pending counts and errors. The bot
+needs Manage Roles and must outrank recipients and reward roles. Removing a
+reward, prestiging, or resetting progress does not remove roles already earned.
+Existing bot installations may need the Manage Roles permission added.
+
+The server leaderboard on the admin page allows users with Manage Roles to edit
+or reset lower-ranked members' server prestige, level, and XP. Edits reject stale
+values and cannot set XP at or above the next level requirement or a level at
+or above the prestige threshold. Editing a member does not change global progress.
+
 ## Windows administration desktop
 
 The optional administrator app connects to the Docker host over SSH to browse

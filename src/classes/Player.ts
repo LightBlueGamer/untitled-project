@@ -5,6 +5,7 @@ import { PrestigeBuff } from "../resources/prestigeBuffs.js";
 import { EffectOperation, getSkill, type MessageSkill, type MessageSkillReward, type Skill, SkillEffect } from "../resources/skills.js";
 import { loseCompanion, obtainCompanion, type OwnedCompanion } from "../companionStorage.js";
 import { applyCompanionBonuses, companionIdentity, getCompanion, type Companion } from "../resources/companions.js";
+import { globalLevelXp } from "../levelCurve.js";
 
 const equipmentSQL = `CASE WHEN jsonb_typeof(players.data->'equippedCompanions') = 'array'
     THEN players.data->'equippedCompanions'
@@ -285,16 +286,7 @@ export default class Player {
     }
 
     public xpForNextLevel(level: number): number {
-        if (level < 1) {
-            throw new Error('Level must be at least 1');
-        }
-
-        const baseRequirement = Math.floor(
-            25 +
-            15 * level +
-            50 * Math.pow(1.15, level - 1),
-        );
-        return baseRequirement * Math.ceil(level / 10);
+        return globalLevelXp(level);
     }
 
     public get experienceMultiplier(): number {

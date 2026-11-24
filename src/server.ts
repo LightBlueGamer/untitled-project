@@ -4,6 +4,7 @@ import casinoRouter from './api/casino.js'
 import { restoreLobbies } from './api/lobbies.js'
 import { authApiRouter, authRouter, discordOAuthCallback, requireDeveloper, requireLogin } from './auth.js'
 import developerRouter from './api/developer.js'
+import adminRouter from './api/admin.js'
 import { initDatabase, initRedis } from './database.js'
 import { tickAuctions } from './auctionStorage.js'
 import { tickBotShop } from './botShop.js'
@@ -24,10 +25,16 @@ app.use('/api', apiRouter)
 app.use('/api/auth', authApiRouter)
 app.use('/api/casino', express.json(), casinoRouter)
 app.use('/api/developer', requireDeveloper, express.json(), developerRouter)
+app.use('/api/admin', adminRouter)
 app.use('/auth', authRouter)
 
 app.get(['/developer', '/developer.html'], requireDeveloper, (_request, response) => {
     response.sendFile(join(projectRoot, 'private', 'developer.html'))
+})
+
+app.get(['/admin', '/admin.html', '/admin/:guildId'], requireLogin, (_request, response) => {
+    response.setHeader('Cache-Control', 'no-store')
+    response.sendFile(join(projectRoot, 'private', 'admin.html'))
 })
 
 const configuredRedirectUri = process.env.DISCORD_REDIRECT_URI

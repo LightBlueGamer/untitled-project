@@ -19,6 +19,7 @@ siteHeader.innerHTML = `
       <a id="battleTab" class="nav-link" href="/battle">Arena</a>
       <a id="casinoTab" class="nav-link" href="/casino">Casino</a>
       <a id="leaderboardTab" class="nav-link" href="/leaderboard">Leaderboard</a>
+      <a id="adminTab" class="nav-link" href="/admin">Admin</a>
       <a id="developerTab" class="nav-link hidden" href="/developer">Developer</a>
     </div>
   </nav>
@@ -41,6 +42,7 @@ const navLinks = {
   casino: siteHeader.querySelector('#casinoTab'),
   battle: siteHeader.querySelector('#battleTab'),
   wiki: siteHeader.querySelector('#wikiTab'),
+  admin: siteHeader.querySelector('#adminTab'),
   developer: siteHeader.querySelector('#developerTab')
 };
 
@@ -73,6 +75,8 @@ if (location.pathname === '/') {
   setNavCurrent('wiki');
 } else if (location.pathname.startsWith('/developer')) {
   setNavCurrent('developer');
+} else if (location.pathname === '/admin' || location.pathname === '/admin.html' || location.pathname.startsWith('/admin/')) {
+  setNavCurrent('admin');
 }
 
 // The ledger page swaps views in place instead of reloading.

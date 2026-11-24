@@ -54,7 +54,7 @@ describe("homepage statistics API", () => {
             totalBalance: "987654321012345678",
             totalExperience: "1234567890123456789",
             topPlayers: [{ id: "1", name: "<Adventurer>", prestige: 3, level: 20, balance: "999999999999999999" }],
-            inviteUrl: "https://discord.com/oauth2/authorize?client_id=client%20id&scope=bot%20applications.commands&permissions=84992",
+            inviteUrl: "https://discord.com/oauth2/authorize?client_id=client%20id&scope=bot%20applications.commands&permissions=268520448",
             userInstallUrl: "https://discord.com/oauth2/authorize?client_id=client%20id&scope=applications.commands&integration_type=1",
         });
         delete process.env.DISCORD_CLIENT_ID;

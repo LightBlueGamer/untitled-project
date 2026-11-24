@@ -149,6 +149,221 @@ body:before {
     overflow: hidden;
 }
 
+.admin-servers {
+    padding: 20px;
+}
+
+.admin-server-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.admin-server-icon {
+    display: grid;
+    place-items: center;
+    width: 80px;
+    height: 80px;
+    border: 2px solid var(--line);
+    border-radius: 50%;
+    background: var(--panel2);
+    color: var(--gold2);
+    font: bold 28px Arial, sans-serif;
+    text-decoration: none;
+    overflow: hidden;
+}
+
+.admin-server-icon:hover,
+.admin-server-icon:focus-visible {
+    border-color: var(--gold);
+    outline: 2px solid var(--gold);
+    outline-offset: 3px;
+}
+
+.admin-server-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.guild-settings {
+    display: grid;
+    gap: 10px;
+    max-width: 720px;
+    margin-top: 20px;
+}
+
+.guild-settings h2 {
+    margin: 0;
+    color: var(--gold2);
+}
+
+.guild-settings p {
+    margin: 0 0 8px;
+    color: var(--muted);
+}
+
+.guild-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+    cursor: pointer;
+}
+
+.guild-checkbox input {
+    position: absolute;
+    width: 44px;
+    height: 26px;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.guild-switch-track {
+    flex: 0 0 44px;
+    height: 26px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--panel2);
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.guild-switch-track span {
+    display: block;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 0.2s, background 0.2s;
+}
+
+.guild-checkbox input:checked + .guild-switch-track {
+    background: var(--gold);
+    border-color: var(--gold2);
+}
+
+.guild-checkbox input:checked + .guild-switch-track span {
+    transform: translateX(18px);
+    background: var(--bg);
+}
+
+.guild-checkbox input:focus-visible + .guild-switch-track {
+    outline: 2px solid var(--gold2);
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .guild-switch-track,
+    .guild-switch-track span {
+        transition: none;
+    }
+}
+
+.guild-formula-input {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.guild-formula-input input[type="text"] {
+    flex: 1 1 280px;
+    width: auto;
+}
+
+.guild-formula-input button {
+    flex: 0 0 auto;
+}
+
+.guild-management {
+    margin-top: 30px;
+}
+
+.guild-management fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.guild-management fieldset:disabled {
+    opacity: 0.6;
+}
+
+.guild-management h2 {
+    color: var(--gold2);
+    margin: 24px 0 8px;
+}
+
+.guild-management p {
+    color: var(--muted);
+}
+
+.guild-reward-list {
+    padding: 0;
+    list-style: none;
+}
+
+.guild-reward-list li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.guild-reward-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: end;
+}
+
+.guild-reward-form label {
+    display: grid;
+    gap: 6px;
+}
+
+.guild-management input,
+.guild-management select {
+    width: 100%;
+    min-width: 90px;
+    padding: 8px;
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+.guild-player-pages,
+.guild-player-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.guild-settings input[type="text"],
+.guild-settings select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel2);
+    color: var(--text);
+}
+
+.guild-settings button {
+    justify-self: start;
+}
+
 .developer-settings,
 .developer-logs {
     padding: 20px;

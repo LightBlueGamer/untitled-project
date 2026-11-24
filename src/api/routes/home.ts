@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { getCache, getPool } from "../../database.js";
 import { websiteDiscordStatsKey } from "../../websiteStats.js";
+import { botInviteUrl } from "../../discordInvite.js";
 
 const router = Router();
 const statsMaxAgeMs = 45 * 60 * 1000;
@@ -96,9 +97,7 @@ router.get("/", async (_request, response) => {
         }
 
         const clientId = process.env.DISCORD_CLIENT_ID;
-        const inviteUrl = clientId
-            ? `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(clientId)}&scope=bot%20applications.commands&permissions=84992`
-            : null;
+        const inviteUrl = botInviteUrl(clientId);
         const userInstallUrl = clientId
             ? `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(clientId)}&scope=applications.commands&integration_type=1`
             : null;
