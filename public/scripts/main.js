@@ -275,8 +275,8 @@ async function loadPlayers(fresh = false) {
 
 function statGroup(title, icon, stats) {
   return `<section class="overview-group">
-    <h4><span class="overview-icon" aria-hidden="true">${icon}</span>${title}</h4>
-    <dl>${stats.map(([label, value, symbol]) => `<div><dt><span class="overview-stat-icon" aria-hidden="true">${symbol}</span>${label}</dt><dd>${fmt(value)}</dd></div>`).join('')}</dl>
+    <h4><span class="overview-icon" aria-hidden="true">${esc(icon)}</span>${esc(title)}</h4>
+    <dl>${stats.map(([label, value, symbol]) => `<div><dt><span class="overview-stat-icon" aria-hidden="true">${esc(symbol)}</span>${esc(label)}</dt><dd>${fmt(value)}</dd></div>`).join('')}</dl>
   </section>`;
 }
 
@@ -579,8 +579,8 @@ async function loadProfileItems(id) {
         const ingredient = ingredients.has(item.key);
         const sellable = ownProfile && saleSettingsKnown && !(pins.protectItems && ingredient) && Number.isSafeInteger(item.price) && item.price > 0;
         const sellForm = sellable
-          ? `<form class="profile-sell-form" data-item="${esc(item.key)}" data-price="${item.price}">
-              <label>Quantity <input type="number" name="quantity" min="1" max="${item.quantity}" step="1" value="1" required></label>
+          ? `<form class="profile-sell-form" data-item="${esc(item.key)}" data-price="${esc(item.price)}">
+              <label>Quantity <input type="number" name="quantity" min="1" max="${esc(item.quantity)}" step="1" value="1" required></label>
               <button type="submit" class="btn">Sell for $${item.price.toLocaleString()} each</button>
             </form>`
           : '';
