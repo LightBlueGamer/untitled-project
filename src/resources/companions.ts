@@ -276,6 +276,10 @@ export function applyCompanionBonuses(amount: number, reward: CompanionReward, a
     return [...flat, ...multipliers].reduce((value, companion) => applyCompanionBonus(value, reward, companion), amount);
 }
 
+export function companionCirculationDivisor(quantity: number): number {
+    return 1 + quantity / 25;
+}
+
 export function companionSelectionWeights(
     circulation: readonly { key: string; quantity: string }[],
     active?: Companion | readonly Companion[],
@@ -290,7 +294,7 @@ export function companionSelectionWeights(
         [rarity, [Rarity.Common, Rarity.Uncommon].includes(rarity) ? 1 : boost]));
     const weights = raritySelectionWeights(entries.map(([key, companion]) => ({
         rarity: companion.rarity,
-        weight: 1 / (1 + (counts.get(key) ?? 0) / 100),
+        weight: 1 / companionCirculationDivisor(counts.get(key) ?? 0),
     })), multipliers);
     return entries.map(([key], index) => ({ key, weight: weights[index] }));
 }

@@ -294,7 +294,7 @@ export function calculateScavengeWeights(
     const individualWeights = candidates.map(({ key, item }) => {
         const weight = getScavengeWeight(item, equippedTools);
         const quantity = circulation.get(key) ?? 0;
-        return { rarity: item.rarity, weight: weight * Math.max(0.1, 1 / Math.sqrt(1 + quantity / 100)) };
+        return { rarity: item.rarity, weight: weight * Math.max(0.1, 1 / Math.sqrt(1 + quantity / 10)) };
     });
     return raritySelectionWeights(individualWeights, rarityMultipliers)
         .map(weight => weight * player.scavengeWeightMultiplier);
