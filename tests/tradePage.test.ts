@@ -21,6 +21,37 @@ class Element {
 }
 
 describe("trade page", () => {
+    test("shows a Vote Crate added by the other player instead of an undefined lootbox", async () => {
+        const nodes: Record<string, Element> = {};
+        const document = {
+            querySelector: (selector: string) => nodes[selector] ??= new Element(),
+            createElement: () => new Element(),
+        };
+        let offered = false;
+        let poll: () => void = () => { throw new Error("Polling was not initialized"); };
+        const fetch = vi.fn(async (path: string) => {
+            let data: object;
+            if (path === "/api/auth/me") data = { user: { id: "bob" } };
+            else if (path === "/api/trades") data = { trades: [], claims: [] };
+            else if (path === "/api/trades/inventory") data = { assets: [] };
+            else data = { trade: { id: "test", inviter: "alice", invitee: "bob", status: "active",
+                ready_a: false, ready_b: false, confirm_a: false, confirm_b: false, expires_at: "2030-01-01",
+                assets: offered ? [{ id: "1", owner_id: "alice", kind: "lootbox", key: "vote-42", quantity: 1,
+                    details: { kind: "vote", streak: 7, rarityMultiplier: 1.06 } }] : [] } };
+            return { ok: true, json: async () => data };
+        });
+        const context = createContext({ document, fetch, URL, location: { href: "http://localhost/trade?id=test" },
+            history: {}, setInterval: (callback: () => void) => { poll = callback; }, console });
+        runInContext(readFileSync("public/scripts/trade.js", "utf8"), context);
+        await vi.waitFor(() => expect(nodes["#tradeOffers"]?.children).toHaveLength(2));
+        offered = true;
+        poll();
+        await vi.waitFor(() => {
+            const theirOffer = nodes["#tradeOffers"].children[1];
+            expect(theirOffer.children[2].children[0].textContent).toBe("Vote Crate · rarity ×1.06 (offer #1)");
+        });
+    });
+
     test("keeps the selected asset through inventory reordering and clears it when removed", async () => {
         const nodes: Record<string, Element> = {};
         const document = {

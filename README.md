@@ -3,6 +3,27 @@
 Updates are listed newest first. Each entry summarizes the features and changes
 introduced in that release.
 
+## Website updates
+
+Open website tabs automatically refresh when deployed website files change,
+usually within 15 seconds (background tabs refresh when they become visible).
+This can interrupt an active game or discard unsaved form entries. The first
+deployment of this feature requires users to reload already-open tabs once.
+Rebuild and restart the API service to deploy website changes in Docker.
+Website assets are revalidated on reload so browsers receive the new files.
+
+## Starter base
+
+Every player has a private starter base, accessible from **Base** on the
+website after signing in. It holds up to 50 individual items, 50,000 money
+and five individual companions, separately from the player's inventory and
+wallet. Send and withdraw assets on the base page. Stored assets cannot be
+used, sold or traded until withdrawn; items must fit in the backpack on
+withdrawal. Sending a tool unequips it, and sending an equipped or team
+companion removes that copy from equipment or its team. Companion identity
+and traits are preserved. Finish or forfeit an active battle before storing
+companions. Rebuild and restart both the API and bot services.
+
 ## Top.gg voting rewards
 
 Each verified Top.gg vote gives a Vote Crate and a temporary boost to XP and

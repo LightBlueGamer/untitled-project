@@ -11,6 +11,7 @@ import teamsRouter from './routes/teams.js'
 import battlesRouter from './routes/battles.js'
 import duelsRouter from './routes/duels.js'
 import tradesRouter from './routes/trades.js'
+import baseRouter from './routes/base.js'
 
 const router = Router()
 
@@ -30,5 +31,6 @@ router.use('/teams', teamsRouter)
 router.use('/battles', battlesRouter)
 router.use('/duels', duelsRouter)
 router.use('/trades', tradesRouter)
+router.use('/base', baseRouter)
 
 export default router
