@@ -2315,6 +2315,48 @@ a.profile-collection-name:hover {
     margin-bottom: 18px;
 }
 
+.companion-wiki-selectors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.companion-wiki-selectors label {
+    display: grid;
+    gap: 6px;
+    flex: 0 1 190px;
+    max-width: 190px;
+    color: var(--muted);
+}
+
+.companion-wiki-selectors .search {
+    min-width: 0;
+    width: 100%;
+}
+
+.companion-wiki-artwork {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 18px 0;
+}
+
+.companion-wiki-artwork figure {
+    flex: 1 1 220px;
+    max-width: 360px;
+    margin: 0;
+}
+
+.companion-wiki-artwork figcaption {
+    margin-bottom: 8px;
+    color: var(--gold2);
+    font-weight: bold;
+}
+
+.companion-wiki-artwork .companion-portrait { margin-bottom: 0; }
+.companion-wiki-artwork p { color: var(--muted); }
+
 .companion-thumbnail {
     width: 52px;
     height: 52px;

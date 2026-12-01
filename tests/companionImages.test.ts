@@ -16,7 +16,7 @@ vi.mock("node:fs", async importOriginal => {
     return {
         ...fs,
         statSync: (path: string) => {
-            if (["/Sootsqueak.png", "/Sootsqueak_Male.png", "/Gold Sootsqueak.webp", "/Gold Sootsqueak_Male.png", "/Mossprout_Male.png", "/Coinling.png"].some(name => path.endsWith(name))) {
+            if (["/Sootsqueak.png", "/Sootsqueak_Male.png", "/Sootsqueak_Pregnant.png", "/Gold Sootsqueak.webp", "/Gold Sootsqueak_Male.png", "/Mossprout_Male.png", "/Coinling.png"].some(name => path.endsWith(name))) {
                 return { isFile: () => true, size: image.length, mtimeMs: 1 };
             }
             const error = new Error("Missing file") as NodeJS.ErrnoException;
@@ -24,9 +24,26 @@ vi.mock("node:fs", async importOriginal => {
             throw error;
         },
         readFileSync: (path: string, ...args: Parameters<typeof fs.readFileSync> extends [string, ...infer R] ? R : never[]) =>
-            typeof path === "string" && ["/Sootsqueak.png", "/Sootsqueak_Male.png", "/Gold Sootsqueak.webp", "/Gold Sootsqueak_Male.png", "/Mossprout_Male.png", "/Coinling.png"].some(name => path.endsWith(name))
+            typeof path === "string" && ["/Sootsqueak.png", "/Sootsqueak_Male.png", "/Sootsqueak_Pregnant.png", "/Gold Sootsqueak.webp", "/Gold Sootsqueak_Male.png", "/Mossprout_Male.png", "/Coinling.png"].some(name => path.endsWith(name))
                 ? image : fs.readFileSync(path, ...args),
     };
+});
+
+test("uses pregnant artwork only when available and keeps variant render caches separate", async () => {
+    expect(companionImage("sootsqueak", "F", true)?.path).toMatch(/\/Sootsqueak_Pregnant\.png$/);
+    expect(companionImage("sootsqueak~gold", "F", true)?.path).toMatch(/\/Sootsqueak_Pregnant\.png$/);
+    expect(companionImage("coinling", "F", true)).toBeUndefined();
+    expect(companionImageUrl("sootsqueak~silver", "F", true))
+        .toBe("/api/companions/image/sootsqueak~silver?gender=F&appearance=pregnant");
+    const normal = companionImageData("sootsqueak~silver", "F")?.attachment;
+    const pregnant = companionImageData("sootsqueak~silver", "F", true)?.attachment;
+    expect(pregnant).toBeInstanceOf(Buffer);
+    expect(pregnant).not.toBe(normal);
+    expect(companionImageData("sootsqueak~silver", "F", true)?.attachment).toBe(pregnant);
+    const pregnantAvif = (await companionAnimationData("sootsqueak~silver", "avif", "F", true))?.attachment;
+    const normalAvif = (await companionAnimationData("sootsqueak~silver", "avif", "F"))?.attachment;
+    expect(pregnantAvif).not.toBe(normalAvif);
+    expect((await companionAnimationData("sootsqueak~silver", "avif", "F", true))?.attachment).toBe(pregnantAvif);
 });
 
 import { companionAnimationData, companionImage, companionImageData, companionImageUrl, renderCompanionVariant } from "../src/resources/companionImages.js";
