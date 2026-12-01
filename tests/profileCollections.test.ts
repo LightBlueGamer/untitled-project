@@ -79,8 +79,9 @@ describe("profile collections", () => {
     test("Base tab is accessible on profiles, supports keyboard navigation, and survives reloads", async () => {
         const html = readFileSync("public/profile.html", "utf8");
         expect(html).toContain('id="profileTab-base" type="button" role="tab" aria-controls="profilePanel-base"');
-        expect(html).toContain('id="profilePanel-base" class="profile-panel profile-base panel hidden" role="tabpanel" aria-labelledby="profileTab-base"');
-        expect(html).toContain("<h3>Coming Soon</h3>");
+        expect(html).toContain('id="profilePanel-base" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-base"');
+        expect(html).toContain('id="baseDeposit"');
+        expect(html).toContain('id="baseWithdraw"');
         const values = new Map<string, string>();
         const storage = {
             getItem: vi.fn((key: string) => values.get(key) ?? null),
@@ -107,6 +108,18 @@ describe("profile collections", () => {
         keydown({ key: "ArrowLeft", preventDefault: vi.fn() });
         expect(reload.getNode("#profileTab-boosts").focus).toHaveBeenCalledOnce();
         expect(values.get("profile-tab:other")).toBe("boosts");
+    });
+
+    test("loads base storage only when its owner opens the profile tab", async () => {
+        const owner = createPage(vi.fn().mockResolvedValue(response([])), { id: "me" });
+        await runInContext("initializeAuth()", owner.context);
+        runInContext("window.loadProfileBase = () => { window.baseLoads = (window.baseLoads || 0) + 1 }; profileId = 'me'; selectProfileTab('base')", owner.context);
+        expect(runInContext("window.baseLoads", owner.context)).toBe(1);
+
+        const visitor = createPage(vi.fn().mockResolvedValue(response([])), { id: "visitor" });
+        await runInContext("initializeAuth()", visitor.context);
+        runInContext("window.loadProfileBase = () => { window.baseLoads = (window.baseLoads || 0) + 1 }; profileId = 'me'; selectProfileTab('base')", visitor.context);
+        expect(runInContext("window.baseLoads", visitor.context)).toBeUndefined();
     });
 
     test("remembers a clicked or keyboard-selected section across reloads, separately for each profile", async () => {

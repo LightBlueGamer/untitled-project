@@ -14,10 +14,10 @@ Website assets are revalidated on reload so browsers receive the new files.
 
 ## Starter base
 
-Every player has a private starter base, accessible from **Base** on the
-website after signing in. It holds up to 50 individual items, 50,000 money
+Every player has a private starter base, accessible from the **Base** tab on
+their profile after signing in. It holds up to 50 individual items, 50,000 money
 and five individual companions, separately from the player's inventory and
-wallet. Send and withdraw assets on the base page. Stored assets cannot be
+wallet. Send and withdraw assets from the profile tab. Stored assets cannot be
 used, sold or traded until withdrawn; items must fit in the backpack on
 withdrawal. Sending a tool unequips it, and sending an equipped or team
 companion removes that copy from equipment or its team. Companion identity

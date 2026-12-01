@@ -1,6 +1,7 @@
 const baseStatus = document.querySelector('#baseStatus');
 const baseCapacity = document.querySelector('#baseCapacity');
 const forms = { deposit: document.querySelector('#baseDeposit'), withdraw: document.querySelector('#baseWithdraw') };
+let baseLoaded = false;
 
 async function baseRequest(url, options) {
   const response = await fetch(url, { cache: 'no-store', ...options });
@@ -42,7 +43,20 @@ async function refreshBase() {
   populate(forms.withdraw, state.base);
 }
 
+window.loadProfileBase = async () => {
+  if (!baseStatus || !baseCapacity) return;
+  baseStatus.textContent = baseLoaded ? 'Refreshing your base…' : 'Loading your base…';
+  try {
+    await refreshBase();
+    baseLoaded = true;
+    baseStatus.textContent = '';
+  } catch (error) {
+    baseStatus.textContent = error.message;
+  }
+};
+
 Object.entries(forms).forEach(([direction, form]) => {
+  if (!form) return;
   form.elements.asset.addEventListener('change', () => { form.elements.quantity.value = '1'; });
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -70,5 +84,3 @@ Object.entries(forms).forEach(([direction, form]) => {
     }
   });
 });
-
-void refreshBase().catch(error => { baseStatus.textContent = error.message; });

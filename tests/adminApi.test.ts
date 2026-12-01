@@ -2,11 +2,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import express from "express";
 import type { Server } from "node:http";
 
-const cache = vi.hoisted(() => ({ get: vi.fn(), getDel: vi.fn(), set: vi.fn() }));
+const cache = vi.hoisted(() => ({ get: vi.fn(), getDel: vi.fn(), set: vi.fn(), expire: vi.fn() }));
 const database = vi.hoisted(() => ({ query: vi.fn(), connect: vi.fn() }));
 vi.mock("../src/database.js", () => ({ getCache: () => cache, getPool: () => database }));
 
-import { authApiRouter, authRouter, discordOAuthCallback } from "../src/auth.js";
+import { authApiRouter, authRouter, discordOAuthCallback, refreshSession } from "../src/auth.js";
 import adminRouter from "../src/api/admin.js";
 
 const realFetch = globalThis.fetch;
@@ -16,6 +16,7 @@ let base: string;
 
 beforeAll(async () => {
     const app = express();
+    app.use(refreshSession);
     app.use("/auth", authRouter);
     app.use("/api/auth", authApiRouter);
     app.use("/api/admin", adminRouter);
@@ -39,6 +40,7 @@ beforeEach(() => {
     cache.get.mockReset().mockResolvedValue(null);
     cache.getDel.mockReset().mockResolvedValue("1");
     cache.set.mockReset().mockResolvedValue("OK");
+    cache.expire.mockReset().mockResolvedValue(true);
     database.query.mockReset().mockResolvedValue({ rows: [] });
     database.connect.mockReset();
 });
@@ -54,6 +56,18 @@ function login(token?: string) {
 }
 
 describe("server admin", () => {
+    test("extends an active login when the session is used", async () => {
+        login();
+        const response = await realFetch(`${base}/api/auth/me`, { headers: { cookie } });
+
+        expect(cache.expire).toHaveBeenCalledWith(
+            `login-session:${"a".repeat(43)}`,
+            7 * 24 * 60 * 60,
+        );
+        expect(response.headers.get("set-cookie")).toContain("Max-Age=604800");
+        expect((await response.json()).user).toEqual({ id: "1", username: "test", displayName: "Test" });
+    });
+
     test("requests guild access and keeps the token out of the public session", async () => {
         const start = await realFetch(`${base}/auth/discord`, { redirect: "manual" });
         const authorization = new URL(start.headers.get("location")!);

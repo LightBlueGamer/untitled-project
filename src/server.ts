@@ -2,7 +2,7 @@ import express from 'express'
 import apiRouter from './api/router.js'
 import casinoRouter from './api/casino.js'
 import { restoreLobbies } from './api/lobbies.js'
-import { authApiRouter, authRouter, discordOAuthCallback, requireDeveloper, requireLogin } from './auth.js'
+import { authApiRouter, authRouter, discordOAuthCallback, refreshSession, requireDeveloper, requireLogin } from './auth.js'
 import developerRouter from './api/developer.js'
 import adminRouter from './api/admin.js'
 import { initDatabase, initRedis } from './database.js'
@@ -26,6 +26,8 @@ const app = express()
 const projectRoot = resolve(__dirname, '..')
 const port = Number(process.env.PORT) || 3000
 const website = websiteAssets(projectRoot)
+
+app.use(refreshSession)
 
 app.get('/api/site-version', async (_request, response) => {
     response.setHeader('Cache-Control', 'no-store')
@@ -133,9 +135,8 @@ app.get('/auction', async (_request, response) => { await website.sendPage(respo
 app.get('/trade', requireLogin, async (_request, response) => {
     await website.sendPage(response, join(projectRoot, 'public', 'trade.html'))
 })
-app.get('/base.html', (request, response) => response.redirect(301, `/base${request.url.slice(request.path.length)}`))
-app.get('/base', requireLogin, async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'base.html'))
+app.get(['/base.html', '/base'], (_request, response) => {
+    response.redirect(302, '/profile?view=profile&tab=base')
 })
 
 app.get('/', async (request, response) => {
