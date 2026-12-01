@@ -1,14 +1,74 @@
 import { describe, expect, test } from "vitest";
 import {
     applyCompanionBonus,
+    companionMaleChance,
+    companionPotentialStats,
     companionSelectionWeights,
     companions,
     getCompanion,
+    rollCompanionTraits,
 } from "../src/resources/companions.js";
 import { Rarity, rarityWeights } from "../src/resources/rarities.js";
 import { createAdditionalCompanions } from "../src/resources/additionalCompanions.js";
 
 describe("companion catalog", () => {
+    test("Potential adjusts stats independently after variant scaling and rejects invalid values", () => {
+        const stats = { HP: 100, DMG: 25, DEF: 30, SPD: 40, CRIT: 5 };
+        const minimum = { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 };
+        expect(companionPotentialStats(stats, minimum)).toEqual(stats);
+        const potential = { HP: 31, DMG: 11, DEF: 21, SPD: 6, CRIT: 31 };
+        expect(companionPotentialStats(stats, potential)).toEqual({ HP: 130, DMG: 28, DEF: 36, SPD: 42, CRIT: 7 });
+        const gold = getCompanion("mossprout~gold")!.stats;
+        expect(companionPotentialStats(gold, { ...minimum, HP: 31 }).HP).toBe(73);
+        for (const invalid of [0, 32, 2.5, NaN, Infinity]) {
+            expect(() => companionPotentialStats(stats, { ...minimum, DEF: invalid })).toThrow("Invalid DEF Potential");
+        }
+    });
+
+    test("rolls independent traits across the potential range", () => {
+        const rolls = [0, 0, 0.3, 0.5, 0.89, 0.999999];
+        const traits = rollCompanionTraits("mossprout", () => {
+            const value = rolls.shift();
+            if (value === undefined) throw new Error("Unexpected roll");
+            return value;
+        });
+        expect(traits).toEqual({ gender: "M", potential: { HP: 1, DMG: 2, DEF: 3, SPD: 8, CRIT: 31 } });
+        expect(rollCompanionTraits("mossprout", () => 0.5).gender).toBe("F");
+        for (const invalid of [-1, 1, NaN, Infinity]) {
+            expect(() => rollCompanionTraits("mossprout", () => invalid)).toThrow("Invalid companion trait roll");
+        }
+    });
+
+    test("uses each species' gender odds, including variants and rare genders", () => {
+        for (const [key, chance] of [
+            ["mossprout", 0.5], ["bramblebee", 0.1], ["runesphinx", 0.25],
+            ["prismoth", 0.75], ["coinling", 0.9], ["dawnphoenix", 0.01], ["originwyrm", 0.99],
+        ] as const) {
+            expect(companionMaleChance(key)).toBe(chance);
+            expect(companionMaleChance(`${key}~gold`)).toBe(chance);
+            expect(rollCompanionTraits(key, () => chance - 0.001).gender).toBe("M");
+            expect(rollCompanionTraits(key, () => chance).gender).toBe("F");
+        }
+        expect(() => rollCompanionTraits("missing")).toThrow("Unknown companion");
+    });
+
+    test("potential values above 10 are rare while all values remain possible", () => {
+        const counts = Array<number>(32).fill(0);
+        const samples = 100_000;
+        for (let i = 0; i < samples; i++) {
+            let calls = 0;
+            const traits = rollCompanionTraits("mossprout", () => calls++ === 0 ? 0 : (i + 0.5) / samples);
+            counts[traits.potential.HP]++;
+        }
+        const above10 = counts.slice(11).reduce((sum, count) => sum + count, 0) / samples;
+        expect(above10).toBeGreaterThan(0.05);
+        expect(above10).toBeLessThan(0.06);
+        for (let value = 1; value <= 31; value++) {
+            expect(counts[value]).toBeGreaterThan(0);
+            if (value > 1) expect(counts[value]).toBeLessThanOrEqual(counts[value - 1]);
+        }
+    });
+
     test("provides unique creatures with valid stats, bonuses, rarities and weights", () => {
         const values = Object.values(companions);
         expect(values.length).toBe(164);

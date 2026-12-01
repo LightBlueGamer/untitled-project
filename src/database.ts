@@ -9,6 +9,9 @@ import { initializeBotShop } from "./botShop.js";
 import { initializeHouseLearns } from "./houseLearnsStorage.js";
 import { initializeCompanionBattles } from "./companionBattleStorage.js";
 import { initializeCompanionDuels } from "./companionDuelStorage.js";
+import { initializeCompanionInstances } from "./companionInstances.js";
+import { initializeVoteStorage } from "./voteStorage.js";
+import { initializeTradeStorage } from "./tradeStorage.js";
 
 const databaseUrl = process.env.POSTGRES_URL;
 const redisUrl = process.env.REDIS_URL;
@@ -133,8 +136,11 @@ export async function initDatabase(): Promise<void> {
     await initializeCompanionDuels();
     await initializeItemStorage();
     await initializeAuctionStorage();
+    await initializeCompanionInstances();
+    await initializeTradeStorage();
     await initializeBotShop();
     await initializeHouseLearns();
+    await initializeVoteStorage();
 }
 
 export const redisClient: RedisClientType = createClient({

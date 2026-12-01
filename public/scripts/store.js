@@ -24,6 +24,7 @@ async function loadMarket() {
     document.querySelector('#marketListings').innerHTML = auctions.length ? auctions.map(auction => {
       const promoted = auction.promotion_ends_at && new Date(auction.promotion_ends_at) > new Date();
       return `<article class="market-card${promoted ? ' promoted' : ''}">${promoted ? '<span class="market-promotion">✦ Promoted</span>' : ''}
+        ${auction.asset.imageUrl ? `<img class="companion-card-image" src="${escapeMarket(auction.asset.imageUrl)}" alt="" loading="lazy">` : ''}
         <h3><a href="/auction?id=${encodeURIComponent(auction.id)}">${escapeMarket(auction.title)}</a></h3>
         <p>${escapeMarket(auction.asset.quantity)} × ${escapeMarket(auction.asset.name)} · ${escapeMarket(auction.asset.kind)}</p>
         <p>${auction.high_bid ? 'Current bid' : 'Starting bid'}: <strong>$${marketMoney(auction.high_bid || auction.starting_price)}</strong></p>
@@ -47,10 +48,21 @@ async function loadAccount() {
       `<li>${escapeMarket(note.message)}${note.read_at ? '' : ' · New'}</li>`).join('')}</ul>` : '<p>No auction notifications.</p>';
     const select = document.querySelector('#listingAsset');
     select.innerHTML = inventory.assets.length ? inventory.assets.map((asset, index) =>
-      `<option value="${index}">${escapeMarket(asset.name)} (${escapeMarket(asset.kind)} · ${escapeMarket(asset.quantity)} owned)</option>`).join('') : '<option value="">No eligible assets</option>';
+      `<option value="${index}">${escapeMarket(asset.name)} (${escapeMarket(asset.kind)} · ${asset.instanceId
+        ? `#${escapeMarket(asset.instanceId)} · ${escapeMarket(asset.traits.gender)} · ${Object.entries(asset.traits.potential).map(([stat, value]) => `${escapeMarket(stat)} ${escapeMarket(value)}`).join(' / ')}`
+        : `${escapeMarket(asset.quantity)} owned`})</option>`).join('') : '<option value="">No eligible assets</option>';
     select.assets = inventory.assets;
+    updateListingQuantity();
   } catch (error) { marketStatus.textContent = `Could not load your auction account. ${error.message}`; }
 }
+function updateListingQuantity() {
+  const select = document.querySelector('#listingAsset');
+  const quantity = document.querySelector('#listingQuantity');
+  const asset = select.value === '' ? null : select.assets?.[Number(select.value)];
+  quantity.max = asset?.instanceId ? '1' : '1000000';
+  if (asset?.instanceId) quantity.value = '1';
+}
+document.querySelector('#listingAsset').addEventListener('change', updateListingQuantity);
 document.querySelector('#listingForm').addEventListener('submit', async event => {
   event.preventDefault();
   const select = document.querySelector('#listingAsset');
@@ -59,7 +71,7 @@ document.querySelector('#listingForm').addEventListener('submit', async event =>
   const button = event.submitter;
   button.disabled = true;
   try {
-    const listing = await marketRequest('', { kind: asset.kind, key: asset.key,
+    const listing = await marketRequest('', { kind: asset.kind, key: asset.key, ...(asset.instanceId ? { instanceId: asset.instanceId } : {}),
       quantity: Number(document.querySelector('#listingQuantity').value), title: document.querySelector('#listingTitle').value,
       description: document.querySelector('#listingDescription').value, price: Number(document.querySelector('#listingPrice').value),
       hours: Number(document.querySelector('#listingHours').value) });
@@ -147,7 +159,7 @@ async function loadShopHistory() {
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
     document.querySelector('#shopHistoryPurchases').innerHTML = data.entries.length ? data.entries.map(item => `<li class="shop-purchase">
       <span class="shop-purchase-icon" aria-hidden="true">◆</span>
-      <div class="shop-purchase-main"><strong><a href="/leaderboard?id=${encodeURIComponent(item.player_id)}">${escapeMarket(item.player_name)}</a> purchased
+      <div class="shop-purchase-main"><strong><a href="/profile?id=${encodeURIComponent(item.player_id)}">${escapeMarket(item.player_name)}</a> purchased
       <a href="/item?key=${encodeURIComponent(item.item_key)}">${escapeMarket(item.name)}</a></strong>
       <span>${marketMoney(item.quantity)} × $${marketMoney(item.unit_price)} each</span></div>
       <div class="shop-purchase-meta"><strong>$${marketMoney(item.total_price)}</strong>

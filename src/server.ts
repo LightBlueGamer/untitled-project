@@ -10,6 +10,9 @@ import { tickAuctions } from './auctionStorage.js'
 import { tickBotShop } from './botShop.js'
 import { recoverHouseLearns, tickHouseLearns } from './houseLearnsStorage.js'
 import { tickCompanionDuels } from './companionDuelStorage.js'
+import { profilePages } from './profilePages.js'
+import votesRouter from './api/votes.js'
+import { tickTrades } from './tradeStorage.js'
 
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -21,6 +24,7 @@ const app = express()
 const projectRoot = resolve(__dirname, '..')
 const port = Number(process.env.PORT) || 3000
 
+app.use('/api/topgg/vote', votesRouter)
 app.use('/api', apiRouter)
 app.use('/api/auth', authApiRouter)
 app.use('/api/casino', express.json(), casinoRouter)
@@ -118,17 +122,15 @@ app.get('/wiki', (_request, response) => {
     response.sendFile(join(projectRoot, 'public', 'wiki.html'))
 })
 
-app.get('/leaderboard.html', (request, response) => {
-    response.redirect(301, `/leaderboard${request.url.slice(request.path.length)}`)
-})
-
-app.get('/leaderboard', (_request, response) => {
-    response.sendFile(join(projectRoot, 'public', 'leaderboard.html'))
-})
+app.use(profilePages(projectRoot))
 
 app.get('/store.html', (request, response) => response.redirect(301, `/store${request.url.slice(request.path.length)}`))
 app.get('/store', (_request, response) => response.sendFile(join(projectRoot, 'public', 'store.html')))
 app.get('/auction', (_request, response) => response.sendFile(join(projectRoot, 'public', 'auction.html')))
+app.get('/trade', requireLogin, (_request, response) => {
+    response.setHeader('Cache-Control', 'no-store')
+    response.sendFile(join(projectRoot, 'public', 'trade.html'))
+})
 
 app.get('/', (request, response) => {
     if (['id', 'view', 'authError'].some(key => key in request.query)) {
@@ -149,6 +151,7 @@ async function startServer(): Promise<void> {
     await restoreLobbies()
     await tickAuctions()
     await tickBotShop()
+    await tickTrades()
     setInterval(() => {
         void tickAuctions().catch(error => console.error('Auction maintenance failed:', error))
     }, 60_000).unref()
@@ -161,6 +164,9 @@ async function startServer(): Promise<void> {
     setInterval(() => {
         void tickCompanionDuels().catch(error => console.error('Companion duel maintenance failed:', error))
     }, 5_000).unref()
+    setInterval(() => {
+        void tickTrades().catch(error => console.error('Trade maintenance failed:', error))
+    }, 60_000).unref()
 
     app.listen(port, () => {
         console.log(`Server listening on http://localhost:${port}`)

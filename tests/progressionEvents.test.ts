@@ -19,6 +19,9 @@ vi.mock("../src/guildLevelStorage.js", () => ({
     awardGuildMessageXp: vi.fn(),
     getGuildLevelSettings: vi.fn(),
 }));
+vi.mock("../src/voteStorage.js", () => ({
+    getVoteMultiplier: vi.fn(async () => 1),
+}));
 
 import Player, { PlayerConflictError } from "../src/classes/Player.js";
 import messageEvent from "../src/bot/events/messageCreate.js";
@@ -27,6 +30,7 @@ import { PrestigeBuffs } from "../src/resources/prestigeBuffs.js";
 import { getLootboxBonuses, savePlayerWithLootbox } from "../src/lootboxStorage.js";
 import { lootboxDropChance } from "../src/resources/lootboxes.js";
 import { awardGuildMessageXp, getGuildLevelSettings } from "../src/guildLevelStorage.js";
+import { getVoteMultiplier } from "../src/voteStorage.js";
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -39,6 +43,21 @@ afterEach(() => {
 });
 
 describe("progression events", () => {
+    test("applies an active vote boost to saved message rewards", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        vi.mocked(getVoteMultiplier).mockResolvedValueOnce(1.2);
+        const player = new Player("Test", "vote-boost-player");
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        vi.spyOn(player, "save").mockResolvedValue();
+        await messageEvent.execute({
+            member: { id: player.id, user: { bot: false } }, client: {}, channel: { send: vi.fn() },
+        } as unknown as Message);
+        expect(player.experience).toBe(18);
+        expect(player.balance).toBe(60);
+        expect(getVoteMultiplier).toHaveBeenCalledWith(player.id);
+    });
+
     test("awards and announces server progression independently of the global cooldown", async () => {
         vi.useFakeTimers();
         vi.spyOn(Math, "random").mockReturnValue(0);

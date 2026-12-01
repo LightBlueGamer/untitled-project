@@ -104,6 +104,9 @@ export async function getItemCirculation(client: Pick<PoolClient, "query"> = get
             SELECT asset->>'key' AS item_key, (asset->>'quantity')::bigint AS quantity
             FROM auction_claims WHERE claimed_at IS NULL AND asset->>'kind' = 'item'
             UNION ALL
+            SELECT key AS item_key, quantity::bigint AS quantity
+            FROM trade_assets WHERE kind='item' AND status IN ('offer','claim')
+            UNION ALL
             SELECT COALESCE(s.backpack_key, 'small_pouch') AS item_key, 1::bigint AS quantity
             FROM players p LEFT JOIN player_scavenge_state s ON s.player_id = p.id
         ) inventory GROUP BY item_key`,

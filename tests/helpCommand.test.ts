@@ -21,6 +21,8 @@ describe("help command", () => {
             "Companions",
             "Scavenging",
             "Lootboxes",
+            "Trading",
+            "Voting",
         ]);
     });
 

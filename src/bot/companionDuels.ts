@@ -25,7 +25,7 @@ function control(id: string, label: string, style = ButtonStyle.Secondary, disab
 
 function boardSide(name: string, label: string, active: Battler, activeSlot: number, roster: (Battler | null)[]): BattleBoardSide {
     return {
-        name, label, active: { name: active.name, hp: active.hp, maxHp: active.maxHp, stamina: active.stamina }, activeSlot,
+        name, label, active: { key: active.key, gender: active.gender, name: active.name, hp: active.hp, maxHp: active.maxHp, stamina: active.stamina }, activeSlot,
         roster: roster.map(member => member ? { name: member.name, hp: member.hp, maxHp: member.maxHp } : null),
     };
 }

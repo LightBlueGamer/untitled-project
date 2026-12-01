@@ -12,7 +12,10 @@ vi.mock("../src/database.js", () => ({
 vi.mock("../src/classes/Player.js", () => ({ default: { invalidate: mocks.invalidate } }));
 
 import { initializeCompanionStorage } from "../src/companionStorage.js";
-import { initializeCompanionBattles, startBattle } from "../src/companionBattleStorage.js";
+import { initializeAuctionStorage } from "../src/auctionStorage.js";
+import { initializeCompanionInstances, renameCompanionInstance } from "../src/companionInstances.js";
+import { getIndividualCompanionTeam } from "../src/teamStorage.js";
+import { initializeCompanionBattles, startBattle, updateBattle } from "../src/companionBattleStorage.js";
 import {
     acceptDuelChallenge, cancelDuelChallenge, createDuelChallenge, getDiscordDuelMessages, getDiscordDuelViews,
     getDuel, getDuelStatus, initializeCompanionDuels, joinDuelQueue, removeDiscordDuelMessage, searchDuelPlayers,
@@ -35,6 +38,7 @@ describe.skipIf(!databaseUrl)("companion PvP with PostgreSQL", () => {
         await initializeCompanionStorage();
         await initializeCompanionBattles();
         await initializeCompanionDuels();
+        await initializeAuctionStorage();
     });
     beforeEach(async () => {
         await mocks.pool!.query(`TRUNCATE companion_duel_discord_messages, companion_duels, companion_duel_challenges, companion_duel_queue,
@@ -47,6 +51,8 @@ describe.skipIf(!databaseUrl)("companion PvP with PostgreSQL", () => {
             ('one','mossprout',1),('one','coinling',1),('two','sparkit',1),('two','pebblepup',1),('three','mossprout',1)`);
         await mocks.pool!.query(`INSERT INTO player_companion_teams (player_id,members) VALUES
             ('one',ARRAY['mossprout','coinling']),('two',ARRAY['sparkit','pebblepup']),('three',ARRAY['mossprout'])`);
+        await mocks.pool!.query("DROP TABLE IF EXISTS companion_team_instances, companion_instances, companion_migrations");
+        await initializeCompanionInstances();
         mocks.invalidate.mockClear();
     });
     afterAll(async () => {
@@ -67,6 +73,23 @@ describe.skipIf(!databaseUrl)("companion PvP with PostgreSQL", () => {
         const match = await acceptDuelChallenge("two", invitation.id);
         return match;
     }
+
+    test("new PvE and PvP snapshots use the selected copy's name and Potential without changing active battles", async () => {
+        const [copy] = await getIndividualCompanionTeam("one");
+        await mocks.pool!.query("UPDATE companion_instances SET hp=31,dmg=1,def=1,spd=1,crit=1 WHERE id=$1", [copy.id]);
+        expect(await renameCompanionInstance("one", copy.id, "Sprout")).toBe(true);
+        const practice = await startBattle("one");
+        expect(practice.battle.player.team[0]).toMatchObject({
+            instanceId: copy.id, name: "Sprout", hp: 59, maxHp: 59, stats: { HP: 59, DMG: 12, DEF: 18, SPD: 16, CRIT: 3 },
+        });
+        await updateBattle("one", practice.id, 0, "forfeit");
+        const match = await challenge();
+        const before = (await getDuel("one", match.id)).battle.player.team[0];
+        expect(before).toMatchObject({ instanceId: copy.id, name: "Sprout", hp: 59, stats: { HP: 59 } });
+        await renameCompanionInstance("one", copy.id, "New name");
+        await mocks.pool!.query("UPDATE companion_instances SET hp=1 WHERE id=$1", [copy.id]);
+        expect((await getDuel("one", match.id)).battle.player.team[0]).toEqual(before);
+    });
 
     test("finds other players by name or ID without exposing the searching player", async () => {
         await mocks.pool!.query(`INSERT INTO players (id,data) VALUES ('unique-123','{}')`);

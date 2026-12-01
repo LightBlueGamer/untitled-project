@@ -9,6 +9,21 @@ import { companionSpecials } from "../src/resources/companionSpecials.js";
 const noCrit = (max: number) => max - 1;
 
 describe("companion practice battles", () => {
+    test("individual names, IDs and Potential are snapshotted into both battle modes", () => {
+        const copy = { id: "123", key: "mossprout~gold", gender: "M" as const,
+            nickname: "Sprout", potential: { HP: 31, DMG: 11, DEF: 1, SPD: 1, CRIT: 1 } };
+        const practice = newCompanionBattle([copy], () => 0);
+        const duel = newCompanionDuel([copy], [{ ...copy, id: "456", nickname: "Opponent" }]);
+        for (const member of [practice.player.team[0], duel.player.team[0], duel.bot.team[0]]) {
+            expect(member).toMatchObject({ stats: { HP: 73, DMG: 17 }, hp: 73, maxHp: 73 });
+        }
+        expect(practice.player.team[0]).toMatchObject({ instanceId: "123", name: "Sprout" });
+        expect(duel.bot.team[0]).toMatchObject({ instanceId: "456", name: "Opponent" });
+        copy.nickname = "Changed";
+        copy.potential.HP = 1;
+        expect(practice.player.team[0]).toMatchObject({ name: "Sprout", maxHp: 73 });
+    });
+
     test("resolves both players' actual teams while keeping unseen companions hidden for each side", () => {
         const battle = newCompanionDuel(["mossprout", "coinling"], ["sparkit", "pebblepup"]);
         const firstView = companionDuelView(battle, "player", { id: "two", name: "Two" });

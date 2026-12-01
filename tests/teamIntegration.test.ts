@@ -16,8 +16,10 @@ vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.user }));
 import { initializeCompanionStorage, loseCompanion, obtainCompanion } from "../src/companionStorage.js";
 import { initializeItemStorage } from "../src/itemStorage.js";
 import { createAuction, initializeAuctionStorage } from "../src/auctionStorage.js";
-import { changeCompanionTeam, getCompanionTeam } from "../src/teamStorage.js";
+import { changeCompanionTeam, getCompanionTeam, getIndividualCompanionTeam } from "../src/teamStorage.js";
+import { companionPotentialStats, getCompanion } from "../src/resources/companions.js";
 import teamRouter from "../src/api/routes/teams.js";
+import { createCompanionInstance, initializeCompanionInstances } from "../src/companionInstances.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const integration = databaseUrl ? describe : describe.skip;
@@ -36,6 +38,7 @@ integration("companion teams with PostgreSQL", () => {
         await initializeCompanionStorage();
         await initializeItemStorage();
         await initializeAuctionStorage();
+        await initializeCompanionInstances();
         await mocks.pool.query(`INSERT INTO players (id, data) VALUES
             ('owner', '{"name":"Owner","balance":1000}'), ('copies', '{"name":"Copies","balance":1000}'),
             ('full', '{"name":"Full","balance":1000}')`);
@@ -80,13 +83,22 @@ integration("companion teams with PostgreSQL", () => {
         expect(await response.json()).toMatchObject({ capacity: 5, members: [
             { slot: 1, key: "mossprout", name: "Mossprout" },
             { slot: 2, key: "mossprout", name: "Mossprout" },
-            { slot: 3, key: "mossprout~gold", name: "Gold Mossprout", stats: { HP: 56 } },
+            { slot: 3, key: "mossprout~gold", name: "Gold Mossprout" },
         ] });
+        const gold = (await getIndividualCompanionTeam("owner"))[2];
+        expect((await (await fetch(`${url}/owner`)).json()).members[2].stats)
+            .toEqual(companionPotentialStats(getCompanion(gold.key)!.stats, gold.potential));
         expect(await getCompanionTeam("copies")).toEqual([]);
         expect((await post({ action: "remove", key: "mossprout~gold", slot: 2 })).status).toBe(409);
         expect((await post({ action: "remove", key: "mossprout", slot: 2 })).status).toBe(200);
         expect(await getCompanionTeam("owner")).toEqual(["mossprout", "mossprout~gold"]);
         await mocks.pool!.query("INSERT INTO player_companions (player_id, companion_key, quantity) VALUES ('owner', 'retired_companion', 1)");
+        const client = await mocks.pool!.connect();
+        try {
+            await createCompanionInstance(client, "retired_companion", { playerId: "owner" });
+        } finally {
+            client.release();
+        }
         expect((await post({ action: "add", key: "retired_companion" })).status).toBe(200);
         expect(await (await fetch(`${url}/owner`)).json()).toMatchObject({
             members: [{}, {}, { key: "retired_companion", name: null, stats: null }],
@@ -103,6 +115,29 @@ integration("companion teams with PostgreSQL", () => {
         const full = await Promise.all(Array.from({ length: 10 }, () => changeCompanionTeam("full", { action: "add", key: "sparkit" })));
         expect(full.filter(result => result === "added")).toHaveLength(5);
         expect(full.filter(result => result === "full")).toHaveLength(5);
+    });
+
+    test("API adds the requested individual copy to a team", async () => {
+        await mocks.pool!.query(`INSERT INTO players (id,data) VALUES ('selector','{"name":"Selector"}')`);
+        await obtainCompanion("selector", "sparkit");
+        await obtainCompanion("selector", "sparkit");
+        const copies = await mocks.pool!.query<{ id: string }>(
+            "SELECT id::text FROM companion_instances WHERE player_id='selector' ORDER BY id",
+        );
+        mocks.user = { id: "selector" };
+        try {
+            const response = await fetch(url, {
+                method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+                body: JSON.stringify({ action: "add", key: "sparkit", instanceId: copies.rows[1].id }),
+            });
+            expect(response.status).toBe(200);
+            const team = await mocks.pool!.query<{ id: string }>(
+                "SELECT instance_id::text AS id FROM companion_team_instances WHERE player_id='selector'",
+            );
+            expect(team.rows).toEqual([{ id: copies.rows[1].id }]);
+        } finally {
+            mocks.user = { id: "owner" };
+        }
     });
 
     test("prevents losing or listing copies needed by the team and allows excess copies to be traded", async () => {

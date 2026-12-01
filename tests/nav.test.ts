@@ -39,7 +39,7 @@ describe("shared navigation", () => {
     test("shows account actions and retains the current page and shop alert", async () => {
         const { header, nodes, context, fetch } = setup({
             enabled: true, user: { displayName: "Adventurer" }, isDeveloper: true,
-        });
+        }, "/profile");
         await runInContext("authReady", context);
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/bot-shop/alert", { cache: "no-store" }));
         await vi.waitFor(() => expect(nodes.get("#shopRestockAlert")!.classList.toggle).toHaveBeenCalledWith("hidden", false));
@@ -49,22 +49,17 @@ describe("shared navigation", () => {
         expect(nodes.get("#accountName")!.textContent).toBe("Adventurer");
         expect(nodes.get("#accountName")!.setAttribute).toHaveBeenCalledWith("aria-current", "page");
         expect(header.innerHTML).toContain('id="homeTab" class="site-brand" href="/"');
-        expect(header.innerHTML).toContain('<img class="brand-emblem" src="/logo.svg" alt="">');
-        expect(header.innerHTML).toContain('id="accountName" class="account-name hidden" href="/leaderboard?view=profile"');
+        expect(header.innerHTML).toContain('<img class="brand-emblem" src="/logo.svg?v=2" alt="">');
+        expect(header.innerHTML).toContain('id="accountName" class="account-name hidden" href="/profile"');
         expect(header.innerHTML).not.toContain('id="profileTab"');
         expect(header.innerHTML).toContain('action="/auth/logout" method="post"');
     });
 
-    test("username opens the profile in place on the leaderboard page", async () => {
+    test("leaderboard and profile navigation use separate page links", async () => {
         const { nodes, context } = setup({ enabled: true, user: { displayName: "Adventurer" }, isDeveloper: false });
         await runInContext("authReady", context);
-        const showOwnProfile = vi.fn();
-        context.showOwnProfile = showOwnProfile;
-        const handler = nodes.get("#accountName")!.addEventListener.mock.calls.find(call => call[0] === "click")![1];
-        const event = { preventDefault: vi.fn() };
-        handler(event);
-        expect(event.preventDefault).toHaveBeenCalledOnce();
-        expect(showOwnProfile).toHaveBeenCalledOnce();
+        expect(nodes.get("#leaderboardTab")!.setAttribute).toHaveBeenCalledWith("aria-current", "page");
+        expect(nodes.get("#accountName")!.addEventListener).not.toHaveBeenCalledWith("click", expect.anything());
     });
 
     test("keeps authenticated controls hidden for guests", async () => {
@@ -97,7 +92,7 @@ describe("shared navigation", () => {
         for (const directory of ["public", "private"]) {
             for (const file of readdirSync(directory).filter(name => name.endsWith(".html"))) {
                 expect(readFileSync(`${directory}/${file}`, "utf8"))
-                    .toContain('<link rel="icon" type="image/svg+xml" href="/logo.svg">');
+                    .toContain('<link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">');
             }
         }
     });

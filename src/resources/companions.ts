@@ -9,6 +9,58 @@ export interface CompanionStats {
     readonly CRIT: number;
 }
 
+export type CompanionGender = "M" | "F";
+
+export interface CompanionTraits {
+    readonly gender: CompanionGender;
+    readonly potential: CompanionStats;
+}
+
+export function companionPotentialStats(stats: CompanionStats, potential: CompanionStats): CompanionStats {
+    const adjusted = (stat: keyof CompanionStats) => {
+        const value = potential[stat];
+        if (!Number.isInteger(value) || value < 1 || value > 31) throw new Error(`Invalid ${stat} Potential`);
+        return Math.round(stats[stat] * (100 + value - 1) / 100);
+    };
+    return { HP: adjusted("HP"), DMG: adjusted("DMG"), DEF: adjusted("DEF"), SPD: adjusted("SPD"), CRIT: adjusted("CRIT") };
+}
+
+const maleGenderChances: Readonly<Record<string, number>> = {
+    bramblebee: 0.10,
+    runesphinx: 0.25,
+    prismoth: 0.75,
+    coinling: 0.90,
+    dawnphoenix: 0.01,
+    originwyrm: 0.99,
+};
+
+export function companionMaleChance(key: string): number {
+    const identity = companionIdentity(key);
+    if (!identity) throw new Error(`Unknown companion: ${key}`);
+    return maleGenderChances[identity.baseKey] ?? 0.5;
+}
+
+export function rollCompanionTraits(key: string, random: () => number = Math.random): CompanionTraits {
+    return rollTraits(companionMaleChance(key), random);
+}
+
+export function rollRetiredCompanionTraits(random: () => number = Math.random): CompanionTraits {
+    return rollTraits(0.5, random);
+}
+
+function rollTraits(maleChance: number, random: () => number): CompanionTraits {
+    const roll = () => {
+        const value = random();
+        if (!Number.isFinite(value) || value < 0 || value >= 1) throw new Error("Invalid companion trait roll");
+        return value;
+    };
+    const potential = () => Math.floor(Math.log1p(-roll() * (1 - 0.75 ** 31)) / Math.log(0.75)) + 1;
+    return {
+        gender: roll() < maleChance ? "M" : "F",
+        potential: { HP: potential(), DMG: potential(), DEF: potential(), SPD: potential(), CRIT: potential() },
+    };
+}
+
 export type CompanionBonus =
     | { readonly type: "experienceMultiplier"; readonly multiplier: number }
     | { readonly type: "balanceMultiplier"; readonly multiplier: number }

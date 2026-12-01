@@ -16,6 +16,7 @@ import { catchCompanionEncounter, createCompanionEncounter, equipCompanion, getC
 import { initializeItemStorage } from "../src/itemStorage.js";
 import { openLootbox } from "../src/lootboxStorage.js";
 import { auctionAccount, auctionDetail, bidAuction, claimAuction, createAuction, endAuction, initializeAuctionStorage } from "../src/auctionStorage.js";
+import { initializeCompanionInstances } from "../src/companionInstances.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const integration = databaseUrl ? describe : describe.skip;
@@ -32,6 +33,7 @@ integration("companion variants with PostgreSQL", () => {
         await initializeCompanionStorage();
         await initializeItemStorage();
         await initializeAuctionStorage();
+        await initializeCompanionInstances();
         await mocks.pool.query(`INSERT INTO players (id, data) VALUES
             ('owner', '{"name":"Owner","balance":1000}'), ('buyer', '{"name":"Buyer","balance":1000}'),
             ('points', '{"name":"Points"}'), ('carry', '{"name":"Carry"}')`);

@@ -6,6 +6,7 @@ import { CraftableItem, items, tools } from "../../resources/items.js";
 import { getLootboxInventory } from "../../lootboxStorage.js";
 import { describeLootboxBoost } from "../../resources/lootboxes.js";
 import { getCompanionTeam } from "../../teamStorage.js";
+import { compendiumChoice, searchCompendium } from "../compendium.js";
 
 export default {
     name: "autoCompleteInteraction",
@@ -13,6 +14,10 @@ export default {
     async execute(interaction: AutocompleteInteraction) {
         try {
             const search = interaction.options.getFocused().toLowerCase();
+            if (interaction.commandName === "compendium") {
+                await interaction.respond(searchCompendium(search).slice(0, 25).map(compendiumChoice));
+                return;
+            }
             if (interaction.commandName === "team") {
                 if (interaction.options.getSubcommand() !== "add") return;
                 const player = await Player.findById(interaction.user.id);
@@ -31,7 +36,12 @@ export default {
                 const action = interaction.options.getSubcommand();
                 const { boxes, boosts } = await getLootboxInventory(interaction.user.id);
                 const choices = action === "open"
-                    ? boxes.map(box => ({ name: `${box.rarity} lootbox #${box.id}${box.pending_reward ? " (item waiting)" : ""}`, value: box.id }))
+                    ? boxes.map(box => ({
+                        name: box.kind === "vote"
+                            ? `Vote Crate${box.pending_reward ? " (item waiting)" : ""}`
+                            : `${box.rarity} lootbox #${box.id}${box.pending_reward ? " (item waiting)" : ""}`,
+                        value: box.id,
+                    }))
                     : action === "boost" ? boosts.map(boost => ({
                         name: `${describeLootboxBoost(boost.bonus_type)} ×${boost.multiplier.toFixed(2)} · ${boost.duration_minutes} min #${boost.id}`,
                         value: boost.id,

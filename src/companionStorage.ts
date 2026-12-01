@@ -2,6 +2,8 @@ import { getPool } from "./database.js";
 import { getCompanion } from "./resources/companions.js";
 import Player, { type Data } from "./classes/Player.js";
 import { canRemoveCompanionCopies } from "./teamStorage.js";
+import { createCompanionInstance, getEquippedCompanionInstance, type CompanionInstance } from "./companionInstances.js";
+import type { PoolClient } from "pg";
 
 export interface OwnedCompanion {
     readonly key: string;
@@ -170,13 +172,8 @@ export async function catchCompanionEncounter(id: string, channelId: string, mes
                  ON CONFLICT (id) DO NOTHING`,
                 [playerId, playerName],
             );
-            await client.query(
-                `INSERT INTO player_companions (player_id, companion_key, quantity)
-                 VALUES ($1, $2, 1)
-                 ON CONFLICT (player_id, companion_key)
-                 DO UPDATE SET quantity = player_companions.quantity + 1`,
-                [playerId, key],
-            );
+            await client.query("SELECT id FROM players WHERE id=$1 FOR UPDATE", [playerId]);
+            await creditCompanion(client, playerId, key);
         }
         await client.query("COMMIT");
         return key ?? null;
@@ -192,9 +189,9 @@ function assertCompanion(key: string): void {
     if (!getCompanion(key)) throw new Error(`Unknown companion: ${key}`);
 }
 
-export async function obtainCompanion(playerId: string, key: string): Promise<number> {
+export async function creditCompanion(client: PoolClient, playerId: string, key: string): Promise<{ quantity: number; instance: CompanionInstance }> {
     assertCompanion(key);
-    const result = await getPool().query<{ quantity: number }>(
+    const result = await client.query<{ quantity: number }>(
         `INSERT INTO player_companions (player_id, companion_key, quantity)
          VALUES ($1, $2, 1)
          ON CONFLICT (player_id, companion_key)
@@ -202,7 +199,25 @@ export async function obtainCompanion(playerId: string, key: string): Promise<nu
          RETURNING quantity`,
         [playerId, key],
     );
-    return result.rows[0].quantity;
+    const instance = await createCompanionInstance(client, key, { playerId });
+    return { quantity: result.rows[0].quantity, instance };
+}
+
+export async function obtainCompanion(playerId: string, key: string): Promise<number> {
+    const client = await getPool().connect();
+    try {
+        await client.query("BEGIN");
+        const player = await client.query("SELECT id FROM players WHERE id=$1 FOR UPDATE", [playerId]);
+        if (!player.rowCount) throw new Error("Player does not exist");
+        const { quantity } = await creditCompanion(client, playerId, key);
+        await client.query("COMMIT");
+        return quantity;
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 }
 
 export async function loseCompanion(playerId: string, key: string): Promise<number> {
@@ -221,6 +236,14 @@ export async function loseCompanion(playerId: string, key: string): Promise<numb
         if (!await canRemoveCompanionCopies(client, playerId, key, quantity)) {
             throw new Error("Remove this companion from your team before transferring it.");
         }
+        const removed = await client.query(
+            `DELETE FROM companion_instances WHERE id=(
+                SELECT i.id FROM companion_instances i WHERE i.player_id=$1 AND i.companion_key=$2
+                AND NOT EXISTS (SELECT 1 FROM companion_team_instances t WHERE t.instance_id=i.id)
+                ORDER BY i.id LIMIT 1 FOR UPDATE OF i
+             ) RETURNING id`, [playerId, key],
+        );
+        if (!removed.rowCount) throw new Error(`Companion inventory records are inconsistent for ${playerId}: ${key}`);
         if (quantity === 0) {
             await client.query("DELETE FROM player_companions WHERE player_id = $1 AND companion_key = $2", [playerId, key]);
             const player = new Player(playerId, playerId, playerRow.rows[0].data);
@@ -251,7 +274,7 @@ async function writeEquipment(client: import("pg").PoolClient, playerId: string,
     );
 }
 
-export async function equipCompanion(playerId: string, key: string, replace?: string): Promise<EquipmentResult> {
+export async function equipCompanion(playerId: string, key: string, replace?: string, instanceId?: string): Promise<EquipmentResult> {
     assertCompanion(key);
     const client = await getPool().connect();
     try {
@@ -260,12 +283,17 @@ export async function equipCompanion(playerId: string, key: string, replace?: st
         if (!row.rows[0]) throw new Error("Player does not exist");
         const player = new Player(playerId, playerId, row.rows[0].data);
         const owned = await client.query(
-            "SELECT 1 FROM player_companions WHERE player_id = $1 AND companion_key = $2",
-            [playerId, key],
+            `SELECT 1 FROM companion_instances WHERE player_id = $1 AND companion_key = $2
+             AND ($3::text IS NULL OR id::text=$3)`,
+            [playerId, key, instanceId ?? null],
         );
         let result: EquipmentResult;
         if (!owned.rows[0]) result = "unowned";
-        else if (player.equippedCompanions.includes(key)) result = "already-equipped";
+        else if (player.equippedCompanions.includes(key)) {
+            if (replace !== undefined) result = "stale";
+            else result = instanceId !== undefined && instanceId !== await getEquippedCompanionInstance(client, playerId, key)
+                ? "equipped" : "already-equipped";
+        }
         else if (replace !== undefined) {
             const equipped = player.equippedCompanions;
             if (equipped.length !== player.companionSlots || !equipped.includes(replace)) result = "stale";
@@ -279,6 +307,15 @@ export async function equipCompanion(playerId: string, key: string, replace?: st
             await writeEquipment(client, playerId, [...player.equippedCompanions, key]);
             result = "equipped";
         }
+        if (result === "equipped") {
+            const selected = instanceId ?? await getEquippedCompanionInstance(client, playerId, key);
+            if (!selected) throw new Error("Equipped companion copy disappeared");
+            await client.query(
+                `UPDATE players SET data=jsonb_set(data,'{equippedCompanionInstances}',
+                    COALESCE(data->'equippedCompanionInstances','{}'::jsonb) || jsonb_build_object($2::text,$3::text))
+                 WHERE id=$1`, [playerId, key, selected],
+            );
+        }
         await client.query("COMMIT");
         return result;
     } catch (error) {
@@ -289,7 +326,7 @@ export async function equipCompanion(playerId: string, key: string, replace?: st
     }
 }
 
-export async function unequipCompanion(playerId: string, key: string): Promise<EquipmentResult> {
+export async function unequipCompanion(playerId: string, key: string, instanceId?: string): Promise<EquipmentResult> {
     assertCompanion(key);
     const client = await getPool().connect();
     try {
@@ -301,6 +338,10 @@ export async function unequipCompanion(playerId: string, key: string): Promise<E
         if (!equipment.includes(key)) {
             await client.query("COMMIT");
             return "not-equipped";
+        }
+        if (instanceId !== undefined && instanceId !== await getEquippedCompanionInstance(client, playerId, key)) {
+            await client.query("COMMIT");
+            return "stale";
         }
         await writeEquipment(client, playerId, equipment.filter(item => item !== key));
         await client.query("COMMIT");
@@ -332,6 +373,8 @@ export async function getCompanionCirculation(): Promise<{ key: string; quantity
             UNION ALL
             SELECT asset->>'key', (asset->>'quantity')::bigint FROM auction_claims
                 WHERE claimed_at IS NULL AND asset->>'kind' = 'companion'
+            UNION ALL
+            SELECT key, quantity::bigint FROM trade_assets WHERE kind='companion' AND status IN ('offer','claim')
          ) circulation GROUP BY regexp_replace(key, '~(silver|gold|shimmering|rainbow)$', '') ORDER BY key`,
     );
     return result.rows;

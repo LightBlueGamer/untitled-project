@@ -2,10 +2,10 @@ const siteHeader = document.querySelector('#siteHeader');
 
 siteHeader.className = 'site-header';
 siteHeader.innerHTML = `
-  <a id="homeTab" class="site-brand" href="/"><img class="brand-emblem" src="/logo.svg" alt=""><span class="brand-copy"><strong>Prestigious Ledger</strong><small>AN ADVENTURER'S COMPANION</small></span></a>
+  <a id="homeTab" class="site-brand" href="/"><img class="brand-emblem" src="/logo.svg?v=2" alt=""><span class="brand-copy"><strong>Prestigious Ledger</strong><small>AN ADVENTURER'S COMPANION</small></span></a>
   <div class="header-actions">
     <a id="loginLink" class="btn hidden" href="/auth/discord">Login with Discord</a>
-    <a id="accountName" class="account-name hidden" href="/leaderboard?view=profile" title="View your profile"></a>
+    <a id="accountName" class="account-name hidden" href="/profile" title="View your profile"></a>
     <form id="logoutForm" class="hidden" action="/auth/logout" method="post">
       <button class="nav-link logout-link" type="submit">Log out</button>
     </form>
@@ -17,6 +17,7 @@ siteHeader.innerHTML = `
     <a id="wikiTab" class="nav-link" href="/wiki">Wiki</a>
     <div id="loggedInNav" class="logged-in-nav hidden">
       <a id="battleTab" class="nav-link" href="/battle">Arena</a>
+      <a id="tradeTab" class="nav-link" href="/trade">Trade</a>
       <a id="casinoTab" class="nav-link" href="/casino">Casino</a>
       <a id="leaderboardTab" class="nav-link" href="/leaderboard">Leaderboard</a>
       <a id="adminTab" class="nav-link" href="/admin">Admin</a>
@@ -41,6 +42,7 @@ const navLinks = {
   store: siteHeader.querySelector('#storeTab'),
   casino: siteHeader.querySelector('#casinoTab'),
   battle: siteHeader.querySelector('#battleTab'),
+  trade: siteHeader.querySelector('#tradeTab'),
   wiki: siteHeader.querySelector('#wikiTab'),
   admin: siteHeader.querySelector('#adminTab'),
   developer: siteHeader.querySelector('#developerTab')
@@ -59,11 +61,15 @@ function setNavCurrent(name) {
 if (location.pathname === '/') {
   setNavCurrent('home');
 } else if (location.pathname.startsWith('/leaderboard')) {
-  setNavCurrent(new URLSearchParams(location.search).get('view') === 'profile' ? 'profile' : 'leaderboard');
+  setNavCurrent('leaderboard');
+} else if (location.pathname === '/profile' || location.pathname === '/profile.html') {
+  setNavCurrent('profile');
 } else if (location.pathname.startsWith('/casino')) {
   setNavCurrent('casino');
 } else if (location.pathname.startsWith('/battle')) {
   setNavCurrent('battle');
+} else if (location.pathname.startsWith('/trade')) {
+  setNavCurrent('trade');
 } else if (location.pathname.startsWith('/skills')) {
   setNavCurrent('profile');
 } else if (location.pathname === '/compendium' || location.pathname.startsWith('/companion')
@@ -78,21 +84,6 @@ if (location.pathname === '/') {
 } else if (location.pathname === '/admin' || location.pathname === '/admin.html' || location.pathname.startsWith('/admin/')) {
   setNavCurrent('admin');
 }
-
-// The ledger page swaps views in place instead of reloading.
-navLinks.leaderboard.addEventListener('click', event => {
-  if (typeof showLeaderboard === 'function') {
-    event.preventDefault();
-    showLeaderboard();
-  }
-});
-
-navLinks.profile.addEventListener('click', event => {
-  if (typeof showOwnProfile === 'function') {
-    event.preventDefault();
-    showOwnProfile();
-  }
-});
 
 function showLoginUnavailable() {
   const loginLink = siteHeader.querySelector('#loginLink');

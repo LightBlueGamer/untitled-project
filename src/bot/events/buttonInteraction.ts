@@ -13,6 +13,7 @@ import { handleSkillButton } from "../commands/skills.js";
 import { handleLeaderboardButton } from "../commands/leaderboard.js";
 import { handleEquipmentReplacement } from "../equipmentInteractions.js";
 import { handleDuelButton, handlePracticeButton } from "../companionDuels.js";
+import { handleTradeButton } from "../commands/trade.js";
 
 export default {
     name: "buttonInteraction",
@@ -21,6 +22,10 @@ export default {
         const { user, client } = interaction;
         if (user.bot) return;
 
+        if (interaction.customId.startsWith("trade:")) {
+            await handleTradeButton(interaction);
+            return;
+        }
         if (interaction.customId.startsWith("practice:")) {
             await handlePracticeButton(interaction);
             return;
@@ -81,9 +86,9 @@ export default {
                 await handleCompanionListButton(interaction);
             } catch (error) {
                 console.error("Failed to load companion list:", error);
-                if (!interaction.replied && !interaction.deferred) {
-                    await interaction.reply({ content: "Could not load your companions. Please try again.", flags: [MessageFlags.Ephemeral] });
-                }
+                const message = { content: "Could not load your companions. Please try again.", flags: MessageFlags.Ephemeral } as const;
+                if (interaction.deferred) await interaction.followUp(message);
+                else if (!interaction.replied) await interaction.reply(message);
             }
             return;
         }

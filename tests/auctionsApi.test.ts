@@ -2,13 +2,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import express from "express";
 import type { Server } from "node:http";
 
-const mocks = vi.hoisted(() => ({ session: null as { id: string } | null, create: vi.fn(), bid: vi.fn(), account: vi.fn(), list: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: null as { id: string } | null, create: vi.fn(), bid: vi.fn(), account: vi.fn(), list: vi.fn(), detail: vi.fn() }));
 vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.session }));
 vi.mock("../src/auctionStorage.js", () => ({
     AuctionError: class AuctionError extends Error { constructor(message: string, public status = 400) { super(message); } },
     createAuction: mocks.create, bidAuction: mocks.bid, auctionAccount: mocks.account,
-    auctionDetail: vi.fn(), auctionInventory: vi.fn(), claimAuction: vi.fn(), endAuction: vi.fn(),
+    auctionDetail: mocks.detail, auctionInventory: vi.fn(), claimAuction: vi.fn(), endAuction: vi.fn(),
     listAuctions: mocks.list, promoteAuction: vi.fn(), readAuctionNotifications: vi.fn(),
+}));
+vi.mock("../src/resources/companionImages.js", () => ({
+    companionImageUrl: (key: string, gender?: string) => key === "sootsqueak"
+        ? `/api/companions/image/sootsqueak${gender === "M" ? "?gender=M" : ""}` : undefined,
 }));
 import router from "../src/api/routes/auctions.js";
 
@@ -24,12 +28,31 @@ beforeAll(async () => {
     url = `http://127.0.0.1:${address.port}/api/auctions`;
 });
 afterAll(async () => { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); });
-beforeEach(() => { mocks.session = { id: "owner" }; mocks.create.mockReset(); mocks.bid.mockReset(); mocks.account.mockReset(); mocks.list.mockReset(); });
+beforeEach(() => { mocks.session = { id: "owner" }; mocks.create.mockReset(); mocks.bid.mockReset(); mocks.account.mockReset(); mocks.list.mockReset(); mocks.detail.mockReset(); });
 
 const post = (path: string, body: object, headers: Record<string, string> = { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" }) =>
     fetch(`${url}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
 
 describe("auction API", () => {
+    test("adds companion artwork to listings and details when available", async () => {
+        const pictured = { asset: { kind: "companion", key: "sootsqueak" } };
+        const missing = { asset: { kind: "companion", key: "mossprout" } };
+        mocks.list.mockResolvedValue([pictured, missing]);
+        const result = await (await fetch(url)).json();
+        expect(result.auctions[0].asset.imageUrl).toBe("/api/companions/image/sootsqueak");
+        expect(result.auctions[1].asset).not.toHaveProperty("imageUrl");
+        mocks.detail.mockResolvedValue(pictured);
+        const detail = await (await fetch(`${url}/1`)).json();
+        expect(detail.asset.imageUrl).toBe("/api/companions/image/sootsqueak");
+    });
+    test("uses individual gender for single-copy listings, not mixed batches", async () => {
+        const single = { asset: { kind: "companion", key: "sootsqueak", quantity: 1, details: { companions: [{ gender: "M" }] } } };
+        const mixed = { asset: { ...single.asset, quantity: 2, details: { companions: [{ gender: "M" }, { gender: "F" }] } } };
+        mocks.list.mockResolvedValue([single, mixed]);
+        const data = await (await fetch(url)).json();
+        expect(data.auctions[0].asset.imageUrl).toBe("/api/companions/image/sootsqueak?gender=M");
+        expect(data.auctions[1].asset.imageUrl).toBe("/api/companions/image/sootsqueak");
+    });
     test("paginates public listings and validates page numbers", async () => {
         mocks.list.mockResolvedValue(Array.from({ length: 51 }, (_, id) => ({ id })));
         const response = await fetch(`${url}?page=1`);
@@ -66,5 +89,16 @@ describe("auction API", () => {
         expect(mocks.bid).not.toHaveBeenCalled();
         expect((await post("/1/bid", { amount: 100, bidder: "other" })).status).toBe(200);
         expect(mocks.bid).toHaveBeenCalledWith("1", "owner", 100);
+    });
+
+    test("validates and forwards a selected companion copy", async () => {
+        const listing = { kind: "companion", key: "mossprout", quantity: 1, title: "Moss", description: "", price: 100, hours: 2 };
+        mocks.create.mockResolvedValue({ id: "1" });
+        expect((await post("", { ...listing, instanceId: "123" })).status).toBe(201);
+        expect(mocks.create).toHaveBeenCalledWith("owner", { ...listing, instanceId: "123" });
+        for (const instanceId of ["0", "-1", "1.5", 123]) {
+            expect((await post("", { ...listing, instanceId })).status).toBe(400);
+        }
+        expect((await post("", { ...listing, kind: "item", instanceId: "1" })).status).toBe(400);
     });
 });

@@ -4,6 +4,7 @@ import { getPool } from "./database.js";
 import { backpacks, items, ItemCategory, Tool } from "./resources/items.js";
 import { getCompanion } from "./resources/companions.js";
 import { canRemoveCompanionCopies } from "./teamStorage.js";
+import { companionInstanceColumns, companionInstanceFromRow, type InstanceRow } from "./companionInstances.js";
 
 type AssetKind = "item" | "companion" | "lootbox" | "boost";
 interface Asset { kind: AssetKind; key: string; name: string; quantity: number; details?: Record<string, unknown> }
@@ -150,24 +151,30 @@ export async function auctionInventory(id: string) {
     const db = getPool();
     const [itemRows, companionRows, boxRows, boostRows] = await Promise.all([
         db.query<{ key: string; quantity: number }>("SELECT item_key AS key, quantity FROM player_items WHERE player_id = $1 ORDER BY item_key", [id]),
-        db.query<{ key: string; quantity: number }>("SELECT companion_key AS key, quantity FROM player_companions WHERE player_id = $1 ORDER BY companion_key", [id]),
+        db.query<InstanceRow>(`SELECT ${companionInstanceColumns} FROM companion_instances i
+            WHERE player_id = $1 AND NOT EXISTS (SELECT 1 FROM companion_team_instances t WHERE t.instance_id=i.id)
+            ORDER BY companion_key, id`, [id]),
         db.query<{ id: string; rarity: string; pending_reward: unknown }>("SELECT id::text, rarity, pending_reward FROM player_lootboxes WHERE player_id = $1 ORDER BY id", [id]),
         db.query<{ id: string; bonus_type: string; multiplier: number; duration_minutes: number }>("SELECT id::text, bonus_type, multiplier, duration_minutes FROM player_lootbox_boosts WHERE player_id = $1 ORDER BY id", [id]),
     ]);
     return [
         ...itemRows.rows.filter(row => Object.hasOwn(items, row.key) && items[row.key].category !== ItemCategory.Backpack).map(row => ({ kind: "item", key: row.key, name: items[row.key].name, quantity: row.quantity })),
-        ...companionRows.rows.filter(row => getCompanion(row.key)).map(row => ({ kind: "companion", key: row.key, name: getCompanion(row.key)!.name, quantity: row.quantity })),
+        ...companionRows.rows.filter(row => getCompanion(row.key)).map(row => ({
+            kind: "companion", key: row.key, name: getCompanion(row.key)!.name, quantity: 1,
+            instanceId: row.id, traits: companionInstanceFromRow(row),
+        })),
         ...boxRows.rows.filter(row => !row.pending_reward).map(row => ({ kind: "lootbox", key: row.id, name: `${row.rarity} lootbox #${row.id}`, quantity: 1 })),
         ...boostRows.rows.map(row => ({ kind: "boost", key: row.id, name: `${row.bonus_type} ×${row.multiplier} for ${row.duration_minutes} min #${row.id}`, quantity: 1 })),
     ];
 }
 
-export async function createAuction(seller: string, input: { kind: AssetKind; key: string; quantity: number; title: string; description: string; price: number; hours: number }) {
+export async function createAuction(seller: string, input: { kind: AssetKind; key: string; quantity: number; title: string; description: string; price: number; hours: number; instanceId?: string }) {
     return transaction(async client => {
         await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [seller]);
         const fee = Math.max(10, Math.ceil(input.price / 100));
         await money(client, seller, -fee);
         let asset: Asset = { kind: input.kind, key: input.key, name: "", quantity: input.quantity };
+        let companionIds: string[] = [];
         if (input.kind === "item" || input.kind === "companion") {
             const isItem = input.kind === "item";
             if (isItem ? !Object.hasOwn(items, input.key) || items[input.key].category === ItemCategory.Backpack : !getCompanion(input.key))
@@ -179,6 +186,21 @@ export async function createAuction(seller: string, input: { kind: AssetKind; ke
             if (!owned.rows[0] || owned.rows[0].quantity < input.quantity) throw new AuctionError("Not enough assets owned.", 409);
             if (!isItem && !await canRemoveCompanionCopies(client, seller, input.key, owned.rows[0].quantity - input.quantity)) {
                 throw new AuctionError("Remove this companion from your team before listing it.", 409);
+            }
+            if (!isItem) {
+                if (input.instanceId !== undefined && (input.quantity !== 1 || !/^[1-9]\d*$/.test(input.instanceId))) {
+                    throw new AuctionError("Choose one valid companion copy.");
+                }
+                const copies = await client.query<InstanceRow>(
+                    `SELECT ${companionInstanceColumns} FROM companion_instances i
+                     WHERE i.player_id=$1 AND i.companion_key=$2 AND ($3::text IS NULL OR i.id::text=$3)
+                       AND NOT EXISTS (SELECT 1 FROM companion_team_instances t WHERE t.instance_id=i.id)
+                     ORDER BY i.id LIMIT $4 FOR UPDATE OF i`,
+                    [seller, input.key, input.instanceId ?? null, input.quantity],
+                );
+                if (copies.rows.length !== input.quantity) throw new AuctionError("The selected companion copies are unavailable or on your team.", 409);
+                companionIds = copies.rows.map(row => row.id);
+                asset.details = { companions: copies.rows.slice(0, 50).map(companionInstanceFromRow) };
             }
             if (owned.rows[0].quantity === input.quantity) {
                 await client.query(`DELETE FROM ${table} WHERE player_id = $1 AND ${column} = $2`, [seller, input.key]);
@@ -207,6 +229,13 @@ export async function createAuction(seller: string, input: { kind: AssetKind; ke
             `INSERT INTO auctions (seller_id, asset, title, description, starting_price, daily_fee, ends_at, next_fee_at)
              VALUES ($1,$2::jsonb,$3,$4,$5,$6,clock_timestamp()+$7*interval '1 hour',clock_timestamp()+interval '24 hours') RETURNING id::text`,
             [seller, JSON.stringify(asset), input.title, input.description, input.price, fee, input.hours]);
+        if (companionIds.length) {
+            const moved = await client.query(
+                "UPDATE companion_instances SET player_id=NULL, auction_id=$1 WHERE player_id=$2 AND id=ANY($3::bigint[]) RETURNING id",
+                [result.rows[0].id, seller, companionIds],
+            );
+            if (moved.rowCount !== companionIds.length) throw new Error("Companion auction transfer was incomplete");
+        }
         return result.rows[0];
     });
 }
@@ -259,7 +288,7 @@ export async function promoteAuction(id: string, seller: string, offered: number
 export async function claimAuction(id: string, user: string) {
     return transaction(async client => {
         await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [user]);
-        const result = await client.query<{ asset: Asset }>("SELECT asset FROM auction_claims WHERE id::text=$1 AND player_id=$2 AND claimed_at IS NULL FOR UPDATE", [id, user]);
+        const result = await client.query<{ asset: Asset; auction_id: string }>("SELECT asset, auction_id::text FROM auction_claims WHERE id::text=$1 AND player_id=$2 AND claimed_at IS NULL FOR UPDATE", [id, user]);
         const asset = result.rows[0]?.asset;
         if (!asset) throw new AuctionError("Claim not found.", 404);
         if (asset.kind === "item") {
@@ -269,6 +298,11 @@ export async function claimAuction(id: string, user: string) {
             if (Number(capacity.rows[0].used) + asset.quantity > backpack.capacity) throw new AuctionError("Not enough backpack space. Free space and try again.", 409);
             await client.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,$2,$3) ON CONFLICT (player_id,item_key) DO UPDATE SET quantity=player_items.quantity+EXCLUDED.quantity", [user, asset.key, asset.quantity]);
         } else if (asset.kind === "companion") {
+            const moved = await client.query(
+                `UPDATE companion_instances SET player_id=$1, auction_id=NULL
+                 WHERE auction_id=$2 AND companion_key=$3 RETURNING id`, [user, result.rows[0].auction_id, asset.key],
+            );
+            if (moved.rowCount !== asset.quantity) throw new Error("Companion auction claim records are inconsistent");
             await client.query("INSERT INTO player_companions (player_id,companion_key,quantity) VALUES ($1,$2,$3) ON CONFLICT (player_id,companion_key) DO UPDATE SET quantity=player_companions.quantity+EXCLUDED.quantity", [user, asset.key, asset.quantity]);
         } else if (asset.kind === "lootbox") {
             await client.query("INSERT INTO player_lootboxes (player_id,rarity) VALUES ($1,$2)", [user, asset.details?.rarity]);

@@ -3,6 +3,46 @@
 Updates are listed newest first. Each entry summarizes the features and changes
 introduced in that release.
 
+## Top.gg voting rewards
+
+Each verified Top.gg vote gives a Vote Crate and a temporary boost to XP and
+money earned from rewarded chat messages. Vote Crates appear in
+`/lootbox list` and open with `/lootbox open`, alongside ordinary lootboxes.
+`/vote` shows your current streak with links to Top.gg and your profile. The
+profile Overview tab shows the streak as a 1–100 tick bar: every 5th and 10th
+tick is highlighted, and hovering a tick shows that streak's reward. Lifetime
+milestones are listed below the bar. Crates can contain items, companions
+or lootbox boosts. A full backpack preserves an item reward until there is
+space. Vote Crates cannot be auctioned.
+
+After a vote is recorded, the bot DMs the voter with their crate count, chat
+boost and duration, and a link to vote again tomorrow. The API uses
+`DISCORD_TOKEN` to send the DM. If the voter has DMs closed, they still keep
+their rewards. Repeat deliveries of the same vote do not send another DM.
+
+Each vote event counts once, including weekend events with a higher Top.gg
+vote weight. Every vote within 24 hours of the preceding vote increases the
+streak; at 24 hours or later it resets to one. The chat boost starts at +1%
+for one hour and gains one percentage point per streak vote. Its duration
+increases by five minutes at each multiple of five, except multiples of ten
+add 15 minutes instead. Each vote refreshes the boost using the new streak.
+At 10, 25, 50 and 100 lifetime votes, that vote awards an extra crate and its
+boost gains two percentage points and two hours. Crates retain the streak at
+which they were earned. Each additional streak vote increases their rarity
+weighting factor by 0.01, with no streak cap; ordinary lootbox reward and find
+bonuses also apply when opening them.
+
+Configure a **v1** Top.gg webhook for `vote.create` at
+`https://<your-public-host>/api/topgg/vote`, and set the generated webhook
+secret as `TOPGG_WEBHOOK_SECRET` in the deployment environment. The API also
+requires `DISCORD_CLIENT_ID` to verify the project. Expose the endpoint over
+HTTPS through the existing reverse proxy; do not commit the secret. Rebuild and
+restart both API and bot services and run `npm run deploy:commands` to
+register `/vote`. The endpoint verifies Top.gg's HMAC signature and accepts
+`webhook.test` without awarding rewards. Failed vote processing returns an
+error for Top.gg to retry; inspect API logs and Top.gg delivery status if
+deliveries fail. Legacy v0 webhooks are not supported.
+
 ## Server admin page
 
 The Admin tab lists servers where the signed-in user owns the server or has
@@ -208,12 +248,65 @@ distributions. Variant chances are rolled separately.
 
 ## Companion teams
 
+### Player trades
+
+Use the Trade page or `/trade invite` to invite another player. Both players
+can use either the website or Discord for the same trade. Accept the invitation,
+then add money, items, individual companion copies, lootboxes, Vote Crates or unused
+lootbox boosts. `/trade inventory` lists asset keys and copy IDs; `/trade view`
+shows the offer and its buttons. `/trade list` shows invitations and claims.
+Use `/trade inventory page:<number>` for more assets; add a Vote Crate using
+the `lootbox` kind and its `vote-` ID from that list.
+Assets are reserved immediately, and changing either offer resets both ready
+and confirmation states. After both players press Ready, both must press
+Confirm trade for the exchange to complete. Refresh stale views before
+confirming. Either player may cancel; unfinished trades expire after one hour
+without a change.
+Recently ended trades remain visible for 24 hours after creation.
+
+Team companions, backpacks and lootboxes or Vote Crates with pending rewards
+cannot be traded. Offering the final equipped copy unequips it. Companion
+copies retain their traits and nickname; Vote Crates retain their original
+rarity bonus. If incoming or returned items do not
+fit in a backpack, or money would exceed the balance limit, they remain in
+trade claims until space is available. Claims are accessible on the Trade page
+or with `/trade claim`.
+
+Rebuild and restart the API and bot and run `npm run deploy:commands` to
+register `/trade`.
+
+Companion artwork can be added to `src/resources/companion-images` using the
+companion's exact displayed name as the filename (for example,
+`Sootsqueak.png`). PNG, JPEG, WebP and GIF are supported. Variants use their
+own named image if present, otherwise the base companion's image, with an
+automatic animated silver, gold, shimmering or rainbow overlay, including in
+Discord commands: silver has a sheen, gold has large glints, shimmering has
+twinkling stars, and rainbow cycles through colors. The website prefers looping
+AVIF, with WebP, APNG and GIF fallbacks based on the browser's accepted formats.
+AVIF, WebP and APNG preserve partial transparency; GIF cannot. Discord variant
+attachments use AVIF. Discord client and embed support for animated AVIF has not
+been verified, and Discord cannot automatically select a fallback per viewer.
+If the source is animated, its first frame is used beneath the overlay.
+For an individual male companion, add an image named with the `_Male` suffix
+(for example, `Dewkip_Male.png`). Male variant artwork is preferred, followed
+by the base male image; if neither exists, the normal artwork is used. Species
+and mixed-gender displays use the normal artwork.
+
+The Docker image includes FFmpeg for the animated formats. When running outside
+Docker, install FFmpeg with the `libaom-av1`, `libwebp_anim` and APNG encoders.
+After adding artwork or changing the renderer, rebuild both services with
+`docker compose up -d --build bot api`.
+
+Use `/compendium name:<search>` to look up any item or companion, including
+variants. Select an autocomplete result to see its details and website guide.
+Rebuild the bot and run `npm run deploy:commands` to register the command.
+
 - Each player can build one team of up to five owned companions on the profile
   Companions and Team tabs or with `/team add` and `/team remove`; `/team view`
   can also show another player's team. Duplicate species and variants can be added up to
   the number owned. Teams are separate from equipment and grant no bonuses.
-- Trading a companion is blocked if it would leave fewer copies than the team
-  uses. Remove the required team member first. Rebuild and run
+- Companions assigned to a team cannot be traded; remove the specific team
+  member first. Other copies of the same species remain tradeable. Rebuild and run
   `npm run deploy:commands` to register the new Discord command.
 - Use `/battle challenge` in a Discord server channel to challenge another player,
   optionally with equal bets, and `/battle view` to see challenges or resume a
@@ -239,6 +332,31 @@ bonuses still apply separately.
 
 ## Companion variants
 
+- Individual companions have persistent IDs, gender and Potential. Most species have
+  an equal chance of male or female. Male chances are 10% for Bramblebee, 25%
+  for Runesphinx, 75% for Prismoth, 90% for Coinling, 1% for Dawnphoenix and
+  99% for Originwyrm; variants use the same chances. Each stat's Potential is
+  rolled independently from 1–31. Each value has 75% of the weight of the
+  previous value, so a stat has about a 5.62% chance of rolling above 10.
+- Before deploying this migration, back up PostgreSQL and stop all bot and API
+  instances, including older versions. Restart them only after deploying the new
+  version. The migration assigns traits to existing inventory and auction
+  escrow, and assigns specific owned copies to existing team slots. Restoring
+  the backup is required to roll back to the old storage format and would lose
+  any changes made after that backup.
+- New catches and lootbox companions receive traits on acquisition. Team slots
+  and auction escrow retain the identity of each copy; auction listings can
+  show and select individual copies. The profile companion tab groups copies
+  with an individual-copy view. Potential modifies each combat stat:
+  `round(variant-scaled stat × (1 + (Potential - 1) / 100))`. Potential 1 gives
+  no bonus; 31 gives +30%. Profile and team stats and new PvE/PvP battles use
+  these values; battles already in progress retain their original snapshots.
+  Potential does not change equipped economy bonuses.
+- Owners can rename individual copies from their profile. Names are trimmed,
+  limited to 32 characters and cannot contain control characters. A blank name
+  restores the species name. Nicknames persist through auction transfers, but
+  copies in auction escrow cannot be renamed. Database initialization adds the
+  nickname column to existing installations without rerolling any traits.
 - Wild and lootbox companions can be Silver (1 in 1,000; 1.10×), Gold
   (1 in 5,000; 1.25×), Shimmering (1 in 25,000; 1.50×), or Rainbow
   (1 in 50,000; 2×). These are separate, non-overlapping outcomes rolled
@@ -258,6 +376,16 @@ bonuses still apply separately.
   Discord sales; unpin a recipe or disable protection to sell them.
 - Profile collection cards describe companion bonuses and applicable item
   effects, including tool bonuses and consumable duration.
+- The profile companion collection shows compact grouped cards, up to 12 per
+  page. Select a group to view its individual copies, gender and adjusted stats,
+  also paginated by 12. Equip and team actions appear only on individual cards.
+  Potential appears in expandable details. Equipped copies have gold badges
+  beside their names and gold borders; team members have blue badges
+  and borders, with tinted backgrounds for both. Equipped copies appear first,
+  followed by team members, before other copies regardless of stat sorting.
+  Existing equipment selects the oldest owned copy until a specific copy is
+  equipped. Equipment bonuses and slot limits remain unchanged. Stat sorting
+  inside a group orders individual copies by their adjusted stats.
 - Equip or unequip owned companions and tools from your profile's Companions
   and Items tabs. Other players' profiles remain read-only.
 - Use consumables from the Items tab, or select several items and quantities
@@ -271,6 +399,11 @@ bonuses still apply separately.
 
 ## Discord profile and leaderboard
 
+- Website profiles have their own page at `/profile` (your profile when signed
+  in) or `/profile?id=<player-id>`. Old leaderboard profile links redirect there.
+  The selected profile tab is remembered per player for the current browser tab,
+  including after a refresh.
+  The Base tab is a construction-themed placeholder for a future feature.
 - `/profile` privately displays a profile image with prestige, level, XP
   progress, skill points and balance, with a link to that player's website
   profile. Optionally select another player.
@@ -446,7 +579,9 @@ bonuses still apply separately.
 - Player saves now detect concurrent balance changes and preserve newer
   balances when the save does not modify money, preventing stale saves from
   overwriting casino transactions or other balance updates.
-- Restored the purple-and-gold theme and added a persistent light/dark switch.
+- The website defaults to the Modern palette, with a light/dark switch in the
+  header. Profile Settings can restore the Legacy palette; both choices
+  are saved in the current browser and apply across the website.
   The character overview groups stats into compact, illustrated sections. A
   profile Boosts tab shows active temporary consumable and lootbox effects,
   their descriptions and expiration times; refresh it to see newly activated

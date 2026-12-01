@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
     statements: [] as string[],
 }));
 
-vi.mock("../src/teamStorage.js", () => ({ getCompanionTeam: async () => [...mocks.team] }));
+vi.mock("../src/teamStorage.js", () => ({ getIndividualCompanionTeam: async () => [...mocks.team] }));
 vi.mock("../src/database.js", () => {
     const query = async (sql: string, params: unknown[] = []) => {
         mocks.statements.push(sql);

@@ -19,6 +19,7 @@ import {
     initRedis,
     disconnect,
 } from "./database.js";
+import { tickTrades } from "./tradeStorage.js";
 
 const token = process.env.DISCORD_TOKEN;
 
@@ -98,6 +99,10 @@ async function start(): Promise<void> {
         await initRedis();
         await testConnections();
         await initDatabase();
+        await tickTrades();
+        setInterval(() => {
+            void tickTrades().catch(error => console.error("Trade maintenance failed:", error));
+        }, 60_000).unref();
 
         await loadCommands();
         await loadEvents();

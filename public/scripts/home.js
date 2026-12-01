@@ -58,7 +58,7 @@ async function loadHomeStats() {
         rank.className = 'top-player-rank';
         rank.textContent = `#${index + 1}`;
         const name = document.createElement('a');
-        name.href = `/leaderboard?id=${encodeURIComponent(player.id)}`;
+        name.href = `/profile?id=${encodeURIComponent(player.id)}`;
         name.textContent = player.name;
         const level = document.createElement('span');
         level.className = 'top-player-level';

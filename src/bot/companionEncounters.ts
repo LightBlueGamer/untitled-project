@@ -15,6 +15,7 @@ import { debugLog } from "../debugSettings.js";
 import { companionSkillMultiplier, SkillEffect } from "../resources/skills.js";
 import { playerMention } from "./playerName.js";
 import { getCompanionAura, recordCompanionActivity } from "./companionAura.js";
+import { companionImageFiles } from "./companionImages.js";
 
 const denominator = 1_000;
 const catchQueues = new Map<string, Promise<void>>();
@@ -76,7 +77,9 @@ async function spawn(message: Message, player: Player | null): Promise<void> {
         id = randomUUID();
         await createCompanionEncounter(id, message.channelId, key);
         if (!message.channel.isSendable()) throw new Error("Cannot send a companion encounter in this channel");
-        announcement = await message.channel.send({ content: `A wild **${companion.name}** (${companion.rarity}) appeared!${auraText}` });
+        const files = await companionImageFiles(key);
+        announcement = await message.channel.send({ content: `A wild **${companion.name}** (${companion.rarity}) appeared!${auraText}`,
+            ...(files.length ? { files } : {}) });
         const encounter = await setEncounterMessage(id, announcement.id);
         scheduleExpiry(message.client, encounter);
         await announcement.edit({
@@ -93,7 +96,7 @@ async function spawn(message: Message, player: Player | null): Promise<void> {
         }
         if (announcement) {
             try {
-                await announcement.edit({ content: "The companion could not appear. Please try again later.", components: [] });
+                await announcement.edit({ content: "The companion could not appear. Please try again later.", components: [], attachments: [] });
             } catch (editError) {
                 console.error("Failed to update unsuccessful companion encounter:", editError);
             }

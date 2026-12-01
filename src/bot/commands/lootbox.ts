@@ -6,6 +6,7 @@ import { items } from "../../resources/items.js";
 import { describeLootboxBoost } from "../../resources/lootboxes.js";
 import { websiteUrl } from "../website.js";
 import { debugLog } from "../../debugSettings.js";
+import { companionImageFiles } from "../companionImages.js";
 
 export default {
     devMode: false,
@@ -26,7 +27,7 @@ export default {
             if (action === "list") {
                 const { boxes, boosts } = await getLootboxInventory(player.id);
                 const boxLines = boxes.slice(0, 15).map(box =>
-                    `#${box.id}: ${box.rarity}${box.pending_reward ? " (item waiting for space)" : ""}`);
+                    `${box.kind === "vote" ? "Vote Crate" : `#${box.id}: ${box.rarity}`}${box.pending_reward ? " (item waiting for space)" : ""}`);
                 const boostLines = boosts.slice(0, 10).map(boost =>
                     `#${boost.id}: ${describeLootboxBoost(boost.bonus_type)} ×${boost.multiplier.toFixed(2)} for ${boost.duration_minutes} min`);
                 await interaction.editReply(`**Lootboxes (${boxes.length})**\n${boxLines.join("\n") || "None"}${boxes.length > 15 ? "\nMore available in open autocomplete." : ""}\n\n**Boosts (${boosts.length})**\n${boostLines.join("\n") || "None"}${boosts.length > 10 ? "\nMore available in boost autocomplete." : ""}`);
@@ -41,14 +42,14 @@ export default {
                             ? `companion ${getCompanion(reward.key)?.name ?? reward.key} (${reward.key}, ${getCompanion(reward.key)?.rarity ?? "unknown"})`
                             : `boost ${describeLootboxBoost(reward.bonus)} x${reward.multiplier.toFixed(2)} for ${reward.durationMinutes} minutes`;
                     debugLog("lootboxes", interaction.channelId,
-                        `${result.rarity} lootbox #${boxId}: ${description}; ${result.status === "full" ? "reward saved, backpack full" : "reward awarded"}${result.previouslyPending ? " (previously saved reward)" : ""}`,
+                        `${result.kind === "vote" ? "Vote Crate" : `${result.rarity} lootbox`} #${boxId}: ${description}; ${result.status === "full" ? "reward saved, backpack full" : "reward awarded"}${result.previouslyPending ? " (previously saved reward)" : ""}`,
                         { userId: interaction.user.id, username: interaction.user.username, guild: interaction.guild?.name,
                             channel: interaction.channel && "name" in interaction.channel ? interaction.channel.name ?? undefined : undefined });
                 }
                 if (result.status === "missing") {
                     await interaction.editReply("You do not own that lootbox.");
                 } else if (result.status === "full") {
-                    await interaction.editReply("Your backpack is full. This box's item reward is saved; free a slot with `/sell` or `/use`, then open the same box again.");
+                    await interaction.editReply(`Your backpack is full. This ${result.kind === "vote" ? "Vote Crate" : "box"}'s item reward is saved; free a slot with \`/sell\` or \`/use\`, then open it again.`);
                 } else {
                     const reward = result.reward;
                     if (reward.type === "item") {
@@ -56,7 +57,9 @@ export default {
                     } else if (reward.type === "companion") {
                         const companion = getCompanion(reward.key);
                         if (!companion) throw new Error(`Unknown lootbox companion reward ${reward.key}`);
-                        await interaction.editReply(`You found **${companion.name}**! ${websiteUrl(`/companion?key=${encodeURIComponent(reward.key)}`)}`);
+                        const content = `You found **${companion.name}**! ${websiteUrl(`/companion?key=${encodeURIComponent(reward.key)}`)}`;
+                        const files = await companionImageFiles(reward.key, result.companionGender);
+                        await interaction.editReply(files.length ? { content, files } : content);
                     } else {
                         await interaction.editReply(`You found a boost: **${describeLootboxBoost(reward.bonus)} ×${reward.multiplier.toFixed(2)}** for ${reward.durationMinutes} minutes. Activate it with \`/lootbox boost\`.`);
                     }
