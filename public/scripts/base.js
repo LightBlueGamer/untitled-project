@@ -1,7 +1,14 @@
 const baseStatus = document.querySelector('#baseStatus');
-const baseCapacity = document.querySelector('#baseCapacity');
-const forms = { deposit: document.querySelector('#baseDeposit'), withdraw: document.querySelector('#baseWithdraw') };
+const baseForms = [
+  { form: document.querySelector('#baseDepositMoney'), direction: 'deposit', kind: 'money' },
+  { form: document.querySelector('#baseWithdrawMoney'), direction: 'withdraw', kind: 'money' },
+  { form: document.querySelector('#baseDeposit'), direction: 'deposit', kind: 'item' },
+  { form: document.querySelector('#baseWithdraw'), direction: 'withdraw', kind: 'item' },
+  { form: document.querySelector('#baseWithdrawCompanion'), direction: 'withdraw', kind: 'companion' },
+];
 let baseLoaded = false;
+let baseState = null;
+let baseTransferPending = false;
 
 async function baseRequest(url, options) {
   const response = await fetch(url, { cache: 'no-store', ...options });
@@ -10,77 +17,102 @@ async function baseRequest(url, options) {
   return result;
 }
 
-function populate(form, inventory) {
+function populateBaseSelect(form, entries, kind) {
   const select = form.elements.asset;
   select.replaceChildren();
-  const add = (kind, key, name, quantity) => {
+  entries.forEach(entry => {
     const option = document.createElement('option');
-    option.value = JSON.stringify({ kind, key });
-    option.textContent = `${name} (${quantity.toLocaleString()})`;
-    option.dataset.quantity = String(quantity);
+    option.value = String(kind === 'item' ? entry.key : entry.id);
+    const description = kind === 'item'
+      ? `${entry.name} (${entry.quantity.toLocaleString()})`
+      : `${entry.name} · #${entry.id} · ${entry.gender} · ${Object.entries(entry.potential).map(([name, value]) => `${name} ${value}`).join(', ')}`;
+    option.textContent = description;
+    option.dataset.quantity = String(kind === 'item' ? entry.quantity : 1);
     select.append(option);
-  };
-  if (inventory.money > 0) add('money', '', 'Money', inventory.money);
-  inventory.items.forEach(item => add('item', item.key, item.name, item.quantity));
-  inventory.companions.forEach(companion => {
-    const stats = Object.entries(companion.potential).map(([name, value]) => `${name} ${value}`).join(', ');
-    add('companion', companion.id, `${companion.name} · #${companion.id} · ${companion.gender} · ${stats}`, 1);
   });
-  if (!select.options.length) {
+  if (!entries.length) {
     const option = document.createElement('option');
     option.value = '';
     option.textContent = 'Nothing available';
     select.append(option);
   }
-  form.querySelector('button').disabled = !select.value;
+}
+
+function updateBaseButtons() {
+  baseForms.forEach(({ form, direction, kind }) => {
+    if (!form) return;
+    const inventory = direction === 'deposit' ? baseState?.player : baseState?.base;
+    const available = kind === 'money' ? inventory?.money > 0 : Boolean(form.elements.asset.value);
+    form.querySelector('button').disabled = baseTransferPending || !inventory || !available;
+  });
 }
 
 async function refreshBase() {
-  const state = await baseRequest('/api/base');
-  const used = state.base.items.reduce((sum, item) => sum + item.quantity, 0);
-  baseCapacity.textContent = `Items: ${used}/${state.limits.items} · Money: ${state.base.money.toLocaleString()}/${state.limits.money.toLocaleString()} · Companions: ${state.base.companions.length}/${state.limits.companions}`;
-  populate(forms.deposit, state.player);
-  populate(forms.withdraw, state.base);
+  baseState = await baseRequest('/api/base');
+  const { base, player, limits } = baseState;
+  document.querySelector('#baseMoneyCapacity').textContent = `$${base.money.toLocaleString()} / $${limits.money.toLocaleString()}`;
+  document.querySelector('#baseItemCapacity').textContent = `${base.items.reduce((sum, item) => sum + item.quantity, 0).toLocaleString()} / ${limits.items.toLocaleString()}`;
+  document.querySelector('#baseCompanionCapacity').textContent = `${base.companions.length} / ${limits.companions}`;
+  document.querySelector('#baseWalletBalance').textContent = `Wallet: $${player.money.toLocaleString()}`;
+  document.querySelector('#baseStoredBalance').textContent = `In vault: $${base.money.toLocaleString()}`;
+  baseForms.filter(entry => entry.kind !== 'money').forEach(({ form, direction, kind }) => {
+    const inventory = direction === 'deposit' ? player : base;
+    populateBaseSelect(form, kind === 'item' ? inventory.items : inventory.companions, kind);
+  });
+  updateBaseButtons();
 }
 
 window.loadProfileBase = async () => {
-  if (!baseStatus || !baseCapacity) return;
+  if (!baseStatus) return;
   baseStatus.textContent = baseLoaded ? 'Refreshing your base…' : 'Loading your base…';
   try {
     await refreshBase();
     baseLoaded = true;
     baseStatus.textContent = '';
   } catch (error) {
+    baseState = null;
+    updateBaseButtons();
     baseStatus.textContent = error.message;
   }
 };
 
-Object.entries(forms).forEach(([direction, form]) => {
+baseForms.forEach(({ form, direction, kind }) => {
   if (!form) return;
-  form.elements.asset.addEventListener('change', () => { form.elements.quantity.value = '1'; });
+  form.elements.asset?.addEventListener('change', () => {
+    if (form.elements.quantity) form.elements.quantity.value = '1';
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (baseTransferPending || !baseState) return;
+    const inventory = direction === 'deposit' ? baseState.player : baseState.base;
     const select = form.elements.asset;
-    if (!select.value) return;
-    const quantity = Number(form.elements.quantity.value);
-    const asset = JSON.parse(select.value);
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > Number(select.selectedOptions[0].dataset.quantity)) {
+    const quantity = kind === 'companion' ? 1 : Number(form.elements.quantity.value);
+    const available = kind === 'money' ? inventory.money : Number(select.selectedOptions[0]?.dataset.quantity);
+    if ((select && !select.value) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > available) {
       baseStatus.textContent = 'Choose a valid available quantity.';
       return;
     }
-    Object.values(forms).forEach(entry => { entry.querySelector('button').disabled = true; });
+    baseTransferPending = true;
+    updateBaseButtons();
     let transferred = false;
     try {
       await baseRequest('/api/base/transfer', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        body: JSON.stringify({ direction, ...asset, quantity })
+        body: JSON.stringify({ direction, kind, key: select?.value ?? '', quantity })
       });
       transferred = true;
       await refreshBase();
+      await window.refreshProfileAfterBaseTransfer?.();
       baseStatus.textContent = direction === 'deposit' ? 'Sent to your base.' : 'Withdrawn from your base.';
     } catch (error) {
       baseStatus.textContent = transferred ? `Transfer completed, but refresh failed: ${error.message}` : error.message;
-      try { await refreshBase(); } catch (refreshError) { baseStatus.textContent += ` Could not refresh: ${refreshError.message}`; }
+      try { await refreshBase(); } catch (refreshError) {
+        baseState = null;
+        baseStatus.textContent += ` Could not refresh: ${refreshError.message}`;
+      }
+    } finally {
+      baseTransferPending = false;
+      updateBaseButtons();
     }
   });
 });

@@ -88,6 +88,7 @@
           <div id="profileCompanionEquipmentConfirm" aria-live="polite"></div>
           <p id="profileCompanionTeamStatus" role="status" aria-live="polite"></p>
           <p id="profileCompanionRenameStatus" role="status" aria-live="polite"></p>
+          <p id="profileCompanionBaseStatus" role="status" aria-live="polite"></p>
           <div id="profileCompanions" aria-live="polite"></div>
         </section>
         <section id="profilePanel-team" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-team" tabindex="0">
@@ -135,22 +136,51 @@
           <p id="profileBasePrivate" class="status hidden" role="status">Base storage is private to its owner.</p>
           <div id="profileBaseControls" class="hidden">
             <div class="profile-section-heading">
-              <div><div class="eyebrow">Your personal storage</div><h3>Your starter base</h3><p>Keep items, money and companions safely separate from your inventory.</p></div>
+              <div><div class="eyebrow">Your personal sanctuary</div><h3>Your starter base</h3><p>A safe place for your treasures and companions.</p></div>
             </div>
-            <p>Stored assets cannot be used until withdrawn. Sending a tool unequips it; sending an equipped or team companion removes it from equipment or its team. Finish active battles before storing companions. Withdrawn items must fit in your backpack.</p>
             <p id="baseStatus" class="status" role="status" aria-live="polite"></p>
-            <section class="panel market-section"><h4>Storage</h4><p id="baseCapacity"></p></section>
-            <div class="trade-add-grid">
-              <section class="panel market-section"><h4>Send to base</h4><form id="baseDeposit" class="market-form">
-                <label>Asset <select class="search" name="asset" required></select></label>
-                <label>Quantity <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label>
-                <button class="btn" disabled>Send to base</button>
-              </form></section>
-              <section class="panel market-section"><h4>Withdraw from base</h4><form id="baseWithdraw" class="market-form">
-                <label>Asset <select class="search" name="asset" required></select></label>
-                <label>Quantity <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label>
-                <button class="btn" disabled>Withdraw</button>
-              </form></section>
+            <div class="base-town">
+              <div class="base-town-art" aria-hidden="true">
+                <svg viewBox="0 0 360 220" xmlns="http://www.w3.org/2000/svg">
+                  <circle cx="180" cy="94" r="77" fill="#f3c878" opacity=".13"/>
+                  <path d="M25 193 Q180 166 335 193 L335 220 H25Z" fill="#344c42"/>
+                  <path d="M62 181V100h55v81M243 181V100h55v81" fill="#b9a184" stroke="#483b3b" stroke-width="5"/>
+                  <path d="M48 102 89 65l42 37M229 102l42-37 41 37" fill="#79545a" stroke="#483b3b" stroke-width="5" stroke-linejoin="round"/>
+                  <path d="M106 185V91h148v94Z" fill="#d9c19c" stroke="#483b3b" stroke-width="5"/>
+                  <path d="M91 96 180 34l89 62Z" fill="#955e60" stroke="#483b3b" stroke-width="5" stroke-linejoin="round"/>
+                  <path d="M180 34V15h27l-8 9 8 8h-27" fill="#efc673" stroke="#483b3b" stroke-width="4" stroke-linejoin="round"/>
+                  <circle cx="180" cy="79" r="12" fill="#f5d992" stroke="#483b3b" stroke-width="4"/>
+                  <path d="M153 185v-38a27 27 0 0 1 54 0v38Z" fill="#725152" stroke="#483b3b" stroke-width="5"/>
+                  <path d="M180 122v63M131 114h14v21h-14zM215 114h14v21h-14zM76 119h16v23H76zM268 119h16v23h-16z" fill="#f7d88e" stroke="#483b3b" stroke-width="4"/>
+                  <path d="M141 195h78M130 205h100" stroke="#d7bd93" stroke-width="5" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div class="base-town-caption"><span class="eyebrow">Home sweet home</span><strong>Town hall</strong><span>Your storage, all under one roof</span></div>
+              <div class="base-capacities" aria-label="Base storage capacity">
+                <div><span>Vault</span><strong id="baseMoneyCapacity">—</strong></div>
+                <div><span>Storeroom</span><strong id="baseItemCapacity">—</strong></div>
+                <div><span>Companions</span><strong id="baseCompanionCapacity">—</strong></div>
+              </div>
+            </div>
+            <div class="base-storage-grid">
+              <section class="base-storage-card">
+                <div class="base-card-heading"><span class="base-card-icon" aria-hidden="true">◈</span><div><h4>Money vault</h4><p>Move money between your wallet and base.</p></div></div>
+                <div class="base-transfer-pair">
+                  <form id="baseDepositMoney" class="base-transfer-form"><h5>Deposit</h5><p id="baseWalletBalance"></p><label>Amount <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label><button class="btn" disabled>Deposit money</button></form>
+                  <form id="baseWithdrawMoney" class="base-transfer-form"><h5>Withdraw</h5><p id="baseStoredBalance"></p><label>Amount <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label><button class="btn secondary-btn" disabled>Withdraw money</button></form>
+                </div>
+              </section>
+              <section class="base-storage-card">
+                <div class="base-card-heading"><span class="base-card-icon" aria-hidden="true">▣</span><div><h4>Item storeroom</h4><p>Sending a tool unequips it. Withdrawals must fit in your backpack.</p></div></div>
+                <div class="base-transfer-pair">
+                  <form id="baseDeposit" class="base-transfer-form"><h5>Send to base</h5><label>Item <select class="search" name="asset" required></select></label><label>Quantity <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label><button class="btn" disabled>Store item</button></form>
+                  <form id="baseWithdraw" class="base-transfer-form"><h5>Take from base</h5><label>Item <select class="search" name="asset" required></select></label><label>Quantity <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label><button class="btn secondary-btn" disabled>Withdraw item</button></form>
+                </div>
+              </section>
+              <section class="base-storage-card base-companion-card">
+                <div class="base-card-heading"><span class="base-card-icon" aria-hidden="true">♧</span><div><h4>Companion quarters</h4><p>Send individual companions here from your Companions tab. Stored companions cannot be used until they return.</p></div></div>
+                <form id="baseWithdrawCompanion" class="base-transfer-form"><label>Companion <select class="search" name="asset" required></select></label><button class="btn secondary-btn" disabled>Return to collection</button></form>
+              </section>
             </div>
           </div>
         </section>
