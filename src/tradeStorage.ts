@@ -69,14 +69,21 @@ export async function initializeTradeStorage(): Promise<void> {
             CREATE INDEX IF NOT EXISTS trade_assets_trade_idx ON trade_assets (trade_id, status);
             CREATE INDEX IF NOT EXISTS trade_assets_claim_idx ON trade_assets (recipient_id) WHERE status='claim';
             ALTER TABLE companion_instances ADD COLUMN IF NOT EXISTS trade_asset_id BIGINT REFERENCES trade_assets(id);
+            ALTER TABLE companion_instances ADD COLUMN IF NOT EXISTS base_player_id TEXT REFERENCES players(id);
             ALTER TABLE companion_instances DROP CONSTRAINT IF EXISTS companion_instances_check;
             DO $$ BEGIN
+                IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='companion_instances'::regclass
+                    AND conname='companion_instances_location_check'
+                    AND pg_get_constraintdef(oid) NOT LIKE '%base_player_id%') THEN
+                    ALTER TABLE companion_instances DROP CONSTRAINT companion_instances_location_check;
+                END IF;
                 IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='companion_instances'::regclass
                     AND conname='companion_instances_location_check') THEN
                     ALTER TABLE companion_instances ADD CONSTRAINT companion_instances_location_check
-                        CHECK (num_nonnulls(player_id, auction_id, trade_asset_id) = 1);
+                        CHECK (num_nonnulls(player_id, auction_id, trade_asset_id, base_player_id) = 1);
                 END IF;
             END $$;
+            CREATE INDEX IF NOT EXISTS companion_instances_base_idx ON companion_instances (base_player_id, companion_key, id) WHERE base_player_id IS NOT NULL;
         `);
         await client.query("COMMIT");
     } catch (error) {

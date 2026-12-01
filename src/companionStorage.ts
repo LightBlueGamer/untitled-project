@@ -368,6 +368,9 @@ export async function getCompanionCirculation(): Promise<{ key: string; quantity
         `SELECT regexp_replace(key, '~(silver|gold|shimmering|rainbow)$', '') AS key, sum(quantity)::text AS quantity FROM (
             SELECT companion_key AS key, quantity_change::bigint AS quantity FROM companion_events
             UNION ALL
+            SELECT companion_key, count(*)::bigint FROM companion_instances
+                WHERE base_player_id IS NOT NULL GROUP BY companion_key
+            UNION ALL
             SELECT asset->>'key', (asset->>'quantity')::bigint FROM auctions
                 WHERE status = 'active' AND asset->>'kind' = 'companion'
             UNION ALL

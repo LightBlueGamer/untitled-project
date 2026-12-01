@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your base | Prestigious Ledger</title><link rel="icon" type="image/svg+xml" href="/logo.svg?v=2"><script src="/scripts/theme.js"></script><link rel="stylesheet" href="/styles/main.css"></head>
+<body><div class="wrap"><header id="siteHeader"></header><main>
+  <div class="hero"><div><div class="eyebrow">Your personal storage</div><h1>Your starter base</h1><p>Keep items, money and companions safely separate from your inventory.</p></div></div>
+  <p>Stored assets cannot be used until withdrawn. Sending a tool unequips it; sending an equipped or team companion removes it from equipment or its team. Finish active battles before storing companions. Withdrawn items must fit in your backpack.</p>
+  <p id="baseStatus" class="status" role="status" aria-live="polite"></p>
+  <section class="panel market-section"><h2>Storage</h2><p id="baseCapacity"></p></section>
+  <div class="trade-add-grid">
+    <section class="panel market-section"><h2>Send to base</h2><form id="baseDeposit" class="market-form">
+      <label>Asset <select class="search" name="asset" required></select></label>
+      <label>Quantity <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label>
+      <button class="btn" disabled>Send to base</button>
+    </form></section>
+    <section class="panel market-section"><h2>Withdraw from base</h2><form id="baseWithdraw" class="market-form">
+      <label>Asset <select class="search" name="asset" required></select></label>
+      <label>Quantity <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label>
+      <button class="btn" disabled>Withdraw</button>
+    </form></section>
+  </div>
+</main></div><script src="/scripts/nav.js"></script><script src="/scripts/base.js"></script></body></html>

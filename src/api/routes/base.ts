@@ -1,0 +1,37 @@
+import { json, Router, type ErrorRequestHandler } from "express";
+import { loadSession } from "../../auth.js";
+import { BaseError, getBase, transferBase } from "../../baseStorage.js";
+
+const router = Router();
+
+router.use(async (request, response, next) => {
+    response.setHeader("Cache-Control", "no-store");
+    const user = await loadSession(request.headers.cookie);
+    if (!user) { response.status(401).json({ error: "Login required." }); return; }
+    if (request.method !== "GET" && (!request.is("application/json") || request.get("X-Requested-With") !== "XMLHttpRequest")) {
+        response.status(400).json({ error: "JSON and X-Requested-With are required." }); return;
+    }
+    response.locals.userId = user.id;
+    next();
+}, json({ limit: "4kb" }));
+
+router.get("/", async (_request, response) => {
+    response.json(await getBase(response.locals.userId));
+});
+
+router.post("/transfer", async (request, response) => {
+    const { direction, kind, key, quantity } = request.body ?? {};
+    if ((direction !== "deposit" && direction !== "withdraw")
+        || (kind !== "item" && kind !== "money" && kind !== "companion")
+        || typeof key !== "string" || !Number.isSafeInteger(quantity)) throw new BaseError("Invalid transfer.");
+    await transferBase(response.locals.userId, { direction, kind, key, quantity });
+    response.json({ ok: true });
+});
+
+const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next) => {
+    if (error instanceof BaseError) { response.status(error.status).json({ error: error.message }); return; }
+    console.error("Base request failed:", error);
+    response.status(500).json({ error: "Base request failed. Please try again." });
+};
+router.use(errorHandler);
+export default router;

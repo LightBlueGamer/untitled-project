@@ -98,6 +98,8 @@ export async function getItemCirculation(client: Pick<PoolClient, "query"> = get
         `SELECT item_key, SUM(quantity)::text AS quantity FROM (
             SELECT item_key, quantity::bigint AS quantity FROM player_items
             UNION ALL
+            SELECT item_key, quantity::bigint FROM base_items
+            UNION ALL
             SELECT asset->>'key' AS item_key, (asset->>'quantity')::bigint AS quantity
             FROM auctions WHERE status = 'active' AND asset->>'kind' = 'item'
             UNION ALL

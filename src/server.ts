@@ -13,6 +13,8 @@ import { tickCompanionDuels } from './companionDuelStorage.js'
 import { profilePages } from './profilePages.js'
 import votesRouter from './api/votes.js'
 import { tickTrades } from './tradeStorage.js'
+import { websiteAssets } from './websiteAssets.js'
+import { readdir } from 'node:fs/promises'
 
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -23,7 +25,12 @@ const __dirname = dirname(__filename);
 const app = express()
 const projectRoot = resolve(__dirname, '..')
 const port = Number(process.env.PORT) || 3000
+const website = websiteAssets(projectRoot)
 
+app.get('/api/site-version', async (_request, response) => {
+    response.setHeader('Cache-Control', 'no-store')
+    response.json({ version: await website.version() })
+})
 app.use('/api/topgg/vote', votesRouter)
 app.use('/api', apiRouter)
 app.use('/api/auth', authApiRouter)
@@ -32,13 +39,12 @@ app.use('/api/developer', requireDeveloper, express.json(), developerRouter)
 app.use('/api/admin', adminRouter)
 app.use('/auth', authRouter)
 
-app.get(['/developer', '/developer.html'], requireDeveloper, (_request, response) => {
-    response.sendFile(join(projectRoot, 'private', 'developer.html'))
+app.get(['/developer', '/developer.html'], requireDeveloper, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'private', 'developer.html'))
 })
 
-app.get(['/admin', '/admin.html', '/admin/:guildId'], requireLogin, (_request, response) => {
-    response.setHeader('Cache-Control', 'no-store')
-    response.sendFile(join(projectRoot, 'private', 'admin.html'))
+app.get(['/admin', '/admin.html', '/admin/:guildId'], requireLogin, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'private', 'admin.html'))
 })
 
 const configuredRedirectUri = process.env.DISCORD_REDIRECT_URI
@@ -59,15 +65,13 @@ app.get('/casino.html', (request, response) => {
     response.redirect(301, `/casino${request.url.slice(request.path.length)}`)
 })
 
-app.get('/casino', requireLogin, (_request, response) => {
-    response.setHeader('Cache-Control', 'no-store')
-    response.sendFile(join(projectRoot, 'public', 'casino.html'))
+app.get('/casino', requireLogin, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'casino.html'))
 })
 
 app.get('/battle.html', (request, response) => response.redirect(301, `/battle${request.url.slice(request.path.length)}`))
-app.get('/battle', requireLogin, (_request, response) => {
-    response.setHeader('Cache-Control', 'no-store')
-    response.sendFile(join(projectRoot, 'public', 'battle.html'))
+app.get('/battle', requireLogin, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'battle.html'))
 })
 
 app.get('/skills.html', (request, response) => {
@@ -77,72 +81,85 @@ app.get('/skills.html', (request, response) => {
 app.get('/skills', (request, response, next) => {
     if (typeof request.query.player === 'string' && request.query.player.length > 0) return next()
     return requireLogin(request, response, next)
-}, (_request, response) => {
-    response.setHeader('Cache-Control', 'no-store')
-    response.sendFile(join(projectRoot, 'public', 'skills.html'))
+}, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'skills.html'))
 })
 
 app.get('/companions.html', (request, response) => {
     response.redirect(301, `/companions${request.url.slice(request.path.length)}`)
 })
 
-app.get(['/compendium', '/companions'], (_request, response) => {
-    response.sendFile(join(projectRoot, 'public', 'companions.html'))
+app.get(['/compendium', '/companions'], async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'companions.html'))
 })
 
 app.get('/items.html', (request, response) => {
     response.redirect(301, `/items${request.url.slice(request.path.length)}`)
 })
 
-app.get('/items', (_request, response) => {
-    response.sendFile(join(projectRoot, 'public', 'items.html'))
+app.get('/items', async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'items.html'))
 })
 
 app.get('/item.html', (request, response) => {
     response.redirect(301, `/item${request.url.slice(request.path.length)}`)
 })
 
-app.get('/item', (_request, response) => {
-    response.sendFile(join(projectRoot, 'public', 'item.html'))
+app.get('/item', async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'item.html'))
 })
 
 app.get('/companion.html', (request, response) => {
     response.redirect(301, `/companion${request.url.slice(request.path.length)}`)
 })
 
-app.get('/companion', (_request, response) => {
-    response.sendFile(join(projectRoot, 'public', 'companion.html'))
+app.get('/companion', async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'companion.html'))
 })
 
 app.get('/wiki.html', (request, response) => {
     response.redirect(301, `/wiki${request.url.slice(request.path.length)}`)
 })
 
-app.get('/wiki', (_request, response) => {
-    response.sendFile(join(projectRoot, 'public', 'wiki.html'))
+app.get('/wiki', async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'wiki.html'))
 })
 
-app.use(profilePages(projectRoot))
+app.use(profilePages(projectRoot, website.sendPage))
 
 app.get('/store.html', (request, response) => response.redirect(301, `/store${request.url.slice(request.path.length)}`))
-app.get('/store', (_request, response) => response.sendFile(join(projectRoot, 'public', 'store.html')))
-app.get('/auction', (_request, response) => response.sendFile(join(projectRoot, 'public', 'auction.html')))
-app.get('/trade', requireLogin, (_request, response) => {
-    response.setHeader('Cache-Control', 'no-store')
-    response.sendFile(join(projectRoot, 'public', 'trade.html'))
+app.get('/store', async (_request, response) => { await website.sendPage(response, join(projectRoot, 'public', 'store.html')) })
+app.get('/auction', async (_request, response) => { await website.sendPage(response, join(projectRoot, 'public', 'auction.html')) })
+app.get('/trade', requireLogin, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'trade.html'))
+})
+app.get('/base.html', (request, response) => response.redirect(301, `/base${request.url.slice(request.path.length)}`))
+app.get('/base', requireLogin, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'base.html'))
 })
 
-app.get('/', (request, response) => {
+app.get('/', async (request, response) => {
     if (['id', 'view', 'authError'].some(key => key in request.query)) {
         response.redirect(302, `/leaderboard${request.url.slice(request.path.length)}`)
         return
     }
-    response.sendFile(join(projectRoot, 'public', 'index.html'))
+    await website.sendPage(response, join(projectRoot, 'public', 'index.html'))
 })
 
-app.use('/scripts', express.static(join(projectRoot, 'public', 'scripts')))
-app.use('/styles', express.static(join(projectRoot, 'public', 'styles')))
-app.use(express.static(join(projectRoot, 'public')))
+app.use(async (request, response, next) => {
+    const name = request.path.slice(1)
+    if ((request.method === 'GET' || request.method === 'HEAD')
+        && /^[a-z0-9_-]+\.html$/i.test(name)
+        && (await readdir(join(projectRoot, 'public'))).includes(name)) {
+        await website.sendPage(response, join(projectRoot, 'public', name))
+        return
+    }
+    next()
+})
+app.use(express.static(join(projectRoot, 'public'), {
+    etag: false, lastModified: false,
+    setHeaders: response => { response.setHeader('Cache-Control', 'no-cache') },
+}))
 
 async function startServer(): Promise<void> {
     await initDatabase()
