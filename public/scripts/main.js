@@ -362,6 +362,9 @@ function selectProfileTab(tab, focus = false, remember = false) {
   if (focus) $(`#profileTab-${tab}`).focus();
   if (tab === 'boosts' && profileId) void loadProfileBoosts(profileId);
   if (tab === 'team' && profileId) void loadProfileTeam(profileId);
+  if (tab === 'base' && profileId && currentUser?.id === profileId) {
+    void window.loadProfileBase?.();
+  }
   if (tab === 'settings' && profileId) void loadDetailedOverviewSetting(profileId);
   if (tab === 'skills' && skillFrameProfile !== profileId) {
     const tree = currentUser?.id === profileId
@@ -482,6 +485,8 @@ async function loadProfile(id, fresh = false) {
     ].join('');
     renderProfileVotes(p.votes);
     const ownProfile = currentUser?.id === p.id;
+    $('#profileBaseControls').classList.toggle('hidden', !ownProfile);
+    $('#profileBasePrivate').classList.toggle('hidden', ownProfile);
     if (ownProfile) {
       $('#profileTab-settings').classList.remove('hidden');
       $('#profileNameInput').value = p.name || '';
@@ -1518,11 +1523,16 @@ async function initializePage() {
     );
     await loadProfile(requestedPlayerId);
     if (profileId === requestedPlayerId && !$('#profilePageStatus').textContent) {
-      try {
-        const savedTab = window.sessionStorage.getItem(`profile-tab:${requestedPlayerId}`);
-        if (savedTab) selectProfileTab(savedTab);
-      } catch (error) {
-        console.warn('Could not restore the profile tab:', error);
+      const requestedTab = params.get('tab');
+      if (requestedTab) {
+        selectProfileTab(requestedTab);
+      } else {
+        try {
+          const savedTab = window.sessionStorage.getItem(`profile-tab:${requestedPlayerId}`);
+          if (savedTab) selectProfileTab(savedTab);
+        } catch (error) {
+          console.warn('Could not restore the profile tab:', error);
+        }
       }
     }
   } else {

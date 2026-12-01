@@ -31,6 +31,28 @@ interface DiscordTokenResponse {
 export const authRouter = Router();
 export const authApiRouter = Router();
 
+export const refreshSession: RequestHandler = async (
+    request,
+    response,
+    next,
+) => {
+    try {
+        const sessionId = sessionIdFromCookie(request.headers.cookie);
+        if (sessionId && (await loadSession(request.headers.cookie))) {
+            const refreshed = await getCache().expire(
+                `login-session:${sessionId}`,
+                SESSION_TTL_SECONDS,
+            );
+            if (refreshed) {
+                setSessionCookie(response, sessionId);
+            }
+        }
+        next();
+    } catch (error) {
+        next(error);
+    }
+};
+
 function oauthConfiguration(): {
     clientId: string;
     clientSecret: string;

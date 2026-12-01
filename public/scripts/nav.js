@@ -18,7 +18,6 @@ siteHeader.innerHTML = `
     <div id="loggedInNav" class="logged-in-nav hidden">
       <a id="battleTab" class="nav-link" href="/battle">Arena</a>
       <a id="tradeTab" class="nav-link" href="/trade">Trade</a>
-      <a id="baseTab" class="nav-link" href="/base">Base</a>
       <a id="casinoTab" class="nav-link" href="/casino">Casino</a>
       <a id="leaderboardTab" class="nav-link" href="/leaderboard">Leaderboard</a>
       <a id="adminTab" class="nav-link" href="/admin">Admin</a>
@@ -44,7 +43,6 @@ const navLinks = {
   casino: siteHeader.querySelector('#casinoTab'),
   battle: siteHeader.querySelector('#battleTab'),
   trade: siteHeader.querySelector('#tradeTab'),
-  base: siteHeader.querySelector('#baseTab'),
   wiki: siteHeader.querySelector('#wikiTab'),
   admin: siteHeader.querySelector('#adminTab'),
   developer: siteHeader.querySelector('#developerTab')
@@ -72,8 +70,6 @@ if (location.pathname === '/') {
   setNavCurrent('battle');
 } else if (location.pathname.startsWith('/trade')) {
   setNavCurrent('trade');
-} else if (location.pathname.startsWith('/base')) {
-  setNavCurrent('base');
 } else if (location.pathname.startsWith('/skills')) {
   setNavCurrent('profile');
 } else if (location.pathname === '/compendium' || location.pathname.startsWith('/companion')

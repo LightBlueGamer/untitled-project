@@ -26,7 +26,7 @@ class Form {
     addEventListener(event: string, callback: (event: { preventDefault(): void }) => Promise<void>) { this.listeners[event] = callback; }
 }
 
-test("base page displays separate inventories and refreshes after a transfer", async () => {
+test("profile base tab displays separate inventories and refreshes after a transfer", async () => {
     const deposit = new Form();
     const withdraw = new Form();
     const status = { textContent: "" };
@@ -42,8 +42,11 @@ test("base page displays separate inventories and refreshes after a transfer", a
             base: { money: 20 - money, items: [], companions: [] },
         }) };
     });
-    runInContext(readFileSync("public/scripts/base.js", "utf8"), createContext({ document, fetch }));
-    await vi.waitFor(() => expect(deposit.elements.asset.options).toHaveLength(2));
+    const context = createContext({ document, fetch, window: {} as { loadProfileBase?: () => Promise<void> } });
+    runInContext(readFileSync("public/scripts/base.js", "utf8"), context);
+    expect(fetch).not.toHaveBeenCalled();
+    await runInContext("window.loadProfileBase()", context);
+    expect(deposit.elements.asset.options).toHaveLength(2);
     expect(deposit.elements.asset.options[1].textContent).toContain("Scout · #8 · F · HP 12");
     expect(withdraw.button.disabled).toBe(true);
     deposit.elements.quantity.value = "5";

@@ -131,40 +131,26 @@
           </div>
           <iframe id="profileSkillFrame" title="Skill tree" class="profile-skill-frame"></iframe>
         </section>
-        <section id="profilePanel-base" class="profile-panel profile-base panel hidden" role="tabpanel" aria-labelledby="profileTab-base" tabindex="0">
-          <div class="profile-base-stage">
-            <svg class="profile-base-scene" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-              <defs>
-                <linearGradient id="baseSky" x2="0" y2="1">
-                  <stop stop-color="#745d66"/>
-                  <stop offset="1" stop-color="#282335"/>
-                </linearGradient>
-              </defs>
-              <rect width="1000" height="500" fill="url(#baseSky)"/>
-              <circle cx="760" cy="130" r="68" fill="#c69a68" opacity=".65"/>
-              <path d="M0 370 L110 325 180 350 280 290 400 355 520 300 650 350 750 295 860 340 1000 300 V500 H0Z" fill="#403641"/>
-              <path d="M0 420 Q250 380 500 414 T1000 408 V500 H0Z" fill="#201e29"/>
-              <g fill="#292631" stroke="#413846" stroke-width="8">
-                <path d="M365 400 V260 L500 190 635 260 V400Z"/>
-                <path d="M405 400 V280 H595 V400 M500 195 V400 M365 312 H635" fill="none"/>
-              </g>
-              <g stroke="#c5a16f" stroke-width="9" fill="none" opacity=".7">
-                <path d="M140 402 V100 H170 V402 M155 115 H530 L470 77 H185Z"/>
-                <path d="M180 110 L215 78 250 110 285 78 320 110 355 78 390 110 425 78 460 110"/>
-                <path d="M455 115 V245 M435 245 H475 L468 260 H442Z"/>
-                <path d="M690 403 V255 M815 403 V255 M690 280 H815 M690 340 H815 M690 400 H815 M690 280 L815 340 690 400"/>
-              </g>
-              <g fill="#d2a35a">
-                <path d="M230 422 L250 362 270 422Z M800 422 L820 362 840 422Z"/>
-                <rect x="215" y="420" width="70" height="9" rx="3"/>
-                <rect x="785" y="420" width="70" height="9" rx="3"/>
-              </g>
-            </svg>
-            <div class="profile-base-message">
-              <span class="profile-base-marker" aria-hidden="true">⚒</span>
-              <p class="eyebrow">Under construction</p>
-              <h3>Coming Soon</h3>
-              <p>Your base is being built.</p>
+        <section id="profilePanel-base" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-base" tabindex="0">
+          <p id="profileBasePrivate" class="status hidden" role="status">Base storage is private to its owner.</p>
+          <div id="profileBaseControls" class="hidden">
+            <div class="profile-section-heading">
+              <div><div class="eyebrow">Your personal storage</div><h3>Your starter base</h3><p>Keep items, money and companions safely separate from your inventory.</p></div>
+            </div>
+            <p>Stored assets cannot be used until withdrawn. Sending a tool unequips it; sending an equipped or team companion removes it from equipment or its team. Finish active battles before storing companions. Withdrawn items must fit in your backpack.</p>
+            <p id="baseStatus" class="status" role="status" aria-live="polite"></p>
+            <section class="panel market-section"><h4>Storage</h4><p id="baseCapacity"></p></section>
+            <div class="trade-add-grid">
+              <section class="panel market-section"><h4>Send to base</h4><form id="baseDeposit" class="market-form">
+                <label>Asset <select class="search" name="asset" required></select></label>
+                <label>Quantity <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label>
+                <button class="btn" disabled>Send to base</button>
+              </form></section>
+              <section class="panel market-section"><h4>Withdraw from base</h4><form id="baseWithdraw" class="market-form">
+                <label>Asset <select class="search" name="asset" required></select></label>
+                <label>Quantity <input class="search" name="quantity" type="number" min="1" step="1" value="1" required></label>
+                <button class="btn" disabled>Withdraw</button>
+              </form></section>
             </div>
           </div>
         </section>
@@ -196,6 +182,7 @@
       </section>
     </div>
     <script src="/scripts/nav.js"></script>
+    <script src="/scripts/base.js"></script>
     <script src="/scripts/main.js"></script>
   </body>
 </html>
