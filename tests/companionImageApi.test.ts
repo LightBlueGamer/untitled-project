@@ -8,15 +8,16 @@ vi.mock("../src/classes/Player.js", () => ({ default: { findById: vi.fn() } }));
 vi.mock("../src/companionStorage.js", () => ({ getCompanionCirculation: vi.fn().mockResolvedValue([]) }));
 vi.mock("../src/companionInstances.js", () => ({ getProfileCompanionInstances: vi.fn(), renameCompanionInstance: vi.fn() }));
 vi.mock("../src/resources/companionImages.js", () => ({
-    companionAnimationData: (key: string, format: string, gender?: string) => {
+    companionAnimationData: (key: string, format: string, gender?: string, pregnant?: boolean) => {
         if (key === "sootsqueak~gold" && format === "avif") throw new Error("encoder unavailable");
         return key === "sootsqueak~silver" || key === "sootsqueak~gold"
-            ? { attachment: Buffer.from(gender === "M" ? "male variant image" : "variant image"), extension: format }
-            : key === "sootsqueak" ? gender === "M" ? { attachment: Buffer.from("male image"), extension: "png" }
+            ? { attachment: Buffer.from(pregnant ? "pregnant variant image" : gender === "M" ? "male variant image" : "variant image"), extension: format }
+            : key === "sootsqueak" ? pregnant ? { attachment: Buffer.from("pregnant image"), extension: "png" }
+                : gender === "M" ? { attachment: Buffer.from("male image"), extension: "png" }
                 : { attachment: resolve("public/logo.svg"), extension: "svg" } : undefined;
     },
-    companionImageUrl: (key: string, gender?: string) => key.startsWith("sootsqueak")
-        ? `/api/companions/image/${encodeURIComponent(key)}${gender === "M" ? "?gender=M" : ""}` : undefined,
+    companionImageUrl: (key: string, gender?: string, pregnant?: boolean) => key.startsWith("sootsqueak")
+        ? `/api/companions/image/${encodeURIComponent(key)}${pregnant ? "?gender=F&appearance=pregnant" : gender === "M" ? "?gender=M" : ""}` : undefined,
 }));
 
 import router from "../src/api/routes/companions.js";
@@ -85,6 +86,17 @@ describe("companion image API", () => {
         expect(await (await fetch(`${url}/image/sootsqueak~silver?gender=M`, { headers: { Accept: "image/avif" } })).text())
             .toBe("male variant image");
         expect((await fetch(`${url}/image/sootsqueak?gender=invalid`)).status).toBe(400);
+    });
+
+    test("advertises and serves pregnant images, including animated variants", async () => {
+        const wiki = await (await fetch(`${url}/wiki/sootsqueak~silver`)).json();
+        expect(wiki.maleImageUrl).toBe("/api/companions/image/sootsqueak~silver?gender=M");
+        expect(wiki.pregnantImageUrl).toBe("/api/companions/image/sootsqueak~silver?gender=F&appearance=pregnant");
+        expect(await (await fetch(`${url}/image/sootsqueak?gender=F&appearance=pregnant`)).text()).toBe("pregnant image");
+        expect(await (await fetch(`${url}/image/sootsqueak~silver?gender=F&appearance=pregnant`, { headers: { Accept: "image/avif" } })).text())
+            .toBe("pregnant variant image");
+        expect((await fetch(`${url}/image/sootsqueak?gender=M&appearance=pregnant`)).status).toBe(400);
+        expect((await fetch(`${url}/image/sootsqueak?appearance=pregnant`)).status).toBe(400);
     });
 
     test("individual profile images use their own gender", async () => {

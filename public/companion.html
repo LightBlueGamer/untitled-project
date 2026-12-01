@@ -19,15 +19,23 @@
         <div class="panel companion-wiki">
           <p id="wikiStatus" class="status" role="status" aria-live="polite">Loading companion…</p>
           <article id="wikiDetails" class="hidden">
-            <div id="wikiImage"></div>
             <h2 id="wikiName"></h2>
             <p id="wikiRarity"></p>
             <p id="wikiDescription"></p>
+            <div class="companion-wiki-selectors">
+              <label for="wikiVariant">Variant
+                <select id="wikiVariant" class="search"></select>
+              </label>
+              <label for="wikiGender">Gender
+                <select id="wikiGender" class="search">
+                  <option value="F">Female</option>
+                  <option value="M">Male</option>
+                </select>
+              </label>
+            </div>
+            <div id="wikiImage" class="companion-wiki-artwork"></div>
             <h3>Stats</h3>
             <dl id="wikiStats" class="companion-stats"></dl>
-            <h3>Variants</h3>
-            <p class="status">Variants are rolled after a species is selected; bonuses and stats scale by the listed multiplier. Stats are rounded to the nearest whole number.</p>
-            <ul id="wikiVariants" class="item-recipe-list"></ul>
             <h3>Encounter odds</h3>
             <dl class="companion-stats">
               <div><dt>Species in circulation (all variants)</dt><dd id="wikiCount"></dd></div>

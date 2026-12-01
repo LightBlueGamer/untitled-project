@@ -291,6 +291,10 @@ For an individual male companion, add an image named with the `_Male` suffix
 (for example, `Dewkip_Male.png`). Male variant artwork is preferred, followed
 by the base male image; if neither exists, the normal artwork is used. Species
 and mixed-gender displays use the normal artwork.
+The companion wiki offers variant and gender selectors. For female artwork,
+add an optional `_Pregnant` image (for example, `Dewkip_Pregnant.png`); the
+wiki displays it alongside the normal image and applies the selected variant's
+overlay. Missing pregnant artwork is shown as unavailable.
 
 The Docker image includes FFmpeg for the animated formats. When running outside
 Docker, install FFmpeg with the `libaom-av1`, `libwebp_anim` and APNG encoders.

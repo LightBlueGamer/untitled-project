@@ -16,8 +16,14 @@ router.get("/image/:key", async (request, response) => {
         response.status(400).json({ error: "Invalid companion gender." });
         return;
     }
+    const appearance = request.query.appearance;
+    if (appearance !== undefined && (appearance !== "pregnant" || gender !== "F")) {
+        response.status(400).json({ error: "Invalid companion appearance." });
+        return;
+    }
+    const pregnant = appearance === "pregnant";
     if (!companionIdentity(request.params.key)?.variant) {
-        const image = await companionAnimationData(request.params.key, "avif", gender);
+        const image = await companionAnimationData(request.params.key, "avif", gender, pregnant);
         if (!image) {
             response.sendStatus(404);
             return;
@@ -44,7 +50,7 @@ router.get("/image/:key", async (request, response) => {
     const errors: unknown[] = [];
     for (const { format } of candidates) {
         try {
-            const image = await companionAnimationData(request.params.key, format, gender);
+            const image = await companionAnimationData(request.params.key, format, gender, pregnant);
             if (!image) {
                 response.sendStatus(404);
                 return;
@@ -175,11 +181,15 @@ router.get("/wiki/:key", async (request, response) => {
     const total = weights.reduce((sum, item) => sum + item.weight, 0);
     const chance = weight.weight / total * (identity.variant ? 1 / companionVariants[identity.variant].denominator : 1) * 100;
     const imageUrl = companionImageUrl(request.params.key);
+    const maleImageUrl = companionImageUrl(request.params.key, "M");
+    const pregnantImageUrl = companionImageUrl(request.params.key, "F", true);
     response.setHeader("Cache-Control", "no-store");
     response.json({
         key: request.params.key, name: companion.name, rarity: companion.rarity,
         description: companion.description, stats: companion.stats,
         ...(imageUrl ? { imageUrl } : {}),
+        ...(maleImageUrl ? { maleImageUrl } : {}),
+        ...(pregnantImageUrl ? { pregnantImageUrl } : {}),
         quantity: counts.find(item => item.key === identity.baseKey)?.quantity ?? "0",
         weight: weight.weight, percentage: chance,
         variant: identity.variant ? companionVariants[identity.variant] : null,
