@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Leaderboard | Prestigious Ledger</title>
-    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
     <script src="/scripts/theme.js"></script>
     <link rel="stylesheet" href="/styles/main.css">
   </head>
@@ -78,129 +78,6 @@
           <div id="empty" class="empty hidden">No adventurers found.</div>
           <div id="error" class="error hidden"></div>
         </div>
-      </section>
-      <section id="profileView" class="hidden">
-        <div class="profile-actions">
-          <button id="returnToLedger" class="btn" type="button">← Return to ledger</button>
-          <button id="jumpToPlayer" class="btn hidden" type="button">Find me on the leaderboard</button>
-        </div>
-        <div class="panel profile-hero">
-          <div class="profile-identity">
-            <div class="avatar-frame">
-              <div id="avatar" class="avatar" aria-hidden="true">✦</div>
-              <img id="profileAvatar" class="profile-avatar hidden" alt="Discord avatar">
-            </div>
-            <div class="profile-identity-text">
-              <div class="eyebrow">Adventurer's record</div>
-              <h2 id="profileName">Adventurer</h2>
-              <p id="profileUsername" class="profile-username"></p>
-              <div id="profileRank" class="profile-rank"></div>
-            </div>
-          </div>
-          <div class="profile-progress">
-            <div class="profile-progress-heading">
-              <div><span class="profile-progress-label">Your journey</span><strong id="profileProgressLevel"></strong></div>
-              <div class="profile-progress-numbers"><span>Progress to next level</span><strong id="profileProgressText"></strong></div>
-            </div>
-            <div id="profileProgress" class="profile-progress-track" role="progressbar" aria-label="Experience progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="profileProgressFill"></span></div>
-          </div>
-        </div>
-        <div class="profile-tabs" role="tablist" aria-label="Profile sections">
-          <button id="profileTab-overview" type="button" role="tab" aria-controls="profilePanel-overview" aria-selected="true">Overview</button>
-          <button id="profileTab-companions" type="button" role="tab" aria-controls="profilePanel-companions" aria-selected="false" tabindex="-1">Companions</button>
-          <button id="profileTab-team" type="button" role="tab" aria-controls="profilePanel-team" aria-selected="false" tabindex="-1">Team</button>
-          <button id="profileTab-items" type="button" role="tab" aria-controls="profilePanel-items" aria-selected="false" tabindex="-1">Items</button>
-          <button id="profileTab-boosts" type="button" role="tab" aria-controls="profilePanel-boosts" aria-selected="false" tabindex="-1">Boosts</button>
-          <button id="profileTab-skills" type="button" role="tab" aria-controls="profilePanel-skills" aria-selected="false" tabindex="-1">Skill tree</button>
-          <button id="profileTab-settings" class="hidden" type="button" role="tab" aria-controls="profilePanel-settings" aria-selected="false" tabindex="-1">Settings</button>
-        </div>
-        <section id="profilePanel-overview" class="profile-panel panel" role="tabpanel" aria-labelledby="profileTab-overview">
-            <div class="profile-section-heading">
-              <div><div class="eyebrow">At a glance</div><h3>Character overview</h3></div>
-              <span class="profile-section-mark" aria-hidden="true">✦</span>
-            </div>
-            <div id="statGrid" class="overview-grid"></div>
-            <p class="status">Bonuses are the extra amount above the rounded multiplied base. Their rounding can vary with the base roll. Conditional skill rewards can add more and are listed in Boosts.</p>
-            <section id="profileAuctionNotice" class="profile-auction-notice hidden" aria-label="Auction notifications">
-              <h4>Auction House updates</h4><div id="profileAuctionMessages"></div><a href="/store">View claims and notifications →</a>
-            </section>
-        </section>
-        <section id="profilePanel-companions" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-companions" tabindex="0">
-          <div class="profile-section-heading"><div><div class="eyebrow">Your collection</div><h3 id="profileCompanionsHeading">Companions</h3><p>Meet the companions you've gathered on your journey.</p></div></div>
-          <div class="profile-companion-filters">
-            <input id="profileCompanionSearch" class="search" type="search" placeholder="Search by name" aria-label="Search companions by name">
-            <div id="profileCompanionSort" class="profile-companion-sort" role="group" aria-label="Sort companions">
-              <button type="button" class="sort-button" data-sort="HP" aria-label="Sort by HP" aria-pressed="false">HP <span class="sort-arrow" aria-hidden="true">↕</span></button>
-              <button type="button" class="sort-button" data-sort="DMG" aria-label="Sort by Damage" aria-pressed="false">Damage <span class="sort-arrow" aria-hidden="true">↕</span></button>
-              <button type="button" class="sort-button" data-sort="DEF" aria-label="Sort by Defense" aria-pressed="false">Defense <span class="sort-arrow" aria-hidden="true">↕</span></button>
-              <button type="button" class="sort-button" data-sort="SPD" aria-label="Sort by Speed" aria-pressed="false">Speed <span class="sort-arrow" aria-hidden="true">↕</span></button>
-              <button type="button" class="sort-button" data-sort="CRIT" aria-label="Sort by Crit" aria-pressed="false">Crit <span class="sort-arrow" aria-hidden="true">↕</span></button>
-            </div>
-          </div>
-          <p id="profileCompanionEquipmentStatus" role="status" aria-live="polite"></p>
-          <div id="profileCompanionEquipmentConfirm" aria-live="polite"></div>
-          <p id="profileCompanionTeamStatus" role="status" aria-live="polite"></p>
-          <div id="profileCompanions" aria-live="polite"></div>
-        </section>
-        <section id="profilePanel-team" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-team" tabindex="0">
-          <div class="profile-section-heading">
-            <div><div class="eyebrow">Your party</div><h3>Companion team</h3><p>Up to five companions. Teams are separate from equipped companions and do not grant equipment bonuses.</p></div>
-            <button id="refreshProfileTeam" class="btn secondary-btn" type="button">Refresh</button>
-          </div>
-          <p id="profileTeamStatus" role="status" aria-live="polite"></p>
-          <div id="profileTeamContent" aria-live="polite">Open this tab to load the team.</div>
-        </section>
-        <section id="profilePanel-items" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-items" tabindex="0">
-          <div class="profile-section-heading"><div><div class="eyebrow">Your belongings</div><h3 id="profileItemsHeading">Item inventory</h3><p>Your backpack, equipment, and treasures.</p></div></div>
-          <div class="profile-inventory-summary">
-            <p id="profileBackpack"></p><p id="profileLootboxes"></p>
-            <p id="profileEquippedTools"></p><p id="profileItemBonuses"></p>
-          </div>
-          <section id="profileRecipePins" class="hidden" aria-label="Pinned recipes">
-            <h4>Pinned recipes</h4>
-            <p id="profileRecipePinsStatus" role="status" aria-live="polite"></p>
-            <div id="profileRecipePinsList"></div>
-          </section>
-          <p id="profileSaleStatus" role="status" aria-live="polite"></p>
-          <p id="profileUseStatus" role="status" aria-live="polite"></p>
-          <p id="profileToolEquipmentStatus" role="status" aria-live="polite"></p>
-          <div id="profileToolEquipmentConfirm" aria-live="polite"></div>
-          <div id="profileBulkSale" class="profile-bulk-sale hidden">
-            <button id="sellSelectedItems" type="button" class="btn secondary-btn">Sell selected items</button>
-          </div>
-          <div id="profileItems" aria-live="polite"></div>
-        </section>
-        <section id="profilePanel-boosts" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-boosts" tabindex="0">
-          <div class="profile-section-heading">
-            <div><div class="eyebrow">Active effects</div><h3>Boosts and bonuses</h3><p>Timed boosts, unlocked skills, prestige bonuses, and equipped companions and tools.</p></div>
-            <button id="refreshProfileBoosts" class="btn secondary-btn" type="button">Refresh</button>
-          </div>
-          <div id="profileBoosts" role="status" aria-live="polite">Open this tab to load active boosts.</div>
-        </section>
-        <section id="profilePanel-skills" class="profile-panel profile-skills-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-skills" tabindex="0">
-          <div class="profile-section-heading"><div><div class="eyebrow">Choose your path</div><h3>Skill tree</h3><p>Explore your skills and progression.</p></div>
-            <a id="openSkillTree" class="btn secondary-btn hidden" href="/skills">Open skill tree</a>
-          </div>
-          <iframe id="profileSkillFrame" title="Skill tree" class="profile-skill-frame"></iframe>
-        </section>
-        <section id="profilePanel-settings" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-settings" tabindex="0">
-          <div class="profile-section-heading"><div><div class="eyebrow">Make it yours</div><h3>Profile settings</h3><p>Choose your display name and detail preferences.</p></div></div>
-          <form id="profileNameForm" class="profile-name-form hidden">
-            <label for="profileNameInput">Display name</label>
-            <input id="profileNameInput" type="text" maxlength="64" autocomplete="off" required>
-            <span class="profile-settings-hint">1–32 characters. Your Discord username stays visible on your profile.</span>
-            <button id="saveProfileName" class="btn" type="submit">Save name</button>
-            <p id="profileNameStatus" role="status" aria-live="polite"></p>
-          </form>
-          <div id="profileDetailSettings" class="hidden">
-            <label><input id="detailedOverview" type="checkbox" disabled> Detailed overview</label>
-            <p class="profile-settings-hint">Show detailed weights, probabilities, and effect values on companion and item pages.</p>
-            <p id="detailedOverviewStatus" role="status" aria-live="polite"></p>
-            <label><input id="protectRecipeItems" type="checkbox" disabled> Protect pinned recipe ingredients from sale</label>
-            <p class="profile-settings-hint">Prevent selling any item needed by a pinned recipe, including through Discord.</p>
-            <p id="protectRecipeItemsStatus" role="status" aria-live="polite"></p>
-          </div>
-        </section>
       </section>
     </div>
     <script src="/scripts/nav.js"></script>

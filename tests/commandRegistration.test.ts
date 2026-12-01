@@ -21,6 +21,7 @@ describe("command registration", () => {
         expect(publicCommands.map(command => command.data.name)).toContain("profile");
         expect(publicCommands.map(command => command.data.name)).toContain("leaderboard");
         expect(publicCommands.map(command => command.data.name)).toContain("team");
+        expect(publicCommands.map(command => command.data.name)).toContain("compendium");
         for (const command of publicCommands) {
             const registered = publicCommandData(command.data);
             expect(registered.integration_types).toEqual([

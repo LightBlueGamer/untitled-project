@@ -90,4 +90,16 @@ describe("website equipment", () => {
         expect(mocks.equipTool).not.toHaveBeenCalled();
         expect(mocks.equipCompanion).not.toHaveBeenCalled();
     });
+
+    test("passes a selected copy through equips and guards invalid copy IDs", async () => {
+        mocks.equipCompanion.mockResolvedValue("equipped");
+        mocks.unequipCompanion.mockResolvedValue("unequipped");
+        expect((await post({ kind: "companion", action: "equip", key: "sparkit", instanceId: "12" })).status).toBe(200);
+        expect(mocks.equipCompanion).toHaveBeenCalledWith("owner", "sparkit", undefined, "12");
+        expect((await post({ kind: "companion", action: "unequip", key: "sparkit", instanceId: "12" })).status).toBe(200);
+        expect(mocks.unequipCompanion).toHaveBeenCalledWith("owner", "sparkit", "12");
+        for (const instanceId of ["0", "-1", "1.5", 12]) {
+            expect((await post({ kind: "companion", action: "equip", key: "sparkit", instanceId })).status).toBe(400);
+        }
+    });
 });

@@ -10,7 +10,7 @@ RUN npm run build
 FROM node:27.0.0-alpha.0.1.1-alpine3.23
 WORKDIR /app
 
-RUN apk add --no-cache font-dejavu
+RUN apk add --no-cache font-dejavu ffmpeg
 
 COPY package.json ./
 COPY --from=builder /app/package-lock.json ./
@@ -19,6 +19,7 @@ RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/private ./private
+COPY --from=builder /app/src/resources/companion-images ./src/resources/companion-images
 
 RUN addgroup -S non-root && adduser -S -G non-root non-root \
     && chown -R non-root:non-root /app

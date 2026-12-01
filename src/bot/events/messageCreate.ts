@@ -11,6 +11,7 @@ import { getLootboxBonuses, savePlayerWithLootbox } from "../../lootboxStorage.j
 import { lootboxDropChance, rollLootboxRarity } from "../../resources/lootboxes.js";
 import { type Rarity } from "../../resources/rarities.js";
 import { playerMention } from "../playerName.js";
+import { getVoteMultiplier } from "../../voteStorage.js";
 
 const cd = new Set();
 
@@ -58,7 +59,7 @@ export default {
             try {
                 for (let attempt = 0; ; attempt++) {
                     const player = await Player.get(member.id, message.client);
-                    result = player.assignRandomExperienceAndBalance(random);
+                    result = player.assignRandomExperienceAndBalance(random, await getVoteMultiplier(player.id));
                     const bonuses = await getLootboxBonuses(player.id);
                     dropChance = lootboxDropChance(player.lootboxDropMultiplier * bonuses.lootboxDrop);
                     lootbox = random("lootbox-drop") < dropChance

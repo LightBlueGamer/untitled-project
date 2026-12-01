@@ -26,10 +26,11 @@ router.post("/", async (request, response, next) => {
         next(error);
     }
 }, json({ limit: "4kb" }), async (request, response) => {
-    const { kind, action, key, replace } = request.body ?? {};
+    const { kind, action, key, replace, instanceId } = request.body ?? {};
     if ((kind !== "companion" && kind !== "tool") || (action !== "equip" && action !== "unequip") ||
         typeof key !== "string" || (kind === "companion" ? !getCompanion(key) : !Object.hasOwn(tools, key)) ||
-        (replace !== undefined && (action !== "equip" || typeof replace !== "string" || !replace || replace.length > 100))) {
+        (replace !== undefined && (action !== "equip" || typeof replace !== "string" || !replace || replace.length > 100)) ||
+        (instanceId !== undefined && (kind !== "companion" || typeof instanceId !== "string" || !/^[1-9]\d*$/.test(instanceId)))) {
         response.status(400).json({ error: "Invalid equipment request." });
         return;
     }
@@ -40,7 +41,9 @@ router.post("/", async (request, response, next) => {
             return;
         }
         const result = kind === "companion"
-            ? action === "equip" ? await equipCompanion(player.id, key, replace) : await unequipCompanion(player.id, key)
+            ? action === "equip"
+                ? await equipCompanion(player.id, key, replace, ...(instanceId === undefined ? [] : [instanceId]))
+                : await unequipCompanion(player.id, key, ...(instanceId === undefined ? [] : [instanceId]))
             : action === "equip" ? await equipPlayerTool(player.id, key, replace) : await unequipPlayerTool(player.id, key);
         if (result === "full") {
             const current = kind === "companion"

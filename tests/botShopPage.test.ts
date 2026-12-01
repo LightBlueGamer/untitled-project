@@ -119,7 +119,7 @@ describe("Bot Shop page", () => {
         await vi.waitFor(() => expect(node("#shopHistoryPurchases").innerHTML).toContain("$30"));
         expect(node("#shopHistoryPurchases").innerHTML).toContain("2 × $15");
         expect(node("#shopHistoryPurchases").innerHTML).toContain("&lt;Buyer&gt;");
-        expect(node("#shopHistoryPurchases").innerHTML).toContain("/leaderboard?id=buyer");
+        expect(node("#shopHistoryPurchases").innerHTML).toContain("/profile?id=buyer");
         expect(readFileSync("public/store.html", "utf8")).not.toContain("Recently sold out");
         node("#shopSearch").value = "wild";
         node("#shopSearch").listeners.input();

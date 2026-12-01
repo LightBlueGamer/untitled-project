@@ -61,7 +61,7 @@ describe("image profile command", () => {
             description: "Hero: prestige 2, level 1, 45 of 90 XP, 3 skill points, balance $1234.",
         })] }));
         expect(editReply.mock.calls[0][0].components[0].toJSON().components[0]).toMatchObject({
-            label: "View profile on website", style: 5, url: "https://game.example/leaderboard?id=123",
+            label: "View profile on website", style: 5, url: "https://game.example/profile?id=123",
         });
     });
 
@@ -77,7 +77,7 @@ describe("image profile command", () => {
         expect(editReply).toHaveBeenLastCalledWith("That player does not have a profile yet.");
         await profile.execute(interaction);
         expect(editReply.mock.lastCall?.[0].files[0].name).toBe("profile.png");
-        expect(editReply.mock.lastCall?.[0].components[0].toJSON().components[0].url).toBe("https://game.example/leaderboard?id=456");
+        expect(editReply.mock.lastCall?.[0].components[0].toJSON().components[0].url).toBe("https://game.example/profile?id=456");
         expect(find).toHaveBeenCalledWith("456");
         expect(get).not.toHaveBeenCalled();
     });

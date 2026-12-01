@@ -14,6 +14,8 @@ vi.mock("../src/database.js", () => ({
 vi.mock("../src/auth.js", () => ({ loadSession: async () => ({ id: "pve" }) }));
 
 import { initializeCompanionStorage } from "../src/companionStorage.js";
+import { initializeAuctionStorage } from "../src/auctionStorage.js";
+import { initializeCompanionInstances } from "../src/companionInstances.js";
 import {
     getBattle, getDiscordPracticeMessages, initializeCompanionBattles, startBattle,
     trackDiscordPracticeMessage, updateBattle,
@@ -43,6 +45,8 @@ describe.skipIf(!databaseUrl)("companion battles with PostgreSQL", () => {
             ('owner', '{"name":"Owner"}'), ('other', '{"name":"Other Player"}'), ('pve', '{"name":"Practice"}')`);
         await mocks.pool.query("INSERT INTO player_companions (player_id, companion_key, quantity) VALUES ('owner', 'mossprout', 1), ('pve', 'mossprout', 1)");
         await mocks.pool.query("INSERT INTO player_companion_teams (player_id, members) VALUES ('owner', ARRAY['mossprout']), ('pve', ARRAY['mossprout'])");
+        await initializeAuctionStorage();
+        await initializeCompanionInstances();
         const app = express();
         app.use("/api/battles", battleRouter);
         server = app.listen(0);

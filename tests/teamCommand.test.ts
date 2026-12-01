@@ -5,17 +5,20 @@ vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
 vi.mock("../src/teamStorage.js", async importOriginal => ({
     ...await importOriginal<typeof import("../src/teamStorage.js")>(),
     getCompanionTeam: vi.fn(),
+    getIndividualCompanionTeam: vi.fn(),
     changeCompanionTeam: vi.fn(),
 }));
 
 import Player from "../src/classes/Player.js";
-import { changeCompanionTeam, getCompanionTeam } from "../src/teamStorage.js";
+import { changeCompanionTeam, getCompanionTeam, getIndividualCompanionTeam } from "../src/teamStorage.js";
 import command from "../src/bot/commands/team.js";
 import autocomplete from "../src/bot/events/autoCompleteInteraction.js";
+import * as companionImages from "../src/bot/companionImages.js";
 
 afterEach(() => {
     vi.restoreAllMocks();
     vi.mocked(getCompanionTeam).mockReset();
+    vi.mocked(getIndividualCompanionTeam).mockReset();
     vi.mocked(changeCompanionTeam).mockReset();
     delete process.env.WEBSITE_URL;
 });
@@ -25,20 +28,30 @@ describe("team Discord commands", () => {
         process.env.WEBSITE_URL = "https://game.example";
         const get = vi.spyOn(Player, "get");
         vi.spyOn(Player, "findById").mockResolvedValue(new Player("Other", "other"));
-        vi.mocked(getCompanionTeam).mockResolvedValue(["mossprout~gold", "mossprout~gold"]);
+        vi.mocked(getIndividualCompanionTeam).mockResolvedValue([
+            { id: "1", key: "mossprout~gold", gender: "M", nickname: "Sprout", potential: { HP: 31, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 } },
+            { id: "2", key: "mossprout~gold", gender: "F", potential: { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 } },
+        ]);
         const editReply = vi.fn();
+        const images = vi.spyOn(companionImages, "companionImageEmbeds");
         await command.execute({
             user: { id: "owner" }, client: {}, deferReply: vi.fn(), editReply,
             options: { getSubcommand: () => "view", getUser: () => ({ id: "other" }) },
         } as unknown as ChatInputCommandInteraction);
         expect(get).not.toHaveBeenCalled();
-        expect(getCompanionTeam).toHaveBeenCalledWith("other");
+        expect(getIndividualCompanionTeam).toHaveBeenCalledWith("other");
+        expect(images).toHaveBeenCalledWith(expect.anything(), [
+            expect.objectContaining({ key: "mossprout~gold", gender: "M" }),
+            expect.objectContaining({ key: "mossprout~gold", gender: "F" }),
+        ]);
         const result = editReply.mock.calls[0][0];
         const embed = result.embeds[0].toJSON();
         expect(embed.description).toContain("Gold Mossprout");
         expect(embed.description).toContain("HP 56");
-        expect(embed.footer.text).toBe("2/5 companions");
-        expect(result.components[0].toJSON().components[0].url).toBe("https://game.example/leaderboard?id=other");
+        expect(embed.description).toContain("Sprout");
+        expect(embed.description).toContain("HP 73");
+        expect(embed.footer.text).toContain("2/5 companions");
+        expect(result.components[0].toJSON().components[0].url).toBe("https://game.example/profile?id=other");
     });
 
     test("adds and removes from the caller's team and reports ownership conflicts", async () => {

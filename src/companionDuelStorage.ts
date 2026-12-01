@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import Player from "./classes/Player.js";
 import { getPool } from "./database.js";
-import { getCompanionTeam } from "./teamStorage.js";
+import { getIndividualCompanionTeam } from "./teamStorage.js";
 import {
     BATTLE_RULES, BattleError, companionDuelView, newCompanionDuel, playCompanionDuelRound, validateCompanionAction,
     type BattleAction, type CompanionBattle,
@@ -226,7 +226,7 @@ async function createDuel(tx: Transaction, first: string, second: string, wager:
     await lockPlayers(tx.client, [first, second]);
     await assertAvailable(tx.client, first);
     await assertAvailable(tx.client, second);
-    const state = newCompanionDuel(await getCompanionTeam(first, tx.client), await getCompanionTeam(second, tx.client));
+    const state = newCompanionDuel(await getIndividualCompanionTeam(first, tx.client), await getIndividualCompanionTeam(second, tx.client));
     await debit(tx, first, wager);
     await debit(tx, second, wager);
     const id = randomUUID();
@@ -267,7 +267,7 @@ export async function createDuelChallenge(user: string, opponent: string, wager:
         await lockPlayers(tx.client, [user, opponent]);
         await assertAvailable(tx.client, user);
         await assertAvailable(tx.client, opponent);
-        newCompanionDuel(await getCompanionTeam(user, tx.client), await getCompanionTeam(opponent, tx.client));
+        newCompanionDuel(await getIndividualCompanionTeam(user, tx.client), await getIndividualCompanionTeam(opponent, tx.client));
         if (wager) {
             const balances = await tx.client.query<{ id: string }>(
                 "SELECT id FROM players WHERE id=ANY($1::text[]) AND COALESCE((data->>'balance')::numeric,0)>=$2::numeric", [[user, opponent], wager],
@@ -308,7 +308,7 @@ export async function joinDuelQueue(user: string) {
     return transaction(async tx => {
         await lockPlayers(tx.client, [user]);
         await assertAvailable(tx.client, user);
-        const team = await getCompanionTeam(user, tx.client);
+        const team = await getIndividualCompanionTeam(user, tx.client);
         if (!team.length) throw new BattleRequestError("Add companions to your team first.", 400);
         newCompanionDuel(team, team);
         const candidates = await tx.client.query<{ player_id: string }>(`

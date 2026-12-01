@@ -29,7 +29,7 @@ if (embeddedTree) {
 }
 const readOnlyTree = Boolean(viewedPlayerId);
 if (readOnlyTree) {
-  skillBackProfile.href = `/leaderboard?id=${encodeURIComponent(viewedPlayerId)}`;
+  skillBackProfile.href = `/profile?id=${encodeURIComponent(viewedPlayerId)}`;
   skillTreeInstructions.textContent = 'This skill tree is read-only. Select a skill to see its effect and prerequisites.';
   skillTreeLegend.textContent = 'Glowing nodes are unlocked; grey nodes have not been unlocked.';
 }

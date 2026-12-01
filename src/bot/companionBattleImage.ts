@@ -1,6 +1,11 @@
-import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas";
+import { readFileSync } from "node:fs";
+import { createCanvas, Image, type SKRSContext2D } from "@napi-rs/canvas";
+import { companionImageData } from "../resources/companionImages.js";
+import type { CompanionGender } from "../resources/companions.js";
 
 export interface BattleBoardMember {
+    key?: string;
+    gender?: CompanionGender;
     name: string;
     hp: number;
     maxHp: number;
@@ -71,6 +76,12 @@ function meter(ctx: SKRSContext2D, x: number, y: number, label: string, value: n
 
 function side(ctx: SKRSContext2D, sideData: BattleBoardSide, x: number, y: number, maxStamina: number): void {
     box(ctx, x, y, 500, 273, colors.panel2);
+    const artwork = sideData.active.key ? companionImageData(sideData.active.key, sideData.active.gender) : undefined;
+    if (artwork) {
+        const image = new Image();
+        image.src = typeof artwork.attachment === "string" ? readFileSync(artwork.attachment) : artwork.attachment;
+        ctx.drawImage(image, x + 430, y + 8, 60, 60);
+    }
     ctx.beginPath();
     ctx.arc(x + 37, y + 38, 22, 0, Math.PI * 2);
     ctx.fillStyle = colors.panel;
@@ -79,7 +90,7 @@ function side(ctx: SKRSContext2D, sideData: BattleBoardSide, x: number, y: numbe
     ctx.stroke();
     text(ctx, sideData.name.charAt(0).toUpperCase() || "?", x + 29, y + 38, "bold 20px DejaVu Serif", colors.goldLight, 20);
     text(ctx, sideData.label.toUpperCase(), x + 72, y + 25, "bold 11px DejaVu Sans", colors.gold, 380);
-    text(ctx, sideData.name, x + 72, y + 48, "bold 20px DejaVu Serif", colors.text, 380);
+    text(ctx, sideData.name, x + 72, y + 48, "bold 20px DejaVu Serif", colors.text, artwork ? 345 : 380);
     text(ctx, sideData.active.name, x + 20, y + 85, "bold 20px DejaVu Serif", colors.text, 455);
     meter(ctx, x + 20, y + 117, "HP", sideData.active.hp, sideData.active.maxHp, "#36854e", "#8fd08f");
     meter(ctx, x + 20, y + 143, "Stamina", sideData.active.stamina, maxStamina, "#b57835", "#ffd986");

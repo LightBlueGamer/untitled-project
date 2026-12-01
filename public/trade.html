@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trading | Prestigious Ledger</title><link rel="icon" type="image/svg+xml" href="/logo.svg?v=2"><script src="/scripts/theme.js"></script><link rel="stylesheet" href="/styles/main.css"></head>
+<body><div class="wrap"><header id="siteHeader"></header><main>
+  <div class="hero"><div><div class="eyebrow">Player trading</div><h1>The trading table</h1><p>Make an offer, review together, and exchange with confidence.</p></div></div>
+  <p>Offers are reserved immediately. Changes reset both players' ready and confirmation states. Trades expire after one hour of inactivity.</p>
+  <p id="tradeStatus" class="status" role="status" aria-live="polite"></p>
+  <section class="panel market-section trade-invite"><div><div class="eyebrow">Start a trade</div><h2>Invite a player</h2><p>Your invitation stays pending until the other player accepts.</p></div>
+    <form id="tradeSearch" class="market-form"><label>Player name or ID <input id="tradeSearchInput" class="search" required maxlength="100"></label><button class="btn">Search</button></form>
+    <div id="tradePlayers"></div>
+  </section>
+  <section class="panel market-section"><div class="eyebrow">Your trading table</div><h2>Invitations &amp; trades</h2><div id="tradeList" class="trade-list"></div></section>
+  <section id="tradePanel" class="panel market-section hidden">
+    <div class="eyebrow">Review before confirming</div><h2>Trade offer</h2><p id="tradeSummary"></p>
+    <div id="tradeOffers" class="trade-offers"></div><div id="tradeActions" class="trade-actions"></div>
+    <div id="tradeAddControls" class="trade-add-grid">
+      <form id="tradeAdd" class="trade-add-card market-form">
+        <div class="trade-add-heading"><h3>Add an asset</h3><p>Choose an item, companion, lootbox or boost.</p></div>
+        <div id="tradeAssetPreview" class="trade-preview"></div>
+        <label>Asset <select id="tradeAsset" class="search" required></select></label>
+        <label>Quantity <input id="tradeQuantity" class="search" type="number" min="1" max="1000000000" value="1" required></label>
+        <button class="btn">Add to offer</button>
+      </form>
+      <form id="tradeMoney" class="trade-add-card trade-money-card market-form">
+        <div class="trade-add-heading"><h3>Offer money</h3><p>Money is reserved when added to your offer.</p></div>
+        <label>Amount <input id="tradeMoneyAmount" class="search" type="number" min="1" max="1000000000" value="1" required></label>
+        <button class="btn">Add money</button>
+      </form>
+    </div>
+    <p>Companions on teams, backpacks and lootboxes or Vote Crates with pending rewards cannot be traded. Your last equipped copy is unequipped when reserved.</p>
+  </section>
+  <section class="panel market-section"><h2>Trade claims</h2><p>Items or money that do not fit are held here until you can claim them.</p><div id="tradeClaims"></div></section>
+</main></div><script src="/scripts/nav.js"></script><script src="/scripts/trade.js"></script></body></html>

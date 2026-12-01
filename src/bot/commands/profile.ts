@@ -27,7 +27,7 @@ export default {
             files: [{ attachment: profileImage(player), name: "profile.png", description: description.slice(0, 1024) }],
             components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
                 new ButtonBuilder().setLabel("View profile on website").setStyle(ButtonStyle.Link)
-                    .setURL(websiteUrl(`/leaderboard?id=${encodeURIComponent(player.id)}`)),
+                    .setURL(websiteUrl(`/profile?id=${encodeURIComponent(player.id)}`)),
             )],
         });
     },

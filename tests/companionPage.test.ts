@@ -7,6 +7,8 @@ class Element {
     value = "";
     className = "";
     href = "";
+    src = "";
+    alt = "";
     children: Element[] = [];
     dataset: Record<string, string> = {};
     attributes: Record<string, string> = {};
@@ -15,6 +17,7 @@ class Element {
     header = { setAttribute: vi.fn(), removeAttribute: vi.fn() };
     classList = { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() };
     appendChild(child: Element) { this.children.push(child); }
+    prepend(child: Element) { this.children.unshift(child); }
     append(...children: Element[]) { this.children.push(...children); }
     replaceChildren(...children: Element[]) { this.children = children; }
     addEventListener(event: string, handler: () => void) { this.listeners[event] = handler; }
@@ -59,7 +62,7 @@ describe("companion circulation page", () => {
             .mockResolvedValueOnce({ ok: false, status: 503 })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ companions: [
                 { name: "Mossprout", key: "mossprout", rarity: "Common", quantity: "9007199254740993", odds: 123.6 },
-                { name: "Auroragon", key: "auroragon", rarity: "Eternal", quantity: "9007199254740992", odds: 6000.4 },
+                { name: "Auroragon", key: "auroragon", rarity: "Eternal", quantity: "9007199254740992", odds: 6000.4, imageUrl: "/api/companions/image/auroragon" },
                 { name: null, key: "old", rarity: null, quantity: "0", odds: null },
             ] }) });
         const context = createContext({
@@ -77,6 +80,7 @@ describe("companion circulation page", () => {
         expect(status.textContent).toBe("3 companion species");
         expect(body.children.map(row => row.className)).toEqual(["rarity-eternal", "rarity-common", "rarity-retired"]);
         expect(body.children[0].children[0].children[0].href).toBe("/companion?key=auroragon");
+        expect(body.children[0].children[0].children[0].children[0].src).toBe("/api/companions/image/auroragon");
         expect(body.children[0].children[2].textContent).toBe("1 in 6,000");
         expect(body.children[2].children[0].textContent).toBe("old (retired)");
         expect(body.children[2].children[2].textContent).toBe("—");
@@ -114,12 +118,12 @@ describe("companion circulation page", () => {
     });
 
     test("wiki displays stats and small nonzero odds and reports errors", async () => {
-        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariants"];
+        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariants", "wikiImage"];
         const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
         const fetch = vi.fn()
             .mockResolvedValueOnce({ ok: false, status: 404 })
             .mockResolvedValueOnce({ ok: true, json: async () => ({
-                name: "Auroragon", rarity: "Eternal", description: "A dragon",
+                name: "Auroragon", rarity: "Eternal", description: "A dragon", imageUrl: "/api/companions/image/auroragon",
                 quantity: "2", weight: 0.196078431372549, percentage: 0.000000000034,
                 stats: { HP: 120, DMG: 70, DEF: 60, SPD: 55, CRIT: 18 },
                 variants: [{ key: "auroragon~silver", name: "Silver", multiplier: 1.1, denominator: 1000 }],
@@ -132,6 +136,8 @@ describe("companion circulation page", () => {
         await vi.waitFor(() => expect(nodes.wikiStatus.textContent).toContain("not found"));
         await runInContext("loadCompanionWiki()", context);
         expect(nodes.wikiName.textContent).toBe("Auroragon");
+        expect(nodes.wikiImage.children).toHaveLength(1);
+        expect(nodes.wikiImage.children[0]).toMatchObject({ src: "/api/companions/image/auroragon", alt: "Auroragon" });
         expect(nodes.wikiDetails.className).toBe("rarity-eternal");
         expect(nodes.wikiStats.children).toHaveLength(5);
         expect(nodes.wikiVariants.children[0].children[0].href).toBe("/companion?key=auroragon~silver");
@@ -145,7 +151,7 @@ describe("companion circulation page", () => {
     });
 
     test("shows styled companion calculations and bonus only when enabled and reports preference errors", async () => {
-        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariants"];
+        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariants", "wikiImage"];
         const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
         const fetch = vi.fn(async (url: string) => {
             if (url === "/api/players/me/settings") return { ok: true, status: 200, json: async () => ({ detailedOverview: true }) };

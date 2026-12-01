@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getPool } from "./database.js";
-import { getCompanionTeam } from "./teamStorage.js";
+import { getIndividualCompanionTeam } from "./teamStorage.js";
 import { BATTLE_RULES, companionBattleView, newCompanionBattle, playCompanionRound, type BattleAction, type CompanionBattle } from "./companionBattle.js";
 
 export class BattleRequestError extends Error {
@@ -53,7 +53,7 @@ export async function startBattle(playerId: string, discordMessage?: { channelId
         if (existing.rows[0] && !existing.rows[0].state.result) {
             throw new BattleRequestError("Finish or forfeit your current battle first.", 409);
         }
-        const state = newCompanionBattle(await getCompanionTeam(playerId, client));
+        const state = newCompanionBattle(await getIndividualCompanionTeam(playerId, client));
         const opponent = await client.query<{ id: string; name: string }>(
             `SELECT id, btrim(data->>'name') AS name FROM players
              WHERE id <> $1 AND btrim(COALESCE(data->>'name', '')) <> ''

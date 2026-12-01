@@ -1,7 +1,8 @@
 import { json, Router } from "express";
 import { loadSession } from "../../auth.js";
 import Player from "../../classes/Player.js";
-import { changeCompanionTeam, describeCompanionTeam, getCompanionTeam, teamCapacity } from "../../teamStorage.js";
+import { changeCompanionTeam, describeCompanionTeam, getIndividualCompanionTeam, teamCapacity } from "../../teamStorage.js";
+import { companionImageUrl } from "../../resources/companionImages.js";
 
 const router = Router();
 
@@ -12,7 +13,10 @@ router.get("/:id", async (request, response) => {
         response.status(404).json({ error: "Player not found." });
         return;
     }
-    response.json({ members: describeCompanionTeam(await getCompanionTeam(player.id)), capacity: teamCapacity });
+    response.json({ members: describeCompanionTeam(await getIndividualCompanionTeam(player.id)).map(member => {
+        const imageUrl = companionImageUrl(member.key, member.gender);
+        return { ...member, ...(imageUrl ? { imageUrl } : {}) };
+    }), capacity: teamCapacity });
 });
 
 router.post("/", async (request, response, next) => {
@@ -29,15 +33,16 @@ router.post("/", async (request, response, next) => {
     response.locals.userId = user.id;
     next();
 }, json({ limit: "4kb" }), async (request, response) => {
-    const { action, key, slot } = request.body ?? {};
+    const { action, key, slot, instanceId } = request.body ?? {};
     if (typeof key !== "string" || !key || key.length > 100 ||
         (action !== "add" && action !== "remove") ||
+        (instanceId !== undefined && (action !== "add" || typeof instanceId !== "string" || !/^[1-9]\d*$/.test(instanceId))) ||
         (action === "remove" && (!Number.isInteger(slot) || slot < 1 || slot > teamCapacity))) {
         response.status(400).json({ error: "Choose a companion or a valid team slot." });
         return;
     }
     const result = await changeCompanionTeam(response.locals.userId,
-        action === "add" ? { action, key } : { action, slot, expectedKey: key });
+        action === "add" ? { action, key, ...(instanceId === undefined ? {} : { instanceId }) } : { action, slot, expectedKey: key });
     if (result === "added" || result === "removed") {
         response.json({ status: result });
         return;

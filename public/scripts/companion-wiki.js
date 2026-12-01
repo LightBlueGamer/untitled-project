@@ -51,6 +51,15 @@ async function loadCompanionWiki() {
     const rarities = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Eternal'];
     wikiDetails.className = `rarity-${rarities.includes(companion.rarity) ? companion.rarity.toLowerCase() : 'retired'}`;
     document.querySelector('#wikiName').textContent = companion.name;
+    const imageContainer = document.querySelector('#wikiImage');
+    imageContainer.replaceChildren();
+    if (companion.imageUrl) {
+      const image = document.createElement('img');
+      image.className = 'companion-portrait';
+      image.src = companion.imageUrl;
+      image.alt = companion.name;
+      imageContainer.append(image);
+    }
     document.querySelector('#wikiRarity').textContent = companion.rarity;
     document.querySelector('#wikiDescription').textContent = companion.description;
     document.querySelector('#wikiCount').textContent = BigInt(companion.quantity).toLocaleString();

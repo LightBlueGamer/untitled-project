@@ -80,7 +80,8 @@ describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
     test("preserves item and companion circulation in escrow and after claim", async () => {
         const { getItemCirculation } = await import("../src/itemStorage.js");
         const { getCompanionCirculation } = await import("../src/companionStorage.js");
-        await db.pool.query("INSERT INTO player_companions (player_id,companion_key,quantity) VALUES ($1,'pebblepup',1)", [ids[0]]);
+        const { obtainCompanion } = await import("../src/companionStorage.js");
+        await obtainCompanion(ids[0], "pebblepup");
         await db.pool.query("UPDATE players SET data=data || $2::jsonb WHERE id=$1", [ids[0], JSON.stringify({ equippedCompanions: ["pebblepup"], equippedCompanion: "pebblepup" })]);
         const itemsBefore = (await getItemCirculation()).get("wild_berries");
         const companionsBefore = (await getCompanionCirculation()).find(c => c.key === "pebblepup")?.quantity;

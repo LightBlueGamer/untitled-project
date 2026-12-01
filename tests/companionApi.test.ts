@@ -7,12 +7,15 @@ const mocks = vi.hoisted(() => ({
     player: null as { companions: { key: string; quantity: number }[]; equippedCompanions?: string[] } | null,
     circulation: vi.fn(),
     findById: vi.fn(),
+    instances: vi.fn(),
+    rename: vi.fn(),
 }));
 vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.user }));
 vi.mock("../src/classes/Player.js", () => ({ default: { findById: mocks.findById } }));
 vi.mock("../src/companionStorage.js", () => ({
     getCompanionCirculation: mocks.circulation,
 }));
+vi.mock("../src/companionInstances.js", () => ({ getProfileCompanionInstances: mocks.instances, renameCompanionInstance: mocks.rename }));
 
 import router from "../src/api/routes/companions.js";
 import { companionSelectionWeights, companions } from "../src/resources/companions.js";
@@ -38,9 +41,64 @@ beforeEach(() => {
     mocks.findById.mockReset();
     mocks.findById.mockImplementation(async () => mocks.player);
     mocks.circulation.mockReset();
+    mocks.instances.mockReset();
+    mocks.rename.mockReset();
 });
 
 describe("companion API", () => {
+    test("individual inventory exposes traits and status without merging duplicates", async () => {
+        mocks.player = { companions: [], equippedCompanions: [] };
+        const potential = { HP: 1, DMG: 2, DEF: 3, SPD: 4, CRIT: 5 };
+        mocks.instances.mockResolvedValue([
+            { id: "1", key: "mossprout", gender: "M", potential, equipped: true, teamSlot: null },
+            { id: "2", key: "mossprout", gender: "F", nickname: "Sprout", potential: { ...potential, HP: 31 }, equipped: false, teamSlot: 1 },
+        ]);
+        const result = await fetch(`${url}/player/other/instances`);
+        expect(result.headers.get("cache-control")).toBe("no-store");
+        expect((await result.json()).companions).toEqual([
+            expect.objectContaining({ id: "1", name: "Mossprout", speciesName: "Mossprout", gender: "M", potential, stats: { HP: 45, DMG: 12, DEF: 18, SPD: 16, CRIT: 3 }, equipped: true, teamSlot: null }),
+            expect.objectContaining({ id: "2", name: "Sprout", speciesName: "Mossprout", gender: "F", stats: { HP: 59, DMG: 12, DEF: 18, SPD: 16, CRIT: 3 }, equipped: false, teamSlot: 1 }),
+        ]);
+        expect(mocks.instances).toHaveBeenCalledWith("other");
+        mocks.player = null;
+        expect((await fetch(`${url}/player/missing/instances`)).status).toBe(404);
+    });
+
+    test("rename requires authentication and JSON mutation headers and validates names and IDs", async () => {
+        const post = (name: unknown, id = "123", requestedWith = "XMLHttpRequest") => fetch(`${url}/instances/${id}/name`, {
+            method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": requestedWith }, body: JSON.stringify({ name }),
+        });
+        expect((await post("Sprout")).status).toBe(401);
+        mocks.user = { id: "owner" };
+        expect((await post("Sprout", "123", "")).status).toBe(400);
+        for (const name of [null, 42, "x".repeat(33), "Bad\nName", "Bad\u200bName"]) {
+            const result = await post(name);
+            expect(result.status).toBe(400);
+            expect(await result.json()).toHaveProperty("error");
+        }
+        expect((await post("Sprout", "not-an-id")).status).toBe(400);
+        expect(mocks.rename).not.toHaveBeenCalled();
+    });
+
+    test("rename uses the session owner, trims names, supports resetting and reports unowned copies", async () => {
+        mocks.user = { id: "owner" };
+        mocks.rename.mockResolvedValue(true);
+        const post = (name: string) => fetch(`${url}/instances/123/name`, {
+            method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+            body: JSON.stringify({ name, playerId: "other" }),
+        });
+        const renamed = await post("  Sprout  ");
+        expect(renamed.headers.get("cache-control")).toBe("no-store");
+        expect(await renamed.json()).toEqual({ nickname: "Sprout" });
+        expect(mocks.rename).toHaveBeenLastCalledWith("owner", "123", "Sprout");
+        expect(await (await post("   ")).json()).toEqual({ nickname: null });
+        expect(mocks.rename).toHaveBeenLastCalledWith("owner", "123", null);
+        mocks.rename.mockResolvedValue(false);
+        const unowned = await post("Sprout");
+        expect(unowned.status).toBe(404);
+        expect(await unowned.json()).toHaveProperty("error");
+    });
+
     test("shows circulation for all species and historical keys as exact strings", async () => {
         mocks.circulation.mockResolvedValue([
             { key: "mossprout", quantity: "9007199254740993" }, { key: "retired", quantity: "2" },

@@ -31,6 +31,7 @@ import Player, { PlayerConflictError } from "../src/classes/Player.js";
 import { getPrestigeBuff } from "../src/resources/functions.js";
 import { consumePlayerItem, equipPlayerTool, getPlayerItemBonuses, getPlayerScavengeState, initializeItemStorage, sellPlayerItem, sellPlayerItems, unequipPlayerTool } from "../src/itemStorage.js";
 import { initializeAuctionStorage } from "../src/auctionStorage.js";
+import { initializeCompanionInstances } from "../src/companionInstances.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const integration = databaseUrl ? describe : describe.skip;
@@ -48,6 +49,7 @@ integration("companion storage with PostgreSQL", () => {
         await initializeCompanionStorage();
         await initializeItemStorage();
         await initializeAuctionStorage();
+        await initializeCompanionInstances();
         await mocks.pool.query(`INSERT INTO players (id, data) VALUES ('player-a', '{}'), ('player-b', '{}')`);
     });
 

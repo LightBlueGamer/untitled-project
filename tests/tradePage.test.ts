@@ -1,0 +1,133 @@
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, test, vi } from "vitest";
+
+class Element {
+    textContent = "";
+    value = "";
+    className = "";
+    type = "";
+    src = "";
+    alt = "";
+    loading = "";
+    disabled = false;
+    children: Element[] = [];
+    classList = { toggle: vi.fn() };
+    listeners: Record<string, (event: { preventDefault(): void }) => void> = {};
+    get options() { return this.children; }
+    append(...children: Element[]) { this.children.push(...children); }
+    replaceChildren(...children: Element[]) { this.children = children; }
+    addEventListener(event: string, handler: (event: { preventDefault(): void }) => void) { this.listeners[event] = handler; }
+}
+
+describe("trade page", () => {
+    test("keeps the selected asset through inventory reordering and clears it when removed", async () => {
+        const nodes: Record<string, Element> = {};
+        const document = {
+            querySelector: (selector: string) => nodes[selector] ??= new Element(),
+            createElement: () => new Element(),
+        };
+        let assets = [
+            { kind: "item", key: "berries", name: "Berries", quantity: 2 },
+            { kind: "item", key: "ore", name: "Ore", quantity: 1 },
+        ];
+        let poll: () => void = () => { throw new Error("Polling was not initialized"); };
+        const fetch = vi.fn(async (path: string) => {
+            let data: object;
+            if (path === "/api/auth/me") data = { user: { id: "alice" } };
+            else if (path === "/api/trades") data = { trades: [], claims: [] };
+            else if (path === "/api/trades/inventory") data = { assets };
+            else data = { trade: { id: "test", inviter: "alice", invitee: "bob", status: "active",
+                ready_a: false, ready_b: false, confirm_a: false, confirm_b: false, expires_at: "2030-01-01", assets: [] } };
+            return { ok: true, json: async () => data };
+        });
+        const context = createContext({
+            document, fetch, URL, location: { href: "http://localhost/trade?id=test" }, history: {},
+            setInterval: (callback: () => void) => { poll = callback; }, console,
+        });
+        runInContext(readFileSync("public/scripts/trade.js", "utf8"), context);
+        await vi.waitFor(() => expect(nodes["#tradeAsset"]?.options).toHaveLength(3));
+        const select = nodes["#tradeAsset"];
+        select.value = "item:berries";
+        assets = [...assets].reverse();
+        poll();
+        await vi.waitFor(() => expect(select.options[1].value).toBe("item:ore"));
+        expect(select.value).toBe("item:berries");
+        assets = assets.filter(asset => asset.key !== "berries");
+        poll();
+        await vi.waitFor(() => expect(select.options).toHaveLength(2));
+        expect(select.value).toBe("");
+    });
+
+    test("keeps invitations pending until the recipient accepts", async () => {
+        const nodes: Record<string, Element> = {};
+        const document = {
+            querySelector: (selector: string) => nodes[selector] ??= new Element(),
+            createElement: () => new Element(),
+        };
+        let state = "none";
+        const history = { replaceState: vi.fn() };
+        const fetch = vi.fn(async (path: string, options?: { method?: string }) => {
+            let data: object;
+            if (path === "/api/auth/me") data = { user: { id: "alice" } };
+            else if (path.startsWith("/api/trades/players")) data = { players: [{ id: "bob", name: "Bob" }] };
+            else if (path === "/api/trades" && options?.method === "POST") { state = "invited"; data = { id: "test" }; }
+            else if (path === "/api/trades") data = { claims: [], trades: state === "none" ? [] : [
+                { id: "test", inviter: "alice", invitee: "bob", status: state },
+            ] };
+            else throw new Error(`Unexpected request: ${path}`);
+            return { ok: true, json: async () => data };
+        });
+        const context = createContext({ document, fetch, URL, location: { href: "http://localhost/trade" },
+            history, setInterval: vi.fn(), console });
+        runInContext(readFileSync("public/scripts/trade.js", "utf8"), context);
+        await vi.waitFor(() => expect(nodes["#tradeList"]?.children).toHaveLength(1));
+        nodes["#tradeSearch"].listeners.submit({ preventDefault() {} });
+        await vi.waitFor(() => expect(nodes["#tradePlayers"]?.children).toHaveLength(1));
+        nodes["#tradePlayers"].children[0].children[0].listeners.click({ preventDefault() {} });
+        await vi.waitFor(() => expect(state).toBe("invited"));
+        await vi.waitFor(() => expect(nodes["#tradeList"].children[0].children[0].children[0].textContent).toContain("Invitation sent"));
+        expect(history.replaceState).not.toHaveBeenCalled();
+        expect(nodes["#tradePanel"].classList.toggle).toHaveBeenLastCalledWith("hidden", true);
+        expect(nodes["#tradeList"].children[0].children[1].children[0].textContent).toBe("Cancel invitation");
+    });
+
+    test("accepts incoming invitations and submits money separately from asset selection", async () => {
+        const nodes: Record<string, Element> = {};
+        const document = {
+            querySelector: (selector: string) => nodes[selector] ??= new Element(),
+            createElement: () => new Element(),
+        };
+        let state = "invited";
+        const history = { replaceState: vi.fn() };
+        const fetch = vi.fn(async (path: string, options?: { method?: string; body?: string }) => {
+            let data: object;
+            if (path === "/api/auth/me") data = { user: { id: "bob" } };
+            else if (path === "/api/trades") data = { claims: [], trades: [{ id: "test", inviter: "alice", invitee: "bob", status: state }] };
+            else if (path === "/api/trades/test/accept") { state = "active"; data = { ok: true }; }
+            else if (path === "/api/trades/test/add") data = { ok: true };
+            else if (path === "/api/trades/inventory") data = { assets: [{ kind: "companion", key: "dewkip", instanceId: "2",
+                name: "Dewkip", quantity: 1, imageUrl: "/api/companions/image/dewkip?gender=M" }] };
+            else if (path === "/api/trades/test") data = { trade: { id: "test", inviter: "alice", invitee: "bob", status: state,
+                revision: 3, ready_a: false, ready_b: false, confirm_a: false, confirm_b: false, expires_at: "2030-01-01", assets: [] } };
+            else throw new Error(`Unexpected request: ${path}`);
+            return { ok: true, json: async () => data };
+        });
+        const context = createContext({ document, fetch, URL, location: { href: "http://localhost/trade" },
+            history, setInterval: vi.fn(), console });
+        runInContext(readFileSync("public/scripts/trade.js", "utf8"), context);
+        await vi.waitFor(() => expect(nodes["#tradeList"]?.children[0]?.children[1]?.children[0]?.textContent).toBe("Accept invitation"));
+        expect(nodes["#tradePanel"].classList.toggle).toHaveBeenLastCalledWith("hidden", true);
+        nodes["#tradeList"].children[0].children[1].children[0].listeners.click({ preventDefault() {} });
+        await vi.waitFor(() => expect(nodes["#tradeAsset"]?.options).toHaveLength(2));
+        expect(history.replaceState).toHaveBeenCalledWith(null, "", "/trade?id=test");
+        nodes["#tradeAsset"].value = "companion:2";
+        nodes["#tradeAsset"].listeners.change({ preventDefault() {} });
+        expect(nodes["#tradeAssetPreview"].children[0].src).toBe("/api/companions/image/dewkip?gender=M");
+        document.querySelector("#tradeMoneyAmount").value = "125";
+        nodes["#tradeMoney"].listeners.submit({ preventDefault() {} });
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/trades/test/add", expect.objectContaining({
+            body: JSON.stringify({ revision: 3, kind: "money", key: "money", quantity: 125 }),
+        })));
+    });
+});

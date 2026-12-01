@@ -435,11 +435,13 @@
     element.children[1].setAttribute('aria-label', text);
   }
 
-  function updatePlaybackPanel(panel, member, rules, reduced) {
+  function updatePlaybackPanel(panel, member, rules, reduced, side) {
     const progress = panel.hp.children[1];
     const initialHp = progress.value;
     const animate = !reduced && panel.slot === member.slot && progress.max === member.maxHp && member.hp < initialHp;
     panel.name.textContent = member.name;
+    const current = match?.battle[side].team[member.slot];
+    panel.image.replaceChildren(...(current?.imageUrl ? [companionImage(current)] : []));
     panel.slot = member.slot;
     updateMeter(panel.stamina, 'Stamina', member.stamina, rules.maxStamina);
     if (!animate) {
@@ -484,8 +486,8 @@
       if (actor && animation) actor.classList.remove(animation);
       if (target) target.classList.remove('battle-action-hit');
       await Promise.all([
-        updatePlaybackPanel(playback.player, event.player, rules, reduced),
-        updatePlaybackPanel(playback.bot, event.bot, rules, reduced)
+        updatePlaybackPanel(playback.player, event.player, rules, reduced, 'player'),
+        updatePlaybackPanel(playback.bot, event.bot, rules, reduced, 'bot')
       ]);
       playback.rosterTeam[event.bot.slot] = event.bot;
       renderOpponentRoster(playback.roster, playback.rosterTeam, event.bot.slot);
@@ -502,6 +504,7 @@
     battle.player.team.forEach((member, slot) => {
       if (slot === battle.player.active) return;
       const card = node('article', 'battle-switch-card');
+      if (member.imageUrl) card.append(companionImage(member));
       card.append(node('h3', '', `${member.name}${member.hp === 0 ? ' · Knocked out' : ''}`));
       card.append(meter('HP', member.hp, member.maxHp), meter('Stamina', member.stamina, rules.maxStamina));
       card.append(node('p', 'muted-note', `HP ${member.stats.HP} · DMG ${member.stats.DMG} · DEF ${member.stats.DEF} · SPD ${member.stats.SPD} · CRIT ${member.stats.CRIT}%`));
@@ -516,6 +519,13 @@
     if (!list.children.length) list.append(node('p', 'muted-note', 'No other companions on your team.'));
     dialog.append(list, button('Close', () => dialog.close(), false, 'btn secondary-btn'));
     return dialog;
+  }
+
+  function companionImage(member) {
+    const image = node('img', 'companion-card-image');
+    image.src = member.imageUrl;
+    image.alt = '';
+    return image;
   }
 
   function render(intro = false) {
@@ -581,9 +591,11 @@
     const enemyPanel = node('section', 'battle-opponent-panel');
     enemyPanel.append(identity(opponentIdentity.name, opponentIdentity.id, match.mode === 'pvp' ? 'Player opponent' : 'Computer opponent'));
     const opponentName = node('h4', '', opponent.name);
+    const opponentImage = node('div');
+    if (opponent.imageUrl) opponentImage.append(companionImage(opponent));
     const opponentHp = meter('HP', opponent.hp, opponent.maxHp);
     const opponentStamina = meter('Stamina', opponent.stamina, rules.maxStamina);
-    enemyPanel.append(opponentName, opponentHp, opponentStamina);
+    enemyPanel.append(opponentImage, opponentName, opponentHp, opponentStamina);
     if (effects(opponent)) enemyPanel.append(node('p', 'muted-note', effects(opponent)));
     const roster = node('ul', 'battle-opponent-roster');
     roster.setAttribute('aria-label', 'Opponent team');
@@ -594,9 +606,11 @@
     const playerPanel = node('section', 'battle-player-panel');
     playerPanel.append(identity(playerName, user.id, 'You'));
     const playerNameHeading = node('h4', '', player.name);
+    const playerImage = node('div');
+    if (player.imageUrl) playerImage.append(companionImage(player));
     const playerHp = meter('HP', player.hp, player.maxHp);
     const playerStamina = meter('Stamina', player.stamina, rules.maxStamina);
-    playerPanel.append(playerNameHeading, playerHp, playerStamina);
+    playerPanel.append(playerImage, playerNameHeading, playerHp, playerStamina);
     if (effects(player)) playerPanel.append(node('p', 'muted-note', effects(player)));
     board.append(playerPanel);
 
@@ -630,8 +644,8 @@
     log.append(events, button('Refresh battle', () => match.mode === 'pvp' ? pollDuel() : load(), false, 'nav-link'));
     arena.append(log);
     playback = {
-      player: { element: playerPanel, name: playerNameHeading, hp: playerHp, stamina: playerStamina, slot: battle.player.active },
-      bot: { element: enemyPanel, name: opponentName, hp: opponentHp, stamina: opponentStamina, slot: battle.bot.active },
+      player: { element: playerPanel, image: playerImage, name: playerNameHeading, hp: playerHp, stamina: playerStamina, slot: battle.player.active },
+      bot: { element: enemyPanel, image: opponentImage, name: opponentName, hp: opponentHp, stamina: opponentStamina, slot: battle.bot.active },
       roster, rosterTeam: battle.bot.team.map(member => member && { name: member.name, hp: member.hp, maxHp: member.maxHp }),
       message: playbackMessage, log: events
     };

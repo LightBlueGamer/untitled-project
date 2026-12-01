@@ -6,10 +6,11 @@ import Player from "../../classes/Player.js";
 import { equipCompanion, unequipCompanion } from "../../companionStorage.js";
 import { getCompanion } from "../../resources/companions.js";
 import { replacementPrompt } from "../equipmentInteractions.js";
+import { companionImageEmbeds, companionImageFiles } from "../companionImages.js";
 
 const pageSize = 10;
 
-export function companionList(player: Player, requestedPage: number) {
+export async function companionList(player: Player, requestedPage: number) {
     const inventory = player.companions;
     const pages = Math.max(1, Math.ceil(inventory.length / pageSize));
     const page = Math.max(0, Math.min(requestedPage, pages - 1));
@@ -29,7 +30,11 @@ export function companionList(player: Player, requestedPage: number) {
         new ButtonBuilder().setCustomId(`companion_list:${player.id}:${Math.min(pages - 1, page + 1)}:next`)
             .setLabel("Next").setStyle(ButtonStyle.Secondary).setDisabled(page === pages - 1),
     );
-    return { embeds: [embed], components: [row] };
+    const images = await companionImageEmbeds(embed, entries.flatMap(({ key }) => {
+        const companion = getCompanion(key);
+        return companion ? [{ key, name: companion.name }] : [];
+    }));
+    return { ...images, attachments: [], components: [row] };
 }
 
 export async function handleCompanionListButton(interaction: ButtonInteraction): Promise<void> {
@@ -43,7 +48,8 @@ export async function handleCompanionListButton(interaction: ButtonInteraction):
         await interaction.reply({ content: "Your player record no longer exists.", flags: [MessageFlags.Ephemeral] });
         return;
     }
-    await interaction.update(companionList(player, Number(match[2])));
+    await interaction.deferUpdate();
+    await interaction.editReply(await companionList(player, Number(match[2])));
 }
 
 export default {
@@ -63,7 +69,7 @@ export default {
             const subcommand = interaction.options.getSubcommand();
             if (subcommand === "list") {
                 const player = await Player.get(interaction.user.id, interaction.client);
-                await interaction.editReply(companionList(player, 0));
+                await interaction.editReply(await companionList(player, 0));
                 return;
             }
             const key = interaction.options.getString("companion", true);
@@ -88,9 +94,8 @@ export default {
                 unequipped: `Unequipped ${companion.name}.`,
                 "not-equipped": "That companion is not equipped.",
             };
-            await interaction.editReply({
-                content: messages[result],
-            });
+            const files = result === "equipped" || result === "unequipped" ? await companionImageFiles(key) : [];
+            await interaction.editReply({ content: messages[result], ...(files.length ? { files } : {}) });
         } catch (error) {
             console.error("Failed to manage companions:", error);
             await interaction.editReply({ content: "Could not manage your companions. Please try again." });

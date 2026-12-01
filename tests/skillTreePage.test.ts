@@ -109,7 +109,7 @@ describe("skill tree page", () => {
         expect(elements.skillTreeOwner.textContent).toBe("Other's progression (read-only)");
         expect(elements.skillTree.innerHTML).toContain("Child: Not unlocked");
         expect(elements.skillTreeInstructions.textContent).toContain("read-only");
-        expect(runInContext("skillBackProfile.href", context)).toBe("/leaderboard?id=another");
+        expect(runInContext("skillBackProfile.href", context)).toBe("/profile?id=another");
         runInContext('selectSkill("child")', context);
         expect(elements.skillDetails.innerHTML).toContain("Requires all: Root");
         expect(elements.skillDetails.innerHTML).not.toContain("skill-purchase");

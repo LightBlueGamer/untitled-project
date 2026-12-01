@@ -1,6 +1,8 @@
 import { randomInt } from "node:crypto";
-import { companionIdentity, companions, getCompanion, rollCompanionVariant, type CompanionStats } from "./resources/companions.js";
+import { companionIdentity, companionPotentialStats, companions, getCompanion, rollCompanionVariant, type CompanionGender, type CompanionStats } from "./resources/companions.js";
 import { companionSpecials, type CompanionSpecial } from "./resources/companionSpecials.js";
+import type { CompanionInstance } from "./companionInstances.js";
+import { companionImageUrl } from "./resources/companionImages.js";
 
 export const BATTLE_RULES = {
     maxStamina: 100, attackCost: 12, specialCost: 30, specialSpeedPercent: 75, restGain: 40, roundLimit: 50,
@@ -11,6 +13,8 @@ const { maxStamina: MAX_STAMINA, attackCost: ATTACK_COST, specialCost: SPECIAL_C
 export type BattleAction = { move: "attack" | "special" | "defend" | "rest" } | { move: "switch"; slot: number };
 export interface Battler {
     key: string;
+    instanceId?: string;
+    gender?: CompanionGender;
     name: string;
     stats: CompanionStats;
     special: CompanionSpecial;
@@ -47,14 +51,18 @@ export interface CompanionBattle {
 
 export class BattleError extends Error {}
 
-function battler(key: string): Battler {
+function battler(member: string | CompanionInstance): Battler {
+    const key = typeof member === "string" ? member : member.key;
     const identity = companionIdentity(key);
     const companion = getCompanion(key);
     const special = identity && companionSpecials[identity.baseKey];
     if (!companion || !special) throw new BattleError(`Companion ${key} cannot battle.`);
-    const maxHp = Math.max(1, Math.round(companion.stats.HP));
+    const stats = typeof member === "string" ? companion.stats : companionPotentialStats(companion.stats, member.potential);
+    const maxHp = Math.max(1, Math.round(stats.HP));
     return {
-        key, name: companion.name, stats: { ...companion.stats }, special: [...special],
+        key, name: (typeof member === "string" ? null : member.nickname) ?? companion.name,
+        ...(typeof member === "string" ? {} : { instanceId: member.id, gender: member.gender }),
+        stats: { ...stats }, special: [...special],
         hp: maxHp, maxHp, stamina: MAX_STAMINA, shield: 0, weaken: 0, haste: 0, poison: null,
     };
 }
@@ -109,7 +117,7 @@ function botAction(battle: CompanionBattle, roll: (max: number) => number): Batt
     return { move: "attack" };
 }
 
-export function newCompanionBattle(keys: string[], roll: (max: number) => number = randomInt): CompanionBattle {
+export function newCompanionBattle(keys: (string | CompanionInstance)[], roll: (max: number) => number = randomInt): CompanionBattle {
     if (keys.length < 1 || keys.length > 5) throw new BattleError("Add one to five companions to your team first.");
     const team = keys.map(battler);
     const battle: CompanionBattle = {
@@ -121,7 +129,7 @@ export function newCompanionBattle(keys: string[], roll: (max: number) => number
     return battle;
 }
 
-export function newCompanionDuel(playerKeys: string[], opponentKeys: string[]): CompanionBattle {
+export function newCompanionDuel(playerKeys: (string | CompanionInstance)[], opponentKeys: (string | CompanionInstance)[]): CompanionBattle {
     if (playerKeys.length < 1 || playerKeys.length > 5 || opponentKeys.length < 1 || opponentKeys.length > 5) {
         throw new BattleError("Both players need a team of one to five companions.");
     }
@@ -311,11 +319,16 @@ function resolveRound(
 export function companionBattleView(battle: CompanionBattle) {
     const { botAction: _botAction, revealedBotSlots, revealedPlayerSlots: _revealedPlayerSlots, bot, ...view } = battle;
     const revealed = new Set([...(revealedBotSlots ?? []), bot.active]);
+    const withImage = (member: Battler) => {
+        const imageUrl = companionImageUrl(member.key, member.gender);
+        return { ...member, ...(imageUrl ? { imageUrl } : {}) };
+    };
     return {
         ...view,
+        player: { ...view.player, team: view.player.team.map(withImage) },
         bot: {
             active: bot.active,
-            team: bot.team.map((member, index) => revealed.has(index) ? member : null),
+            team: bot.team.map((member, index) => revealed.has(index) ? withImage(member) : null),
         },
     };
 }

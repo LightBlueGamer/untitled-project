@@ -2,15 +2,22 @@ import type { PoolClient } from "pg";
 import Player from "./classes/Player.js";
 import { getPool } from "./database.js";
 import { backpacks, items, ItemCategory } from "./resources/items.js";
-import { getCompanion } from "./resources/companions.js";
+import { getCompanion, type CompanionGender } from "./resources/companions.js";
 import { Rarity } from "./resources/rarities.js";
 import { rollLootboxReward, type LootboxBoostType, type LootboxReward } from "./resources/lootboxes.js";
+import { creditCompanion } from "./companionStorage.js";
+import { voteCrateRarityBonus } from "./resources/votes.js";
 
 export interface OwnedLootbox {
     id: string;
+    kind: "lootbox" | "vote";
     rarity: Rarity;
     pending_reward: LootboxReward | null;
 }
+
+export type LootboxOpenResult =
+    | { status: "opened" | "full"; kind: OwnedLootbox["kind"]; reward: LootboxReward; rarity: Rarity; previouslyPending: boolean; companionGender?: CompanionGender }
+    | { status: "missing" };
 
 export interface OwnedLootboxBoost {
     id: string;
@@ -44,15 +51,19 @@ export async function savePlayerWithLootbox(player: Player, rarity: Rarity): Pro
 }
 
 export async function getLootboxInventory(playerId: string): Promise<{ boxes: OwnedLootbox[]; boosts: OwnedLootboxBoost[] }> {
-    const [boxes, boosts] = await Promise.all([
+    const [boxes, voteCrates, boosts] = await Promise.all([
         getPool().query<OwnedLootbox>(
-            "SELECT id::text, rarity, pending_reward FROM player_lootboxes WHERE player_id = $1 ORDER BY id", [playerId],
+            "SELECT id::text, 'lootbox' AS kind, rarity, pending_reward FROM player_lootboxes WHERE player_id = $1 ORDER BY id", [playerId],
+        ),
+        getPool().query<OwnedLootbox>(
+            `SELECT 'vote-' || id::text AS id, 'vote' AS kind, '${Rarity.Rare}' AS rarity, pending_reward
+             FROM player_vote_crates WHERE player_id = $1 ORDER BY player_vote_crates.id`, [playerId],
         ),
         getPool().query<OwnedLootboxBoost>(
             "SELECT id::text, bonus_type, multiplier, duration_minutes FROM player_lootbox_boosts WHERE player_id = $1 ORDER BY id", [playerId],
         ),
     ]);
-    return { boxes: boxes.rows, boosts: boosts.rows };
+    return { boxes: [...boxes.rows, ...voteCrates.rows], boosts: boosts.rows };
 }
 
 async function activeMultiplier(client: PoolClient, playerId: string, type: LootboxBoostType): Promise<number> {
@@ -73,9 +84,14 @@ export async function getLootboxBonuses(playerId: string): Promise<Record<Lootbo
     return bonuses;
 }
 
-export async function openLootbox(playerId: string, id: string, random: () => number = Math.random):
-    Promise<{ status: "opened" | "full"; reward: LootboxReward; rarity: Rarity; previouslyPending: boolean } | { status: "missing" }> {
+export async function openLootbox(playerId: string, id: string, random: () => number = Math.random): Promise<LootboxOpenResult> {
+    const voteCrate = /^vote-([1-9]\d*)$/.exec(id);
+    return voteCrate ? openRewardBox(playerId, voteCrate[1], "vote", random) : openRewardBox(playerId, id, "lootbox", random);
+}
+
+async function openRewardBox(playerId: string, id: string, kind: OwnedLootbox["kind"], random: () => number): Promise<LootboxOpenResult> {
     if (!/^[1-9]\d*$/.test(id)) return { status: "missing" };
+    const table = kind === "vote" ? "player_vote_crates" : "player_lootboxes";
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
@@ -83,8 +99,11 @@ export async function openLootbox(playerId: string, id: string, random: () => nu
         if (!locked.rowCount) throw new Error("Player record not found");
         const player = await Player.findById(playerId, client);
         if (!player) throw new Error("Player record not found");
-        const box = await client.query<OwnedLootbox>(
-            "SELECT id::text, rarity, pending_reward FROM player_lootboxes WHERE player_id = $1 AND id::text = $2 FOR UPDATE", [playerId, id],
+        const box = await client.query<OwnedLootbox & { streak?: number }>(
+            kind === "vote"
+                ? "SELECT id::text, 'Rare'::text AS rarity, pending_reward, streak FROM player_vote_crates WHERE player_id = $1 AND id::text = $2 FOR UPDATE"
+                : "SELECT id::text, rarity, pending_reward FROM player_lootboxes WHERE player_id = $1 AND id::text = $2 FOR UPDATE",
+            [playerId, id],
         );
         if (!box.rows[0]) {
             await client.query("ROLLBACK");
@@ -92,8 +111,10 @@ export async function openLootbox(playerId: string, id: string, random: () => nu
         }
         const row = box.rows[0];
         const reward = row.pending_reward ?? rollLootboxReward(row.rarity,
-            player.lootboxRewardMultiplier * await activeMultiplier(client, playerId, "lootboxReward"),
+            player.lootboxRewardMultiplier * await activeMultiplier(client, playerId, "lootboxReward")
+                * (kind === "vote" ? voteCrateRarityBonus(row.streak ?? 0) : 1),
             player.lootboxFindMultiplier * await activeMultiplier(client, playerId, "lootboxFind"), random);
+        let companionGender: CompanionGender | undefined;
         if (reward.type === "item") {
             if (!Object.hasOwn(items, reward.key) || items[reward.key].category === ItemCategory.Backpack) {
                 throw new Error(`Unknown lootbox item reward ${reward.key}`);
@@ -107,10 +128,10 @@ export async function openLootbox(playerId: string, id: string, random: () => nu
             const backpack = backpacks[capacity.rows[0].backpack_key];
             if (!backpack) throw new Error("Unknown equipped backpack");
             if (Number(capacity.rows[0].used) >= backpack.capacity) {
-                await client.query("UPDATE player_lootboxes SET pending_reward = $2::jsonb WHERE id::text = $1",
+                await client.query(`UPDATE ${table} SET pending_reward = $2::jsonb WHERE id::text = $1`,
                     [id, JSON.stringify(reward)]);
                 await client.query("COMMIT");
-                return { status: "full", reward, rarity: row.rarity, previouslyPending: row.pending_reward !== null };
+                return { status: "full", kind, reward, rarity: row.rarity, previouslyPending: row.pending_reward !== null };
             }
             await client.query(
                 `INSERT INTO player_items (player_id, item_key, quantity) VALUES ($1, $2, 1)
@@ -119,21 +140,18 @@ export async function openLootbox(playerId: string, id: string, random: () => nu
             );
         } else if (reward.type === "companion") {
             if (!getCompanion(reward.key)) throw new Error(`Unknown lootbox companion reward ${reward.key}`);
-            await client.query(
-                `INSERT INTO player_companions (player_id, companion_key, quantity) VALUES ($1, $2, 1)
-                 ON CONFLICT (player_id, companion_key) DO UPDATE SET quantity = player_companions.quantity + 1`,
-                [playerId, reward.key],
-            );
+            companionGender = (await creditCompanion(client, playerId, reward.key)).instance.gender;
         } else {
             await client.query(
                 `INSERT INTO player_lootbox_boosts (player_id, bonus_type, multiplier, duration_minutes)
                  VALUES ($1, $2, $3, $4)`, [playerId, reward.bonus, reward.multiplier, reward.durationMinutes],
             );
         }
-        await client.query("DELETE FROM player_lootboxes WHERE id::text = $1 AND player_id = $2", [id, playerId]);
+        await client.query(`DELETE FROM ${table} WHERE id::text = $1 AND player_id = $2`, [id, playerId]);
         await client.query("COMMIT");
         if (reward.type === "companion") await invalidate(playerId);
-        return { status: "opened", reward, rarity: row.rarity, previouslyPending: row.pending_reward !== null };
+        return { status: "opened", kind, reward, rarity: row.rarity, previouslyPending: row.pending_reward !== null,
+            ...(companionGender ? { companionGender } : {}) };
     } catch (error) {
         await client.query("ROLLBACK");
         throw error;

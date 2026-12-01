@@ -1,0 +1,253 @@
+import { describe, expect, test, vi } from "vitest";
+import { spawnSync } from "node:child_process";
+import { EmbedBuilder } from "discord.js";
+import { createCanvas, GifEncoder, Image } from "@napi-rs/canvas";
+
+vi.mock("node:fs", async importOriginal => {
+    const fs = await importOriginal<typeof import("node:fs")>();
+    const { createCanvas } = await import("@napi-rs/canvas");
+    const canvas = createCanvas(4, 4);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#806040";
+    ctx.fillRect(0, 0, 2, 4);
+    ctx.fillStyle = "rgba(255,0,0,0.3)";
+    ctx.fillRect(2, 0, 1, 4);
+    const image = canvas.toBuffer("image/png");
+    return {
+        ...fs,
+        statSync: (path: string) => {
+            if (["/Sootsqueak.png", "/Sootsqueak_Male.png", "/Gold Sootsqueak.webp", "/Gold Sootsqueak_Male.png", "/Mossprout_Male.png", "/Coinling.png"].some(name => path.endsWith(name))) {
+                return { isFile: () => true, size: image.length, mtimeMs: 1 };
+            }
+            const error = new Error("Missing file") as NodeJS.ErrnoException;
+            error.code = "ENOENT";
+            throw error;
+        },
+        readFileSync: (path: string, ...args: Parameters<typeof fs.readFileSync> extends [string, ...infer R] ? R : never[]) =>
+            typeof path === "string" && ["/Sootsqueak.png", "/Sootsqueak_Male.png", "/Gold Sootsqueak.webp", "/Gold Sootsqueak_Male.png", "/Mossprout_Male.png", "/Coinling.png"].some(name => path.endsWith(name))
+                ? image : fs.readFileSync(path, ...args),
+    };
+});
+
+import { companionAnimationData, companionImage, companionImageData, companionImageUrl, renderCompanionVariant } from "../src/resources/companionImages.js";
+import { companionImageEmbeds, companionImageFiles } from "../src/bot/companionImages.js";
+import { companionBattleView, newCompanionDuel } from "../src/companionBattle.js";
+
+function gifFrames(data: Buffer) {
+    let offset = 13;
+    if (data[10] & 0x80) offset += 3 * 2 ** ((data[10] & 7) + 1);
+    const frames: Buffer[] = [];
+    const delays: number[] = [];
+    let delay = 0;
+    while (offset < data.length) {
+        const type = data[offset++];
+        if (type === 0x3b) break;
+        if (type === 0x21) {
+            const label = data[offset++];
+            if (label === 0xf9) delay = data.readUInt16LE(offset + 2);
+            while (data[offset]) offset += 1 + data[offset];
+            offset++;
+        } else if (type === 0x2c) {
+            const start = offset - 1;
+            const flags = data[offset + 8];
+            offset += 9;
+            if (flags & 0x80) offset += 3 * 2 ** ((flags & 7) + 1);
+            offset++;
+            while (data[offset]) offset += 1 + data[offset];
+            offset++;
+            frames.push(data.subarray(start, offset));
+            delays.push(delay);
+        } else throw new Error(`Unexpected GIF block: ${type}`);
+    }
+    return { frames, delays };
+}
+
+describe("companion images", () => {
+    test("finds species and variant artwork, falls back to the base, and rejects unknown keys", () => {
+        expect(companionImage("sootsqueak")?.path).toMatch(/\/Sootsqueak\.png$/);
+        expect(companionImage("sootsqueak~gold")?.path).toMatch(/\/Gold Sootsqueak\.webp$/);
+        expect(companionImage("sootsqueak~silver")?.path).toMatch(/\/Sootsqueak\.png$/);
+        expect(companionImageUrl("sootsqueak~silver")).toBe("/api/companions/image/sootsqueak~silver");
+        expect(companionImage("mossprout")).toBeUndefined();
+        expect(companionImage("../Sootsqueak")).toBeUndefined();
+    });
+
+    test("selects male artwork and falls back without changing female or species images", async () => {
+        expect(companionImage("sootsqueak", "M")?.path).toMatch(/\/Sootsqueak_Male\.png$/);
+        expect(companionImage("sootsqueak", "F")?.path).toMatch(/\/Sootsqueak\.png$/);
+        expect(companionImage("sootsqueak~gold", "M")?.path).toMatch(/\/Gold Sootsqueak_Male\.png$/);
+        expect(companionImage("sootsqueak~silver", "M")?.path).toMatch(/\/Sootsqueak_Male\.png$/);
+        expect(companionImage("mossprout", "M")?.path).toMatch(/\/Mossprout_Male\.png$/);
+        expect(companionImage("mossprout", "F")).toBeUndefined();
+        expect(companionImage("coinling", "M")?.path).toMatch(/\/Coinling\.png$/);
+        expect(companionImageUrl("sootsqueak~silver", "M")).toBe("/api/companions/image/sootsqueak~silver?gender=M");
+        expect(companionImageUrl("sootsqueak", "F")).toBe("/api/companions/image/sootsqueak");
+        const male = companionImageData("sootsqueak~silver", "M")?.attachment;
+        const female = companionImageData("sootsqueak~silver", "F")?.attachment;
+        expect(male).toBeInstanceOf(Buffer);
+        expect(female).toBeInstanceOf(Buffer);
+        expect(male).not.toBe(female);
+        expect(companionImageData("sootsqueak~silver", "M")?.attachment).toBe(male);
+        const maleAvif = (await companionAnimationData("sootsqueak~silver", "avif", "M"))?.attachment;
+        const femaleAvif = (await companionAnimationData("sootsqueak~silver", "avif", "F"))?.attachment;
+        expect(maleAvif).not.toBe(femaleAvif);
+        expect((await companionAnimationData("sootsqueak~silver", "avif", "M"))?.attachment).toBe(maleAvif);
+        expect((await companionImageFiles("sootsqueak", "M"))[0].attachment).toMatch(/\/Sootsqueak_Male\.png$/);
+        const teamImages = await companionImageEmbeds(new EmbedBuilder(), [
+            { key: "sootsqueak", name: "Male", gender: "M" },
+            { key: "sootsqueak", name: "Female", gender: "F" },
+        ]);
+        expect(teamImages.files.map(file => file.attachment)).toEqual([
+            expect.stringMatching(/\/Sootsqueak_Male\.png$/), expect.stringMatching(/\/Sootsqueak\.png$/),
+        ]);
+    });
+
+    test("attaches artwork for every pictured Discord list entry", async () => {
+        const embed = new EmbedBuilder().setFooter({ text: "Page 1" });
+        const result = await companionImageEmbeds(embed, [
+            { key: "mossprout", name: "Mossprout" },
+            { key: "sootsqueak", name: "Sootsqueak" },
+            { key: "sootsqueak~gold", name: "Gold Sootsqueak" },
+        ]);
+        expect(result.files.map(file => file.name)).toEqual(["companion-0.png", "companion-1.avif"]);
+        expect(result.embeds[0].data.thumbnail?.url).toBe("attachment://companion-0.png");
+        expect(result.embeds[1].data.thumbnail?.url).toBe("attachment://companion-1.avif");
+        expect(result.embeds[1].data.title).toBe("Gold Sootsqueak");
+        expect(await companionImageFiles("mossprout")).toEqual([]);
+    });
+
+    test("renders distinct animated overlays while preserving transparent pixels and the base image", async () => {
+        const source = createCanvas(64, 64);
+        const context = source.getContext("2d");
+        context.fillStyle = "#806040";
+        context.fillRect(0, 0, 32, 64);
+        const original = source.toBuffer("image/png");
+        const pixels = (data: Buffer, x: number) => {
+            const image = new Image();
+            image.src = data;
+            const canvas = createCanvas(image.width, image.height);
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(image, 0, 0);
+            return [...ctx.getImageData(x, 20, 1, 1).data];
+        };
+        const colors = (["silver", "gold", "shimmering", "rainbow"] as const).map(variant => {
+            const rendered = renderCompanionVariant(original, variant);
+            expect(rendered.subarray(0, 6).toString()).toBe("GIF89a");
+            const animation = gifFrames(rendered);
+            expect(animation.frames).toHaveLength(40);
+            expect(animation.delays).toEqual(Array(40).fill(4));
+            expect(new Set(animation.frames.map(frame => frame.toString("base64"))).size).toBeGreaterThan(12);
+            expect(rendered.includes(Buffer.from("NETSCAPE2.0"))).toBe(true);
+            expect(pixels(rendered, 48)[3]).toBe(0);
+            expect(pixels(rendered, 20)[3]).toBe(255);
+            return pixels(rendered, 20).join(",");
+        });
+        expect(new Set(colors).size).toBe(4);
+        expect(colors).not.toContain(pixels(original, 20).join(","));
+        expect(typeof companionImageData("sootsqueak")?.attachment).toBe("string");
+        const rendered = companionImageData("sootsqueak~silver")?.attachment;
+        expect(rendered).toBeInstanceOf(Buffer);
+        const avif = await companionAnimationData("sootsqueak~silver");
+        expect((await companionImageFiles("sootsqueak~silver"))[0].attachment).toBe(avif?.attachment);
+        expect((await companionImageFiles("sootsqueak~silver"))[0].name).toBe("companion.avif");
+        expect(companionImageData("sootsqueak~silver")?.attachment).toBe(rendered);
+        expect(companionImageData("mossprout~silver")).toBeUndefined();
+    });
+
+    test("encodes animated AVIF, WebP and APNG without losing partial alpha", async () => {
+        for (const format of ["avif", "webp", "apng"] as const) {
+            const result = await companionAnimationData("sootsqueak~silver", format);
+            expect(result?.extension).toBe(format);
+            const data = result?.attachment;
+            expect(data).toBeInstanceOf(Buffer);
+            if (!Buffer.isBuffer(data)) throw new Error("Missing encoded animation");
+            const image = new Image();
+            image.src = data;
+            const canvas = createCanvas(image.width, image.height);
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(image, 0, 0);
+            expect(ctx.getImageData(2, 1, 1, 1).data[3]).toBe(77);
+            expect(ctx.getImageData(3, 1, 1, 1).data[3]).toBe(0);
+            if (format === "avif") {
+                const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries",
+                    "stream=nb_frames", "-of", "default=noprint_wrappers=1:nokey=1", "-i", "pipe:0"], { input: data });
+                expect(probe.status, probe.stderr.toString()).toBe(0);
+                expect(probe.stdout.toString().trim().split(/\s+/)).toContain("40");
+            } else if (format === "webp") {
+                expect(data.includes(Buffer.from("ANIM"))).toBe(true);
+                expect(data.includes(Buffer.from("ANMF"))).toBe(true);
+            } else {
+                const control = data.indexOf(Buffer.from("acTL"));
+                expect(control).toBeGreaterThan(0);
+                expect(data.readUInt32BE(control + 4)).toBe(40);
+            }
+        }
+    });
+
+    test("battle views expose artwork only for revealed companions", () => {
+        const battle = newCompanionDuel(["sootsqueak"], ["mossprout", "sootsqueak"]);
+        const view = companionBattleView(battle);
+        expect(view.player.team[0].imageUrl).toBe("/api/companions/image/sootsqueak");
+        expect(view.bot.team[1]).toBeNull();
+    });
+
+    test("battle images retain the gender of individual copies", () => {
+        const male = { id: "1", key: "sootsqueak", gender: "M" as const, potential: { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 } };
+        const female = { ...male, id: "2", gender: "F" as const };
+        const view = companionBattleView(newCompanionDuel([male], [female]));
+        expect(view.player.team[0].imageUrl).toBe("/api/companions/image/sootsqueak?gender=M");
+        expect(view.bot.team[0]?.imageUrl).toBe("/api/companions/image/sootsqueak");
+    });
+
+    test("does not turn faint transparent edge pixels into opaque GIF artifacts", () => {
+        const source = createCanvas(120, 40);
+        const ctx = source.getContext("2d");
+        ctx.fillStyle = "rgba(255,0,0,0.03)";
+        ctx.fillRect(0, 0, 40, 40);
+        ctx.fillStyle = "rgba(255,0,0,0.3)";
+        ctx.fillRect(40, 0, 40, 40);
+        ctx.fillStyle = "rgba(255,0,0,0.8)";
+        ctx.fillRect(80, 0, 40, 40);
+        for (const variant of ["silver", "gold", "shimmering", "rainbow"] as const) {
+            const image = new Image();
+            image.src = renderCompanionVariant(source.toBuffer("image/png"), variant);
+            const decoded = createCanvas(120, 40);
+            const decodedCtx = decoded.getContext("2d");
+            decodedCtx.drawImage(image, 0, 0);
+            expect(decodedCtx.getImageData(20, 20, 1, 1).data[3]).toBe(0);
+            expect(decodedCtx.getImageData(60, 20, 1, 1).data[3]).toBe(0);
+            expect(decodedCtx.getImageData(100, 20, 1, 1).data[3]).toBe(255);
+        }
+    });
+
+    test("uses a moving silver sheen, localized gold and shimmering glints, and shifting rainbow colors", () => {
+        const source = createCanvas(96, 96);
+        const ctx = source.getContext("2d");
+        ctx.fillStyle = "#806040";
+        ctx.fillRect(0, 0, 96, 96);
+        const addFrame = vi.spyOn(GifEncoder.prototype, "addFrame");
+        try {
+            const changes = (variant: "silver" | "gold" | "shimmering" | "rainbow") => {
+                addFrame.mockClear();
+                renderCompanionVariant(source.toBuffer("image/png"), variant);
+                const first = addFrame.mock.calls[10][0], second = addFrame.mock.calls[20][0];
+                let count = 0;
+                for (let i = 0; i < first.length; i += 4) {
+                    if (Math.abs(first[i] - second[i]) + Math.abs(first[i + 1] - second[i + 1])
+                        + Math.abs(first[i + 2] - second[i + 2]) > 30) count++;
+                }
+                return count;
+            };
+            const silver = changes("silver"), gold = changes("gold");
+            const shimmering = changes("shimmering"), rainbow = changes("rainbow");
+            expect(silver).toBeGreaterThan(96 * 96 / 2);
+            expect(gold).toBeGreaterThan(0);
+            expect(shimmering).toBeGreaterThan(0);
+            expect(gold).toBeLessThan(96 * 96 / 4);
+            expect(shimmering).toBeLessThan(96 * 96 / 4);
+            expect(rainbow).toBeGreaterThan(96 * 96 * 0.9);
+        } finally {
+            addFrame.mockRestore();
+        }
+    });
+});

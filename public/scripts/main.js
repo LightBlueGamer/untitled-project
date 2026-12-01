@@ -1,6 +1,8 @@
 const API_BASE = '/api/players';
 const $ = s => document.querySelector(s);
+const isProfilePage = Boolean($('#profileView'));
 let allPlayers = [];
+let rankAvailable = true;
 let currentPage = 1;
 let currentUser = null;
 let profileId = null;
@@ -9,7 +11,7 @@ let equipmentPending = false;
 let equipmentProfileVersion = 0;
 let profileTab = 'overview';
 let skillFrameProfile = null;
-const profileTabs = ['overview', 'companions', 'team', 'items', 'boosts', 'skills', 'settings'];
+const profileTabs = ['overview', 'companions', 'team', 'skills', 'items', 'boosts', 'base', 'settings'];
 let boostRequest = 0;
 let boostExpiryTimer = null;
 let detailSettingsRequest = 0;
@@ -19,20 +21,28 @@ let teamPending = false;
 let profileCompanions = null;
 let companionRequest = 0;
 let profileCompanionSort = { key: '', direction: 'desc' };
+let profileCompanionPage = 0;
+const profileCompanionPageSize = 12;
+let profileCompanionGroup = null;
+let profileCompanionInstances = null;
+let profileCompanionInstancePage = 0;
+let companionRenamePending = false;
 
-window.addEventListener('message', event => {
-  const frame = $('#profileSkillFrame');
-  if (event.origin !== location.origin || event.source !== frame.contentWindow
-    || event.data?.type !== 'skill-tree-height'
-    || !Number.isFinite(event.data.height) || event.data.height <= 0) return;
-  frame.style.height = `${Math.ceil(event.data.height)}px`;
-});
+if (isProfilePage) {
+  window.addEventListener('message', event => {
+    const frame = $('#profileSkillFrame');
+    if (event.origin !== location.origin || event.source !== frame.contentWindow
+      || event.data?.type !== 'skill-tree-height'
+      || !Number.isFinite(event.data.height) || event.data.height <= 0) return;
+    frame.style.height = `${Math.ceil(event.data.height)}px`;
+  });
 
-$('#profileSkillFrame').addEventListener('load', () => {
-  $('#profileSkillFrame').contentWindow?.postMessage(
-    { type: 'ledger-theme', theme: document.documentElement.dataset.theme }, location.origin
-  );
-});
+  $('#profileSkillFrame').addEventListener('load', () => {
+    $('#profileSkillFrame').contentWindow?.postMessage(
+      { type: 'ledger-theme', theme: document.documentElement.dataset.theme }, location.origin
+    );
+  });
+}
 
 let PLAYERS_PER_PAGE = 10;
 
@@ -175,7 +185,7 @@ function renderPlayers(adjustPageSize = true) {
         <td>
           <a
             class="btn"
-            href="/leaderboard?id=${encodeURIComponent(player.id)}"
+            href="/profile?id=${encodeURIComponent(player.id)}"
           >
             View profile
           </a>
@@ -266,10 +276,16 @@ async function loadPlayers(fresh = false) {
     if (!r.ok) throw new Error(`Request failed (${r.status})`);
     const data = await r.json();
     allPlayers = Array.isArray(data) ? data : (data.players ?? []);
-    renderPlayers();
+    rankAvailable = true;
+    if (!isProfilePage) renderPlayers();
   } catch (e) {
-    showError(`Could not load the ledger. ${e.message}`);
-    $('#status').textContent = 'The records could not be summoned.';
+    rankAvailable = false;
+    if (isProfilePage) {
+      $('#profileRank').textContent = `Leaderboard rank unavailable: ${e.message}`;
+    } else {
+      showError(`Could not load the ledger. ${e.message}`);
+      $('#status').textContent = 'The records could not be summoned.';
+    }
   }
 }
 
@@ -280,10 +296,62 @@ function statGroup(title, icon, stats) {
   </section>`;
 }
 
-function selectProfileTab(tab, focus = false) {
+function formatVoteMinutes(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? `${hours}h${rest ? ` ${rest}m` : ''}` : `${rest}m`;
+}
+
+function describeStreakReward(reward) {
+  return `+${reward.boostPercent}% XP and cash for ${formatVoteMinutes(reward.durationMinutes)} · Vote Crate rarity ×${Number(reward.crateRarityBonus).toFixed(2)}`;
+}
+
+function renderProfileVotes(votes) {
+  const section = $('#profileVotes');
+  if (!votes) {
+    section.classList.add('hidden');
+    return;
+  }
+  const streak = Number(votes.streak) || 0;
+  const rewards = votes.streakRewards;
+  const last = rewards.length;
+  $('#profileVoteStreak').textContent = `${streak.toLocaleString()} day${streak === 1 ? '' : 's'}`;
+  const ticks = $('#profileVoteTicks');
+  ticks.setAttribute('aria-label', `Vote streak ${streak} of ${last}. Every 5th and 10th streak vote lengthens the boost.`);
+  ticks.innerHTML = rewards.map(reward => {
+    const classes = ['vote-tick'];
+    if (reward.streak <= streak) classes.push('reached');
+    if (reward.streak === streak) classes.push('current');
+    if (reward.streak % 10 === 0) classes.push('major');
+    else if (reward.streak % 5 === 0) classes.push('milestone');
+    if (reward.streak <= 12) classes.push('tip-start');
+    else if (reward.streak > last - 12) classes.push('tip-end');
+    return `<span class="${classes.join(' ')}" data-tip="${esc(`Streak ${reward.streak}: ${describeStreakReward(reward)}`)}"></span>`;
+  }).join('');
+  const next = rewards.find(reward => reward.streak === streak + 1);
+  $('#profileVoteNext').textContent = next
+    ? `Next vote: ${describeStreakReward(next)}. Vote within 24 hours of your last vote to keep the streak.`
+    : `Streak beyond ${last}: every vote keeps adding +1% and improving Vote Crate rarity.`;
+  const total = Number(votes.totalVotes) || 0;
+  const bonus = votes.milestoneReward;
+  $('#profileVoteTotal').textContent = `Lifetime votes: ${total.toLocaleString()}`;
+  $('#profileVoteMilestones').innerHTML = votes.milestones.map(milestone =>
+    `<li class="vote-milestone${milestone.reached ? ' reached' : ''}" tabindex="0" data-tip="${esc(`${milestone.votes} lifetime votes: +${bonus.extraCrates} extra Vote Crate, +${bonus.boostPercent}% boost and +${formatVoteMinutes(bonus.boostMinutes)}`)}">${milestone.reached ? '✓ ' : ''}${esc(milestone.votes)}</li>`
+  ).join('');
+  section.classList.remove('hidden');
+}
+
+function selectProfileTab(tab, focus = false, remember = false) {
   if (!profileTabs.includes(tab) || (tab === 'settings' && currentUser?.id !== profileId)) return;
   const previous = profileTab;
   profileTab = tab;
+  if (remember && profileId) {
+    try {
+      window.sessionStorage.setItem(`profile-tab:${profileId}`, tab);
+    } catch (error) {
+      console.warn('Could not remember the profile tab:', error);
+    }
+  }
   for (const name of profileTabs) {
     const active = name === tab;
     const button = $(`#profileTab-${name}`);
@@ -310,6 +378,7 @@ function selectProfileTab(tab, focus = false) {
 async function loadProfile(id, fresh = false) {
   const companionLoad = ++companionRequest;
   profileCompanions = null;
+  profileCompanionInstances = null;
   if (profileId !== id) {
     equipmentProfileVersion++;
     boostRequest++;
@@ -325,8 +394,12 @@ async function loadProfile(id, fresh = false) {
     $('#profileToolEquipmentConfirm').replaceChildren();
     $('#profileCompanionEquipmentStatus').textContent = '';
     $('#profileCompanionTeamStatus').textContent = '';
+    $('#profileCompanionRenameStatus').textContent = '';
     $('#profileCompanionSearch').value = '';
     profileCompanionSort = { key: '', direction: 'desc' };
+    profileCompanionPage = 0;
+    profileCompanionGroup = null;
+    profileCompanionInstancePage = 0;
     updateProfileCompanionSortIndicators();
     $('#profileToolEquipmentStatus').textContent = '';
     selectProfileTab('overview');
@@ -349,12 +422,15 @@ async function loadProfile(id, fresh = false) {
   $('#protectRecipeItems').disabled = true;
   $('#profileNameStatus').textContent = '';
   $('#profileAuctionNotice').classList.add('hidden');
+  $('#profileVotes').classList.add('hidden');
   try {
     const url = `${API_BASE}/${encodeURIComponent(id)}`;
     const r = fresh ? await fetch(url, { cache: 'no-store' }) : await fetch(url);
     if (!r.ok) throw new Error(r.status === 404 ? 'Player not found' : `Request failed (${r.status})`);
     const p = await r.json();
     if (profileId !== id || companionLoad !== companionRequest) return;
+    $('#profilePageStatus').textContent = '';
+    $('#profileContent').classList.remove('hidden');
     $('#profileName').textContent = p.name || 'Unknown adventurer';
     $('#avatar').textContent = (p.name || '?').charAt(0).toUpperCase();
     const avatar = $('#profileAvatar');
@@ -377,7 +453,7 @@ async function loadProfile(id, fresh = false) {
       .sort(compareGlobalRank)
       .findIndex(player => String(player.id) === String(p.id)) + 1;
 
-    $('#profileRank').textContent = globalRank
+    $('#profileRank').textContent = !rankAvailable ? 'Leaderboard rank unavailable' : globalRank
       ? `Leaderboard rank #${globalRank}`
       : 'Unranked';
     if (profileId !== id) return;
@@ -404,6 +480,7 @@ async function loadProfile(id, fresh = false) {
         ['Extra item chance', `${Math.round(Number(p.scavengeExtraFindChance ?? 0) * 100)}%`, '✚']
       ])
     ].join('');
+    renderProfileVotes(p.votes);
     const ownProfile = currentUser?.id === p.id;
     if (ownProfile) {
       $('#profileTab-settings').classList.remove('hidden');
@@ -420,6 +497,7 @@ async function loadProfile(id, fresh = false) {
     await loadProfileItems(id);
   } catch (e) {
     if (profileId === id && companionLoad === companionRequest) {
+      $('#profilePageStatus').textContent = `Could not load profile. ${e.message}`;
       $('#statGrid').innerHTML = `<div class="error wide">${esc(e.message)}</div>`;
       $('#profileCompanions').textContent = 'Could not load companions because the profile could not be loaded.';
       $('#profileItems').textContent = 'Could not load inventory because the profile could not be loaded.';
@@ -627,15 +705,17 @@ async function updateRecipePins(body) {
   }
 }
 
-$('#protectRecipeItems').addEventListener('change', () => {
-  void updateRecipePins({ action: 'protection', protectItems: $('#protectRecipeItems').checked });
-});
-$('#profileRecipePinsList').addEventListener('click', event => {
-  const button = event.target.closest('button[data-unpin-recipe]');
-  if (!button || button.disabled) return;
-  button.disabled = true;
-  void updateRecipePins({ action: 'unpin', recipe: button.dataset.unpinRecipe });
-});
+if (isProfilePage) {
+  $('#protectRecipeItems').addEventListener('change', () => {
+    void updateRecipePins({ action: 'protection', protectItems: $('#protectRecipeItems').checked });
+  });
+  $('#profileRecipePinsList').addEventListener('click', event => {
+    const button = event.target.closest('button[data-unpin-recipe]');
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    void updateRecipePins({ action: 'unpin', recipe: button.dataset.unpinRecipe });
+  });
+}
 
 function selectedSaleForms() {
   return [...$('#profileItems').querySelectorAll('.profile-sale-select-button[aria-pressed="true"]')]
@@ -765,13 +845,14 @@ async function sellSelectedProfileItems() {
   }
 }
 
-function equipmentControl(kind, key, name, equipped) {
+function equipmentControl(kind, key, name, equipped, instanceId) {
   return `<button type="button" class="btn secondary-btn profile-equipment-button"
     data-equipment-kind="${kind}" data-equipment-key="${esc(key)}" data-equipment-name="${esc(name)}"
+    ${instanceId ? `data-equipment-instance="${esc(instanceId)}"` : ''}
     data-equipment-action="${equipped ? 'unequip' : 'equip'}">${equipped ? 'Unequip' : 'Equip'}</button>`;
 }
 
-function showEquipmentConfirmation(kind, key, name, equipped) {
+function showEquipmentConfirmation(kind, key, name, equipped, instanceId) {
   const panel = kind === 'companion' ? $('#profileCompanionEquipmentConfirm') : $('#profileToolEquipmentConfirm');
   if (!Array.isArray(equipped) || !equipped.length) {
     throw new Error('Equipment changed. Refresh your profile and try again.');
@@ -780,6 +861,7 @@ function showEquipmentConfirmation(kind, key, name, equipped) {
     <p>All ${kind} slots are full. Confirm which equipped ${kind} to replace with <strong>${esc(name)}</strong>:</p>
     ${equipped.map(old => `<button type="button" class="btn secondary-btn"
       data-equipment-kind="${kind}" data-equipment-key="${esc(key)}" data-equipment-name="${esc(name)}"
+      ${instanceId ? `data-equipment-instance="${esc(instanceId)}"` : ''}
       data-equipment-action="replace" data-equipment-replace="${esc(old.key)}">Replace ${esc(old.name)}</button>`).join(' ')}
     <button type="button" class="btn secondary-btn" data-equipment-kind="${kind}"
       data-equipment-action="cancel">Cancel</button></div>`;
@@ -789,7 +871,7 @@ function showEquipmentConfirmation(kind, key, name, equipped) {
 async function changeProfileEquipment(event) {
   const button = event.target.closest('button[data-equipment-action]');
   if (!button) return;
-  const { equipmentKind: kind, equipmentAction: action, equipmentKey: key, equipmentName: name, equipmentReplace: replace } = button.dataset;
+  const { equipmentKind: kind, equipmentAction: action, equipmentKey: key, equipmentName: name, equipmentReplace: replace, equipmentInstance: instanceId } = button.dataset;
   const id = profileId;
   if (!currentUser || currentUser.id !== id || !['companion', 'tool'].includes(kind)) return;
   const version = equipmentProfileVersion;
@@ -811,12 +893,13 @@ async function changeProfileEquipment(event) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({ kind, action: action === 'replace' ? 'equip' : action, key,
+          ...(instanceId ? { instanceId } : {}),
           ...(action === 'replace' ? { replace } : {}) }),
       });
       const data = await response.json();
       if (profileId !== id || equipmentProfileVersion !== version) return;
       if (response.status === 409 && data.status === 'full' && action === 'equip') {
-        showEquipmentConfirmation(kind, key, name, data.equipped);
+        showEquipmentConfirmation(kind, key, name, data.equipped, instanceId);
         status.textContent = '';
         return;
       }
@@ -960,7 +1043,12 @@ async function loadProfileCompanions(id, request) {
     const data = await response.json();
     if (profileId !== id || request !== companionRequest) return;
     profileCompanions = data.companions;
-    renderProfileCompanions();
+    if (profileCompanionGroup && profileCompanions.some(copy => copy.key === profileCompanionGroup)) {
+      await loadProfileCompanionInstances(id, request);
+    } else {
+      profileCompanionGroup = null;
+      renderProfileCompanions();
+    }
   } catch (error) {
     if (profileId === id && request === companionRequest) {
       profileCompanions = null;
@@ -971,6 +1059,10 @@ async function loadProfileCompanions(id, request) {
 
 function renderProfileCompanions() {
   if (!profileCompanions) return;
+  if (profileCompanionGroup) {
+    renderProfileCompanionInstances();
+    return;
+  }
   const query = $('#profileCompanionSearch').value.trim().toLowerCase();
   const stat = profileCompanionSort.key;
   const direction = profileCompanionSort.direction === 'asc' ? 1 : -1;
@@ -986,24 +1078,137 @@ function renderProfileCompanions() {
       return (left - right) * direction;
     });
   }
+  const pages = Math.ceil(companions.length / profileCompanionPageSize);
+  profileCompanionPage = Math.max(0, Math.min(profileCompanionPage, pages - 1));
+  const page = companions.slice(profileCompanionPage * profileCompanionPageSize, (profileCompanionPage + 1) * profileCompanionPageSize);
   $('#profileCompanions').innerHTML = companions.length
-      ? `<ul class="profile-collection-list">${companions.map(companion => {
+      ? `<ul class="profile-collection-list profile-companion-list">${page.map(companion => {
         const name = esc(companion.name ?? `${companion.key} (retired)`);
-        const label = companion.name
-          ? `<a class="profile-collection-name" href="/companion?key=${encodeURIComponent(companion.key)}">${name}</a>`
-          : `<span class="profile-collection-name">${name}</span>`;
+        const label = `<button type="button" class="profile-collection-name profile-companion-open"
+          data-companion-group="${esc(companion.key)}" aria-label="View ${name} companions" title="${name}">${name}</button>`;
         const rarity = String(companion.rarity ?? '').toLowerCase();
-        return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
+        return `<li class="profile-collection-card profile-companion-summary${companion.imageUrl ? ' has-image' : ''} rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
+          ${companionPortrait(companion.imageUrl)}
           ${label}
-          <span class="profile-collection-kind">${esc(companion.rarity ?? 'Retired')}</span>
-          <span class="profile-collection-count">${fmt(companion.quantity)} owned${companion.equipped ? ' · Equipped' : ''}</span>
-          <p class="profile-collection-effect"><strong>Stats:</strong> ${formatCompanionStats(companion.stats)}</p>
-          ${companion.effect ? `<p class="profile-collection-effect"><strong>When equipped:</strong> ${esc(companion.effect)}</p>` : ''}
-          ${currentUser?.id === profileId && companion.name ? equipmentControl('companion', companion.key, companion.name, companion.equipped) : ''}
-          ${currentUser?.id === profileId ? `<button type="button" class="btn secondary-btn profile-team-button" data-team-companion="${esc(companion.key)}" aria-label="Add ${name} to team">Add to team</button>` : ''}
+          <span class="profile-collection-kind" title="${esc(companion.rarity ?? 'Retired')}">${esc(companion.rarity ?? 'Retired')}</span>
+          <span class="profile-collection-count" title="${fmt(companion.quantity)} owned${companion.equipped ? ' · Equipped' : ''}">${fmt(companion.quantity)} owned${companion.equipped ? ' · Equipped' : ''}</span>
         </li>`;
-      }).join('')}</ul>`
+      }).join('')}</ul>
+        ${pages > 1 ? `<nav class="profile-companion-pagination" aria-label="Companion pages">
+          <button type="button" class="btn secondary-btn" data-companion-page="previous" ${profileCompanionPage === 0 ? 'disabled' : ''}>Previous</button>
+          <span>Page ${profileCompanionPage + 1} of ${pages}</span>
+          <button type="button" class="btn secondary-btn" data-companion-page="next" ${profileCompanionPage === pages - 1 ? 'disabled' : ''}>Next</button>
+        </nav>` : ''}`
       : profileCompanions.length ? '<p>No companions match your search.</p>' : '<p>No companions yet.</p>';
+}
+
+async function loadProfileCompanionInstances(id, request) {
+  $('#profileCompanions').textContent = 'Loading individual companions…';
+  try {
+    const response = await fetch(`/api/companions/player/${encodeURIComponent(id)}/instances`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    const data = await response.json();
+    if (profileId !== id || request !== companionRequest) return;
+    profileCompanionInstances = data.companions;
+    renderProfileCompanions();
+    return true;
+  } catch (error) {
+    if (profileId === id && request === companionRequest && profileCompanionGroup) {
+      $('#profileCompanions').innerHTML = `<button type="button" class="btn secondary-btn" data-companion-back>Back to collection</button>
+        <p>Could not load individual companions. ${esc(error.message)}</p>`;
+    }
+    return false;
+  }
+}
+
+function renderProfileCompanionInstances() {
+  if (!profileCompanionInstances) return;
+  const group = profileCompanions.find(companion => companion.key === profileCompanionGroup);
+  const copies = profileCompanionInstances.filter(copy => copy.key === profileCompanionGroup);
+  copies.sort((a, b) => {
+    const priority = Number(Boolean(b.equipped)) - Number(Boolean(a.equipped)) ||
+      Number(Boolean(b.teamSlot)) - Number(Boolean(a.teamSlot));
+    if (priority || !profileCompanionSort.key) return priority;
+    const stat = profileCompanionSort.key;
+    const direction = profileCompanionSort.direction === 'asc' ? 1 : -1;
+    const left = a.stats?.[stat];
+    const right = b.stats?.[stat];
+    if (!Number.isFinite(left) || !Number.isFinite(right)) return Number(Number.isFinite(right)) - Number(Number.isFinite(left));
+    return (left - right) * direction;
+  });
+  const pages = Math.max(1, Math.ceil(copies.length / profileCompanionPageSize));
+  profileCompanionInstancePage = Math.max(0, Math.min(profileCompanionInstancePage, pages - 1));
+  const page = copies.slice(profileCompanionInstancePage * profileCompanionPageSize, (profileCompanionInstancePage + 1) * profileCompanionPageSize);
+  $('#profileCompanions').innerHTML = `<div class="profile-companion-detail-heading">
+    <button type="button" class="btn secondary-btn" data-companion-back>Back to collection</button>
+    <h4>${esc(group?.name ?? `${profileCompanionGroup} (retired)`)} · ${fmt(copies.length)} owned</h4></div>
+    <ul class="profile-collection-list profile-companion-list">${page.map(copy => {
+      const rarity = String(copy.rarity ?? '').toLowerCase();
+      const name = copy.name ?? `${copy.key} (retired)`;
+      return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}${copy.equipped ? ' companion-equipped' : ''}${copy.teamSlot ? ' companion-on-team' : ''}">
+        ${companionPortrait(copy.imageUrl)}
+        <div class="profile-companion-card-heading">
+        <span class="profile-collection-name">${esc(name)} #${esc(copy.id)}</span>
+        ${copy.equipped || copy.teamSlot ? `<div class="profile-companion-badges">
+          ${copy.equipped ? '<span class="companion-equipped-badge">Equipped</span>' : ''}
+          ${copy.teamSlot ? `<span class="companion-team-badge">Team slot ${esc(copy.teamSlot)}</span>` : ''}
+        </div>` : ''}
+        </div>
+        <span class="profile-collection-kind">${esc(copy.gender === 'M' ? 'Male' : 'Female')}${copy.nickname && copy.speciesName ? ` · ${esc(copy.speciesName)}` : ''}</span>
+        <p class="profile-collection-effect"><strong>Stats:</strong> ${formatCompanionStats(copy.stats)}</p>
+        <details><summary>Potential and equipped bonus</summary>
+          <p class="profile-collection-effect"><strong>Potential:</strong> ${formatCompanionStats(copy.potential)}</p>
+          ${copy.effect ? `<p class="profile-collection-effect"><strong>When equipped:</strong> ${esc(copy.effect)}</p>` : ''}
+          ${copy.speciesName ? `<a href="/companion?key=${encodeURIComponent(copy.key)}">Species guide</a>` : ''}
+        </details>
+        ${currentUser?.id === profileId ? `<div class="profile-companion-actions">
+          ${copy.speciesName ? equipmentControl('companion', copy.key, name, copy.equipped, copy.id) : ''}
+          <button type="button" class="btn secondary-btn profile-team-button" data-team-companion="${esc(copy.key)}" data-team-instance="${esc(copy.id)}" ${copy.teamSlot ? 'disabled' : ''}>${copy.teamSlot ? 'On team' : 'Add to team'}</button>
+        </div>
+        <details class="profile-companion-rename"><summary>Rename</summary>
+          <form data-companion-rename="${esc(copy.id)}">
+            <label>Name <input class="search" name="nickname" maxlength="32" value="${esc(copy.nickname ?? '')}" placeholder="${esc(copy.speciesName ?? copy.name ?? 'Companion name')}" aria-label="Name for companion #${esc(copy.id)}"></label>
+            <button type="submit" class="btn secondary-btn">Save name</button>
+            <p class="profile-settings-hint">Leave blank to restore the species name.</p>
+          </form>
+        </details>` : ''}
+      </li>`;
+    }).join('')}</ul>${copies.length ? '' : '<p>No copies of this companion remain.</p>'}
+    ${pages > 1 ? `<nav class="profile-companion-pagination" aria-label="Individual companion pages">
+      <button type="button" class="btn secondary-btn" data-companion-page="previous" ${profileCompanionInstancePage === 0 ? 'disabled' : ''}>Previous</button>
+      <span>Page ${profileCompanionInstancePage + 1} of ${pages}</span>
+      <button type="button" class="btn secondary-btn" data-companion-page="next" ${profileCompanionInstancePage === pages - 1 ? 'disabled' : ''}>Next</button></nav>` : ''}`;
+}
+
+async function renameProfileCompanion(event) {
+  const form = event.target.closest('form[data-companion-rename]');
+  if (!form) return;
+  event.preventDefault();
+  const id = profileId;
+  if (companionRenamePending || currentUser?.id !== id) return;
+  const version = equipmentProfileVersion;
+  const button = form.querySelector('button');
+  const status = $('#profileCompanionRenameStatus');
+  companionRenamePending = true;
+  button.disabled = true;
+  status.textContent = 'Renaming companion…';
+  try {
+    const response = await fetch(`/api/companions/instances/${encodeURIComponent(form.dataset.companionRename)}/name`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ name: form.elements.nickname.value }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    if (profileId !== id || equipmentProfileVersion !== version) return;
+    const refreshed = await loadProfileCompanionInstances(id, companionRequest);
+    if (profileId === id && equipmentProfileVersion === version) status.textContent = refreshed
+      ? 'Companion name saved.' : 'Name saved, but the collection could not refresh. Reload your profile.';
+  } catch (error) {
+    if (profileId === id && equipmentProfileVersion === version) status.textContent = `Could not confirm the name change. ${error.message} Refresh your collection before retrying.`;
+  } finally {
+    companionRenamePending = false;
+    button.disabled = false;
+  }
 }
 
 function updateProfileCompanionSortIndicators() {
@@ -1022,6 +1227,10 @@ function updateProfileCompanionSortIndicators() {
 
 function formatCompanionStats(stats) {
   return stats ? Object.entries(stats).map(([name, value]) => `${esc(name)} ${esc(value)}`).join(' · ') : 'Unavailable';
+}
+
+function companionPortrait(url) {
+  return url ? `<img class="companion-card-image" src="${esc(url)}" alt="" loading="lazy">` : '';
 }
 
 async function loadProfileTeam(id) {
@@ -1048,6 +1257,7 @@ async function loadProfileTeam(id) {
       const label = member.name ? `<a class="profile-collection-name" href="/companion?key=${encodeURIComponent(member.key)}">${name}</a>` : `<span class="profile-collection-name">${name}</span>`;
       const stats = formatCompanionStats(member.stats);
       return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
+        ${companionPortrait(member.imageUrl)}
         ${label}<span class="profile-collection-kind">${esc(member.rarity ?? 'Retired')} · Slot ${member.slot}</span>
         <p class="profile-collection-effect">${stats}</p>
         ${own ? `<button type="button" class="btn secondary-btn" data-team-remove="${member.slot}" data-team-key="${esc(member.key)}">Remove from team</button>` : ''}
@@ -1059,7 +1269,7 @@ async function loadProfileTeam(id) {
         ${available.length ? available.map(companion => `<option value="${esc(companion.key)}">${esc(companion.name ?? `${companion.key} (retired)`)} (${fmt(companion.quantity - (counts.get(companion.key) ?? 0))} available)</option>`).join('') : '<option value="">No available companions</option>'}
       </select>
       <button type="button" class="btn" data-team-add ${!available.length || data.members.length >= data.capacity ? 'disabled' : ''}>Add to team</button>
-      <p class="profile-settings-hint">Companions on your team cannot be traded unless you own enough copies to keep on the team.</p>
+      <p class="profile-settings-hint">Companions assigned to your team cannot be traded. Choose a specific copy from the Companions tab.</p>
     </div>` : '';
     $('#profileTeamContent').innerHTML = `<p>${data.members.length}/${data.capacity} companions</p>
       ${members ? `<ol class="profile-collection-list">${members}</ol>` : '<p>No companions on this team yet.</p>'}${add}`;
@@ -1076,7 +1286,7 @@ async function changeProfileTeam(event) {
   const fromCompanion = button.hasAttribute('data-team-companion');
   const status = fromCompanion ? $('#profileCompanionTeamStatus') : $('#profileTeamStatus');
   const body = fromCompanion
-    ? { action: 'add', key: button.dataset.teamCompanion }
+    ? { action: 'add', key: button.dataset.teamCompanion, ...(button.dataset.teamInstance ? { instanceId: button.dataset.teamInstance } : {}) }
     : button.hasAttribute('data-team-add')
     ? { action: 'add', key: $('#profileTeamChoice').value }
     : { action: 'remove', slot: Number(button.dataset.teamRemove), key: button.dataset.teamKey };
@@ -1101,6 +1311,8 @@ async function changeProfileTeam(event) {
     }
     if (profileId !== id || equipmentProfileVersion !== version) return;
     if (profileTab === 'team') await loadProfileTeam(id);
+    profileCompanionInstances = null;
+    if (profileCompanionGroup) await loadProfileCompanionInstances(id, companionRequest);
     if (profileId === id && equipmentProfileVersion === version) status.textContent = message;
   } finally {
     teamPending = false;
@@ -1116,29 +1328,6 @@ function compareGlobalRank(a, b) {
     String(a.id).localeCompare(String(b.id));
 }
 
-function showLeaderboard() {
-  $('#listView').classList.remove('hidden');
-  $('#profileView').classList.add('hidden');
-  setNavCurrent('leaderboard');
-  if (allPlayers.length > 0) {
-    renderPlayers();
-  }
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-async function showOwnProfile() {
-  if (!currentUser) {
-    return;
-  }
-
-  $('#listView').classList.add('hidden');
-  $('#profileView').classList.remove('hidden');
-  setNavCurrent('profile');
-  $('#jumpToPlayer').classList.remove('hidden');
-  await loadProfile(currentUser.id);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
 function jumpToCurrentPlayer() {
   if (!currentUser) {
     return;
@@ -1150,13 +1339,11 @@ function jumpToCurrentPlayer() {
   );
 
   if (playerIndex === -1) {
-    showLeaderboard();
     showError('Your Discord account does not have a player record on the leaderboard yet.');
     return;
   }
 
   currentPage = 1;
-  showLeaderboard();
   renderPlayers();
   document
     .querySelector('#current-player-row')
@@ -1196,120 +1383,162 @@ function updateSortIndicators() {
     });
 }
 
-$('#search').addEventListener('input', () => {
-  currentPage = 1;
-  renderPlayers();
-});
+if (!isProfilePage) {
+  $('#search').addEventListener('input', () => {
+    currentPage = 1;
+    renderPlayers();
+  });
+} else {
 
-$('#returnToLedger').addEventListener('click', showLeaderboard);
-$('#jumpToPlayer').addEventListener('click', jumpToCurrentPlayer);
-$('#profileItems').addEventListener('submit', sellProfileItem);
-$('#profileItems').addEventListener('click', toggleSaleSelection);
-$('#profileItems').addEventListener('input', event => {
-  if (event.target.matches('.profile-sell-form input[name="quantity"]')) updateSaleSelection();
-});
-$('#profileItems').addEventListener('click', changeProfileEquipment);
-$('#profileItems').addEventListener('click', useProfileItem);
-$('#sellSelectedItems').addEventListener('click', sellSelectedProfileItems);
-document.addEventListener('keydown', selectAllSaleItems);
-$('#profileCompanions').addEventListener('click', changeProfileEquipment);
-$('#profileCompanions').addEventListener('click', changeProfileTeam);
-$('#profileCompanionSearch').addEventListener('input', renderProfileCompanions);
-$('#profileCompanionSort').querySelectorAll('.sort-button').forEach(button => {
-  button.addEventListener('click', () => {
-    const key = button.dataset.sort;
-    profileCompanionSort = {
-      key, direction: profileCompanionSort.key === key && profileCompanionSort.direction === 'desc' ? 'asc' : 'desc',
-    };
-    updateProfileCompanionSortIndicators();
+  $('#profileItems').addEventListener('submit', sellProfileItem);
+  $('#profileItems').addEventListener('click', toggleSaleSelection);
+  $('#profileItems').addEventListener('input', event => {
+    if (event.target.matches('.profile-sell-form input[name="quantity"]')) updateSaleSelection();
+  });
+  $('#profileItems').addEventListener('click', changeProfileEquipment);
+  $('#profileItems').addEventListener('click', useProfileItem);
+  $('#sellSelectedItems').addEventListener('click', sellSelectedProfileItems);
+  document.addEventListener('keydown', selectAllSaleItems);
+  $('#profileCompanions').addEventListener('click', changeProfileEquipment);
+  $('#profileCompanions').addEventListener('click', changeProfileTeam);
+  $('#profileCompanions').addEventListener('submit', renameProfileCompanion);
+  $('#profileCompanions').addEventListener('click', event => {
+    const group = event.target.closest('button[data-companion-group]');
+    const back = event.target.closest('button[data-companion-back]');
+    if (back) {
+      $('#profileCompanionEquipmentConfirm').replaceChildren();
+      profileCompanionGroup = null;
+      renderProfileCompanions();
+      return;
+    }
+    if (group) {
+      $('#profileCompanionEquipmentConfirm').replaceChildren();
+      profileCompanionGroup = group.dataset.companionGroup;
+      profileCompanionInstancePage = 0;
+      if (profileCompanionInstances) renderProfileCompanions();
+      else void loadProfileCompanionInstances(profileId, companionRequest);
+      return;
+    }
+    const button = event.target.closest('button[data-companion-page]');
+    if (!button || button.disabled) return;
+    if (profileCompanionGroup) profileCompanionInstancePage += button.dataset.companionPage === 'next' ? 1 : -1;
+    else profileCompanionPage += button.dataset.companionPage === 'next' ? 1 : -1;
     renderProfileCompanions();
   });
-});
-$('#profileTeamContent').addEventListener('click', changeProfileTeam);
-$('#refreshProfileTeam').addEventListener('click', () => {
-  if (profileId) void loadProfileTeam(profileId);
-});
-$('#profileCompanionEquipmentConfirm').addEventListener('click', changeProfileEquipment);
-$('#profileToolEquipmentConfirm').addEventListener('click', changeProfileEquipment);
-$('#refreshProfileBoosts').addEventListener('click', () => {
-  if (profileId) void loadProfileBoosts(profileId);
-});
-$('#profileNameForm').addEventListener('submit', saveProfileName);
-$('#detailedOverview').addEventListener('change', saveDetailedOverviewSetting);
-for (const [index, tab] of profileTabs.entries()) {
-  $(`#profileTab-${tab}`).addEventListener('click', () => selectProfileTab(tab));
-  $(`#profileTab-${tab}`).addEventListener('keydown', event => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const available = profileTabs.filter(name => name !== 'settings' || currentUser?.id === profileId);
-    const currentIndex = available.indexOf(profileTabs[index]);
-    const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
-      : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + available.length) % available.length;
-    selectProfileTab(available[nextIndex], true);
+  $('#profileCompanionSearch').addEventListener('input', () => {
+    profileCompanionGroup = null;
+    profileCompanionPage = 0;
+    profileCompanionInstancePage = 0;
+    renderProfileCompanions();
   });
-}
-$('#profileAvatar').addEventListener('error', () => {
-  $('#profileAvatar').classList.add('hidden');
-  $('#avatar').classList.remove('hidden');
-});
-
-document
-  .querySelectorAll('th .sort-button')
-  .forEach(button => {
+  $('#profileCompanionSort').querySelectorAll('.sort-button').forEach(button => {
     button.addEventListener('click', () => {
       const key = button.dataset.sort;
-
-      if (!key) {
-        return;
-      }
-
-      if (sortState.key === key) {
-        sortState.direction =
-          sortState.direction === 'desc'
-            ? 'asc'
-            : 'desc';
-      } else {
-        sortState.key = key;
-        sortState.direction = 'desc';
-      }
-
-      saveSortState();
-      currentPage = 1;
-      renderPlayers();
+      profileCompanionSort = {
+        key, direction: profileCompanionSort.key === key && profileCompanionSort.direction === 'desc' ? 'asc' : 'desc',
+      };
+      profileCompanionPage = 0;
+      profileCompanionInstancePage = 0;
+      updateProfileCompanionSortIndicators();
+      renderProfileCompanions();
     });
   });
+  $('#profileTeamContent').addEventListener('click', changeProfileTeam);
+  $('#refreshProfileTeam').addEventListener('click', () => {
+    if (profileId) void loadProfileTeam(profileId);
+  });
+  $('#profileCompanionEquipmentConfirm').addEventListener('click', changeProfileEquipment);
+  $('#profileToolEquipmentConfirm').addEventListener('click', changeProfileEquipment);
+  $('#refreshProfileBoosts').addEventListener('click', () => {
+    if (profileId) void loadProfileBoosts(profileId);
+  });
+  $('#profileNameForm').addEventListener('submit', saveProfileName);
+  $('#detailedOverview').addEventListener('change', saveDetailedOverviewSetting);
+  for (const [index, tab] of profileTabs.entries()) {
+    $(`#profileTab-${tab}`).addEventListener('click', () => selectProfileTab(tab, false, true));
+    $(`#profileTab-${tab}`).addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const available = profileTabs.filter(name => name !== 'settings' || currentUser?.id === profileId);
+      const currentIndex = available.indexOf(profileTabs[index]);
+      const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
+        : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + available.length) % available.length;
+      selectProfileTab(available[nextIndex], true, true);
+    });
+  }
+  $('#profileAvatar').addEventListener('error', () => {
+    $('#profileAvatar').classList.add('hidden');
+    $('#avatar').classList.remove('hidden');
+  });
+}
+
+if (!isProfilePage) {
+  document
+    .querySelectorAll('th .sort-button')
+    .forEach(button => {
+      button.addEventListener('click', () => {
+        const key = button.dataset.sort;
+
+        if (!key) {
+          return;
+        }
+
+        if (sortState.key === key) {
+          sortState.direction =
+            sortState.direction === 'desc'
+              ? 'asc'
+              : 'desc';
+        } else {
+          sortState.key = key;
+          sortState.direction = 'desc';
+        }
+
+        saveSortState();
+        currentPage = 1;
+        renderPlayers();
+      });
+    });
+}
 
 async function initializePage() {
   await initializeAuth();
 
-  const authError = new URLSearchParams(location.search).get('authError');
-  if (authError === 'not-configured') {
-    showError('Discord login is not configured on this server yet.');
-  } else if (authError === 'discord') {
-    showError('Discord login failed. Please try again.');
-  }
-
-  const requestedPlayerId = new URLSearchParams(location.search).get('id');
-  if (new URLSearchParams(location.search).get('view') === 'profile' && currentUser) {
+  const params = new URLSearchParams(location.search);
+  if (isProfilePage) {
+    const requestedPlayerId = params.get('view') === 'profile' && currentUser
+      ? currentUser.id : params.get('id') || currentUser?.id;
+    if (!requestedPlayerId) {
+      $('#profilePageStatus').textContent = 'Sign in with Discord to view your profile, or visit the leaderboard to choose a player.';
+      return;
+    }
     await loadPlayers();
-    await showOwnProfile();
-  } else if (requestedPlayerId) {
-    await loadPlayers();
-    $('#listView').classList.add('hidden');
-    $('#profileView').classList.remove('hidden');
     $('#jumpToPlayer').classList.toggle(
       'hidden',
       !currentUser || currentUser.id !== requestedPlayerId
     );
     await loadProfile(requestedPlayerId);
+    if (profileId === requestedPlayerId && !$('#profilePageStatus').textContent) {
+      try {
+        const savedTab = window.sessionStorage.getItem(`profile-tab:${requestedPlayerId}`);
+        if (savedTab) selectProfileTab(savedTab);
+      } catch (error) {
+        console.warn('Could not restore the profile tab:', error);
+      }
+    }
   } else {
-    showLeaderboard();
+    const authError = params.get('authError');
+    if (authError === 'not-configured') {
+      showError('Discord login is not configured on this server yet.');
+    } else if (authError === 'discord') {
+      showError('Discord login failed. Please try again.');
+    }
     await loadPlayers();
+    if (params.get('find') === 'me' && rankAvailable) jumpToCurrentPlayer();
   }
 }
 
 window.addEventListener('resize', () => {
-  if (!$('#listView').classList.contains('hidden')) {
+  if (!isProfilePage) {
     renderPlayers();
   }
 });

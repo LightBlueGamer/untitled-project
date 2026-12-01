@@ -1,7 +1,8 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, escapeMarkdown, type ChatInputCommandInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
-import { changeCompanionTeam, describeCompanionTeam, getCompanionTeam, teamCapacity } from "../../teamStorage.js";
+import { changeCompanionTeam, describeCompanionTeam, getIndividualCompanionTeam, teamCapacity } from "../../teamStorage.js";
 import { websiteUrl } from "../website.js";
+import { companionImageEmbeds } from "../companionImages.js";
 
 export default {
     devMode: false,
@@ -28,20 +29,20 @@ export default {
                 return;
             }
             if (action === "view") {
-                const members = describeCompanionTeam(await getCompanionTeam(player.id));
+                const members = describeCompanionTeam(await getIndividualCompanionTeam(player.id));
                 const lines = members.map(member => {
                     const stats = member.stats;
-                    return `**${member.slot}. ${member.name ?? `${member.key} (retired)`}**${member.rarity ? ` · ${member.rarity}` : ""}` +
+                    return `**${member.slot}. ${escapeMarkdown(member.name ?? `${member.key} (retired)`)}**${member.rarity ? ` · ${member.rarity}` : ""}` +
                         (stats ? `\nHP ${stats.HP} · DMG ${stats.DMG} · DEF ${stats.DEF} · SPD ${stats.SPD} · CRIT ${stats.CRIT}` : "");
                 });
                 const embed = new EmbedBuilder().setTitle(`${player.name}'s team`)
                     .setDescription(`${lines.join("\n\n") || "No companions on this team yet."}\n\nTeams are separate from equipped companions and do not grant equipment bonuses.`)
                     .setFooter({ text: `${members.length}/${teamCapacity} companions` });
                 await interaction.editReply({
-                    embeds: [embed],
+                    ...await companionImageEmbeds(embed, members.map(member => ({ key: member.key, name: member.name ?? member.key, gender: member.gender }))),
                     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
                         new ButtonBuilder().setLabel("View profile on website").setStyle(ButtonStyle.Link)
-                            .setURL(websiteUrl(`/leaderboard?id=${encodeURIComponent(player.id)}`)),
+                            .setURL(websiteUrl(`/profile?id=${encodeURIComponent(player.id)}`)),
                     )],
                 });
                 return;

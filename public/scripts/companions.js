@@ -38,6 +38,13 @@ function renderCompanions() {
       const link = document.createElement('a');
       link.href = `/companion?key=${encodeURIComponent(companion.key)}`;
       link.textContent = companion.name;
+      if (companion.imageUrl) {
+        const image = document.createElement('img');
+        image.className = 'companion-thumbnail';
+        image.src = companion.imageUrl;
+        image.alt = '';
+        link.prepend(image);
+      }
       nameCell.appendChild(link);
     } else {
       nameCell.textContent = `${companion.key} (retired)`;

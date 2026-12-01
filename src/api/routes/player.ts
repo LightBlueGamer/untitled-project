@@ -4,8 +4,27 @@ import { loadSession } from '../../auth.js'
 import { getPool } from '../../database.js'
 import { getDiscordProfile } from '../../discordProfile.js'
 import { profileNameEvents } from '../../profileNameEvents.js'
+import { getVoteStatus } from '../../voteStorage.js'
+import { currentVoteStreak, voteMilestoneReward, voteMilestones, voteStreakRewards } from '../../resources/votes.js'
 
 const router = Router()
+
+async function voteProfile(playerId: string) {
+    try {
+        const status = await getVoteStatus(playerId)
+        const totalVotes = status?.total_votes ?? 0
+        return {
+            streak: currentVoteStreak(status),
+            totalVotes,
+            milestones: voteMilestones.map(votes => ({ votes, reached: totalVotes >= votes })),
+            milestoneReward: voteMilestoneReward,
+            streakRewards: voteStreakRewards(),
+        }
+    } catch (error) {
+        console.error('Failed to load vote profile:', error)
+        return null
+    }
+}
 
 router.get('/me/settings', async (request, response) => {
     response.setHeader('Cache-Control', 'no-store')
@@ -79,9 +98,9 @@ router.get('/:id', async (request, response) => {
             return
         }
 
-        const discord = await getDiscordProfile(player.id)
+        const [discord, votes] = await Promise.all([getDiscordProfile(player.id), voteProfile(player.id)])
         response.setHeader('Cache-Control', 'no-store')
-        response.json({ ...player.toJSON(), requiredXP: player.xpForNextLevel(player.level), profileBonuses: player.profileBonuses, discord })
+        response.json({ ...player.toJSON(), requiredXP: player.xpForNextLevel(player.level), profileBonuses: player.profileBonuses, discord, votes })
     } catch (error) {
         console.error('Failed to fetch player data:', error)
         response.status(500).json({ error: 'Failed to fetch player data' })

@@ -15,14 +15,18 @@ async function loadAuction() {
     if (!auctionId || !/^[1-9]\d*$/.test(auctionId)) throw new Error('Invalid auction ID.');
     const [auction, auth] = await Promise.all([auctionRequest(), authReady]);
     document.querySelector('#auctionDetails').innerHTML = `<h2>${escapeAuction(auction.title)}</h2>
+      ${auction.asset.imageUrl ? `<img class="companion-portrait" src="${escapeAuction(auction.asset.imageUrl)}" alt="">` : ''}
       <p class="market-description">${escapeAuction(auction.description)}</p>
       <p><strong>Asset:</strong> ${escapeAuction(auction.asset.quantity)} × ${escapeAuction(auction.asset.name)} (${escapeAuction(auction.asset.kind)})</p>
-      <p><strong>Seller:</strong> <a href="/leaderboard?id=${encodeURIComponent(auction.seller_id)}">${escapeAuction(auction.seller_name)}</a></p>
+      ${auction.asset.kind === 'companion' && Array.isArray(auction.asset.details?.companions)
+        ? `<ul>${auction.asset.details.companions.map(companion => `<li>#${escapeAuction(companion.id)} · ${escapeAuction(companion.gender)} · Potential ${Object.entries(companion.potential).map(([stat, value]) => `${escapeAuction(stat)} ${escapeAuction(value)}`).join(' / ')}</li>`).join('')}</ul>
+          ${auction.asset.details.companions.length < auction.asset.quantity ? '<p>Showing the first 50 copies.</p>' : ''}` : ''}
+      <p><strong>Seller:</strong> <a href="/profile?id=${encodeURIComponent(auction.seller_id)}">${escapeAuction(auction.seller_name)}</a></p>
       <p><strong>${auction.high_bid ? 'Highest bid' : 'Starting bid'}:</strong> $${Number(auction.high_bid || auction.starting_price).toLocaleString()}</p>
       <p><strong>Status:</strong> ${escapeAuction(auction.status)} · Ends ${escapeAuction(new Date(auction.ends_at).toLocaleString())} <span id="auctionCountdown"></span></p>
       <p><strong>Daily fee:</strong> $${Number(auction.daily_fee).toLocaleString()}</p>`;
     document.querySelector('#auctionBids').innerHTML = auction.bids.length ? `<ol>${auction.bids.map(bid =>
-      `<li><a href="/leaderboard?id=${encodeURIComponent(bid.bidder_id)}">${escapeAuction(bid.bidder_name)}</a> — $${Number(bid.amount).toLocaleString()} · ${escapeAuction(new Date(bid.created_at).toLocaleString())}</li>`).join('')}</ol>` : '<p>No bids yet.</p>';
+      `<li><a href="/profile?id=${encodeURIComponent(bid.bidder_id)}">${escapeAuction(bid.bidder_name)}</a> — $${Number(bid.amount).toLocaleString()} · ${escapeAuction(new Date(bid.created_at).toLocaleString())}</li>`).join('')}</ol>` : '<p>No bids yet.</p>';
     const active = auction.status === 'active' && new Date(auction.ends_at).getTime() > Date.now() && Boolean(auth.user);
     const minimumBid = auction.high_bid ? Number(auction.high_bid) + Math.max(1, Math.ceil(Number(auction.high_bid) * 0.05)) : Number(auction.starting_price);
     document.querySelector('#bidAmount').min = String(minimumBid);

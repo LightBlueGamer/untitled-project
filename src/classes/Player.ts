@@ -224,7 +224,9 @@ export default class Player {
 
     public assignRandomExperienceAndBalance(
         random: (key: string) => number = () => Math.random(),
+        voteMultiplier = 1,
     ): MessageRewardResult {
+        if (!Number.isFinite(voteMultiplier) || voteMultiplier < 1) throw new Error("Invalid vote multiplier");
         this.requireSkillSnapshot = true;
         const baseExperience = Math.floor(random("baseExperience") * (messageExperienceRange.max - messageExperienceRange.min + 1) + messageExperienceRange.min);
         const baseBalance = Math.floor(random("baseBalance") * (messageBalanceRange.max - messageBalanceRange.min + 1) + messageBalanceRange.min);
@@ -256,12 +258,13 @@ export default class Player {
             specialRewards.push({ name: skill.name, ...roundedReward });
         }
 
-        const xpResult = this.addExperience(Math.floor(experience));
-        const balanceAwarded = Math.floor(balance);
+        const experienceAwarded = Math.floor(experience * voteMultiplier);
+        const xpResult = this.addExperience(experienceAwarded);
+        const balanceAwarded = Math.floor(balance * voteMultiplier);
         this.addBalance(balanceAwarded);
         this.data.skillPoints += bonusSkillPoints;
 
-        return { ...xpResult, bonusSkillPoints, specialRewards, experienceAwarded: Math.floor(experience), balanceAwarded };
+        return { ...xpResult, bonusSkillPoints, specialRewards, experienceAwarded, balanceAwarded };
     }
 
     public get level(): number {
@@ -725,6 +728,7 @@ export default class Player {
                               COALESCE((players.data->>'totalExperience')::numeric,
                                        (players.data->>'experience')::numeric, 0)) END
                      || jsonb_build_object('name', COALESCE(players.data->'name', EXCLUDED.data->'name'))
+                     || jsonb_build_object('equippedCompanionInstances', COALESCE(players.data->'equippedCompanionInstances','{}'::jsonb))
                      || CASE WHEN $13::boolean THEN '{}'::jsonb
                           ELSE jsonb_build_object('balance', COALESCE(players.data->'balance', '0'::jsonb)) END
                      || CASE WHEN $15::boolean THEN '{}'::jsonb
