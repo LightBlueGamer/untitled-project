@@ -19,6 +19,11 @@
   let lastKey = '';
   let movesNode = null;
   let runoutsNode = null;
+  let boardNode = null;
+  let boardPredictionNode = null;
+  let playerCardsNode = null;
+  let playerPredictionNode = null;
+  let predictionCardsKey = '';
   let lastMatch = null;
 
   function element(tag, text = '', className = '') {
@@ -99,9 +104,9 @@
     return node;
   }
 
-  function cardOdds(item, predicted = false) {
+  function cardOdds(item) {
     const node = element('div', '', 'house-live-card-odds');
-    node.append(window.pokerCards.face(item.card), element('span', `${predicted ? 'Guess ' : ''}${percent(item.probability)}`));
+    node.append(window.pokerCards.face(item.card), element('span', percent(item.probability)));
     return node;
   }
 
@@ -216,6 +221,47 @@
   function updateMoveOdds(match) {
     if (movesNode) movesNode.replaceChildren(...moveOdds(match).children);
     if (runoutsNode) runoutsNode.replaceChildren(...liveRunouts(match).children);
+    updatePrediction(match);
+  }
+
+  function updatePrediction(match) {
+    if (!boardNode || !boardPredictionNode || !playerCardsNode || !playerPredictionNode) return;
+    const state = match.game;
+    const snapshot = match.preview ?? match.reasoning.at(-1);
+    const current = snapshot?.hand === state.hand ? snapshot : null;
+    const sameCard = (a, b) => a.rank === b.rank && a.suit === b.suit;
+    const valid = prediction => prediction && typeof prediction.boardPattern === 'string' &&
+      state.board.every(card => prediction.board.slice(0, state.board.length).some(shown => sameCard(card, shown)));
+    const liveRunout = match.thinking?.runouts ?? match.pondering?.runouts;
+    const candidates = liveRunout?.total ? [liveRunout.prediction] : [match.preview?.estimate.scenario];
+    const prediction = candidates.find(valid);
+    const guess = prediction ? { cards: prediction.player, label: prediction.label, probability: prediction.probability }
+      : current?.estimate.opponentHands.find(hand =>
+        !hand.cards.some(card => state.board.some(revealed => sameCard(card, revealed))));
+    const remaining = prediction?.board.slice(state.board.length) ?? [];
+    const cardsKey = JSON.stringify([state.board, remaining, guess?.cards, state.showdown]);
+    if (cardsKey !== predictionCardsKey) {
+      predictionCardsKey = cardsKey;
+      const winning = window.pokerCards.winningCards(state.showdown);
+      const face = card => window.pokerCards.highlight(window.pokerCards.face(card), winning, card);
+      boardNode.replaceChildren(...state.board.map(face));
+      for (let i = 0; i < 5 - state.board.length; i++) {
+        if (remaining[i]) {
+          const guessCard = element('div', '', 'house-live-card-odds');
+          guessCard.append(window.pokerCards.face(remaining[i]), element('span', 'Guess'));
+          boardNode.append(guessCard);
+        } else boardNode.append(window.pokerCards.empty());
+      }
+      playerCardsNode.replaceChildren(...(guess ? guess.cards.map(card => window.pokerCards.face(card)) : [window.pokerCards.back(), window.pokerCards.back()]));
+    }
+    boardPredictionNode.textContent = prediction
+      ? `Most likely final board pattern: ${prediction.boardPattern} · ${percent(prediction.boardProbability)} given the guessed player cards. Exact deals can be equally likely; the board percentage is not the chance of these exact cards.`
+      : 'No compatible board guess available. Revealed community cards are actual.';
+    playerPredictionNode.textContent = guess
+      ? prediction
+        ? `Most likely player cards${guess.label ? ` (${guess.label})` : ''}: ${percent(guess.probability)} for these exact cards`
+        : `Most likely player hand class${guess.label ? ` (${guess.label})` : ''}: ${percent(guess.probability)} of the range${match.preview ? '' : ' at last decision'}`
+      : 'No estimate available';
   }
 
   const MIX_REASONS = {
@@ -271,18 +317,17 @@
     game.replaceChildren();
     movesNode = null;
     runoutsNode = null;
+    boardNode = null;
+    boardPredictionNode = null;
+    playerCardsNode = null;
+    playerPredictionNode = null;
+    predictionCardsKey = '';
     if (!match) {
       game.append(element('p', 'No game found for this player.'));
       return;
     }
     const state = match.game;
     const snapshot = match.preview ?? match.reasoning.at(-1);
-    const currentHandEstimate = snapshot?.hand === state.hand ? snapshot : null;
-    const sameCard = (a, b) => a.rank === b.rank && a.suit === b.suit;
-    const guess = currentHandEstimate?.estimate.opponentHands.find(hand =>
-      !hand.cards.some(card => state.board.some(revealed => sameCard(card, revealed))));
-    const predictions = (match.preview?.estimate.nextCards ?? [])
-      .filter(item => !guess?.cards.some(card => sameCard(card, item.card)));
     const table = element('div', '', 'poker-table house-poker-table');
     const info = element('div', '', 'poker-info');
     info.append(
@@ -294,15 +339,10 @@
     const face = card => window.pokerCards.highlight(window.pokerCards.face(card), winning, card);
     const madeHand = (made, won) => element('span', `${made.description}${won ? (showdown.winner === 'split' ? ' · split pot' : ' · wins') : ''}`, won ? 'poker-made-hand won' : 'poker-made-hand');
     if (showdown) table.classList.add('poker-showdown');
-    const board = element('div', '', 'bj-cards poker-community');
-    state.board.forEach(card => board.append(face(card)));
-    for (let i = 0; i < 5 - state.board.length; i++) {
-      const prediction = predictions[i];
-      board.append(prediction ? cardOdds(prediction, true) : window.pokerCards.empty());
-    }
+    const board = boardNode = element('div', '', 'bj-cards poker-community');
     table.append(info);
     if (state.pot > 0) table.append(window.pokerCards.chips(state.pot, 'Pot', 10, false));
-    table.append(board, element('p', 'Revealed community cards are actual. Guesses show marginal probabilities, not a sequence or odds conditional on the displayed hand.', 'muted-note'));
+    table.append(board, boardPredictionNode = element('p', '', 'muted-note'));
     const seats = element('div', '', 'lobby-seats house-poker-seats');
     const botSeat = element('div', '', 'lobby-seat');
     const botCards = element('div', '', 'bj-cards poker-hole');
@@ -313,12 +353,10 @@
     if (showdown) botSeat.append(madeHand(showdown.bot, showdown.winner !== 'player'));
     botSeat.append(movesNode = moveOdds(match));
     const playerSeat = element('div', '', 'lobby-seat');
-    const playerCards = guess ? cards(guess.cards, 'bj-cards poker-hole') : element('div', '', 'bj-cards poker-hole');
-    if (!guess) playerCards.append(window.pokerCards.back(), window.pokerCards.back());
+    const playerCards = playerCardsNode = element('div', '', 'bj-cards poker-hole');
     playerSeat.append(element('strong', `${selected.name} (bot estimate)`), element('span', `Chips ${state.player.chips.toLocaleString()} · bet ${state.player.bet.toLocaleString()}`));
     if (state.player.bet > 0) playerSeat.append(window.pokerCards.chips(state.player.bet, 'Bet', 6));
-    playerSeat.append(playerCards,
-      element('span', guess ? `Most likely hand${guess.label ? ` (${guess.label})` : ''}: ${percent(guess.probability)}${match.preview ? '' : ' at last decision'}` : 'No estimate available', 'muted-note'));
+    playerSeat.append(playerCards, playerPredictionNode = element('span', '', 'muted-note'));
     if (showdown) playerSeat.append(element('span', 'Revealed at showdown:', 'muted-note'), madeHand(showdown.player, showdown.winner !== 'house'));
     seats.append(botSeat, playerSeat);
     table.append(seats);
@@ -330,6 +368,7 @@
     runoutsNode = element('section', '', 'house-live-latest house-live-runouts');
     runoutsNode.append(...liveRunouts(match).children);
     game.append(table, latest, runoutsNode, element('p', state.message));
+    updatePrediction(match);
 
     if (!snapshot) {
       game.append(element('p', 'No bot estimate or decision has been recorded yet.'));
@@ -338,7 +377,7 @@
     const actions = snapshot.observations.filter(item => item.move !== 'fold')
       .map(item => `${item.street} ${item.move === 'raise' ? `${item.overbet ? 'overbet ' : item.large ? 'large ' : 'small '}raise` : item.facing ? 'call' : 'check'}${item.speed && item.speed !== 'normal' ? ` (${item.speed})` : ''}`);
     const rangeDescription = actions.length
-      ? `Player actions this hand: ${actions.join(', ')}. Every possible holding is weighted by how likely it is to take each action, using hands this player revealed after the same action (recent hands count extra; blended with default assumptions), how fast they acted, and the board at that street.`
+      ? `Player actions this hand: ${actions.join(', ')}. Every possible holding is weighted by how likely it is to take each action, using learned hand strength and starting-hand tendencies from completed hands in the same situation (recent hands count extra; blended with shared data and defaults), how fast they acted, and the board at that street.`
       : 'No player action has been observed in this hand yet; every possible holding is weighted equally.';
     game.append(
       element('h3', `${match.preview ? 'Current position estimate' : 'Bot estimate at its last decision'} · hand ${snapshot.hand}, ${snapshot.street}`),

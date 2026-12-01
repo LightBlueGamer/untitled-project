@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { bestHand, compareScores, currentHandName, describeHand, HAND_NAMES, type HandDescription, POKER_RANKS, POKER_SUITS, rankValue, type PokerCard } from "./pokerHands.js";
 import {
-    contextualTactics, decayRecent, handBand, rangeLikelihood, recordAction, recordCompletedHand,
+    contextualTactics, decayRecent, handBand, handClassLikelihood, holeHandClass as handClass, rangeLikelihood, recordAction, recordCompletedHand,
     type HandBand, type LearningProfile, type LearningSpeed, type LearningStreet, type Observation,
 } from "./houseLearnsLearning.js";
 
@@ -32,6 +32,12 @@ interface HouseEstimate {
     nextCards: { card: PokerCard; probability: number }[];
     opponentHands: { label: string; cards: PokerCard[]; probability: number }[];
     opponentRange: { label: string; probability: number }[];
+    scenario?: HousePrediction;
+}
+
+interface HousePrediction {
+    player: PokerCard[]; board: PokerCard[]; label: string; probability: number;
+    boardPattern: string; boardProbability: number;
 }
 
 export interface HouseSample { rank: number; result: number }
@@ -315,14 +321,6 @@ function action(game: HouseGame, seat: Seat, move: PlayerAction, amount?: number
 
 const cardKey = (card: PokerCard) => `${card.rank}:${card.suit}`;
 const STREET_LENGTHS: Record<LearningStreet, number> = { preflop: 0, flop: 3, turn: 4, river: 5 };
-const rankLabel = (rank: string) => rank === "10" ? "T" : rank;
-
-function handClass(cards: PokerCard[]): string {
-    const [high, low] = [...cards].sort((a, b) => rankValue(b.rank) - rankValue(a.rank));
-    if (high.rank === low.rank) return `${rankLabel(high.rank)}${rankLabel(low.rank)}`;
-    return `${rankLabel(high.rank)}${rankLabel(low.rank)}${high.suit === low.suit ? "s" : "o"}`;
-}
-
 function hasDraw(hole: PokerCard[], board: PokerCard[]): boolean {
     const cards = [...hole, ...board];
     if (POKER_SUITS.some(suit => hole.some(card => card.suit === suit) &&
@@ -372,6 +370,21 @@ function rangeCategory(hole: PokerCard[], board: PokerCard[]): string {
 
 interface RangeHand { cards: PokerCard[]; weight: number; rank: number }
 
+function rankedHandClasses(hands: RangeHand[]) {
+    const classes = new Map<string, { label: string; cards: PokerCard[]; weight: number; best: number; hands: RangeHand[] }>();
+    for (const hand of hands) {
+        const label = handClass(hand.cards);
+        const entry = classes.get(label);
+        if (!entry) classes.set(label, { label, cards: hand.cards, weight: hand.weight, best: hand.weight, hands: [hand] });
+        else {
+            entry.weight += hand.weight;
+            entry.hands.push(hand);
+            if (hand.weight > entry.best) { entry.best = hand.weight; entry.cards = hand.cards; }
+        }
+    }
+    return [...classes.values()].sort((a, b) => b.weight - a.weight);
+}
+
 function opponentRange(
     hole: PokerCard[], board: PokerCard[], observations: Observation[], seen: PokerCard[],
     player?: PlayerProfile, global?: PlayerProfile,
@@ -387,6 +400,7 @@ function opponentRange(
         }
     }
     const bandsByStreet = new Map<LearningStreet, HandBand[]>();
+    const classes = hands.map(hand => handClass(hand.cards));
     for (const observation of observations) {
         if (observation.move === "fold") continue;
         let bands = bandsByStreet.get(observation.street);
@@ -399,7 +413,21 @@ function opponentRange(
         for (const band of bands) base[band] += 1 / bands.length;
         const likelihood = rangeLikelihood(player, global, observation, base);
         if (!likelihood) continue;
-        hands.forEach((hand, index) => { hand.weight *= likelihood[bands![index]]; });
+        const classBase: Record<HandBand, Map<string, number>> = { weak: new Map(), medium: new Map(), strong: new Map() };
+        hands.forEach((_hand, index) => {
+            const band = bands![index];
+            const map = classBase[band];
+            map.set(classes[index], (map.get(classes[index]) ?? 0) + 1);
+        });
+        for (const band of ["weak", "medium", "strong"] as const) {
+            const count = base[band] * bands.length;
+            if (count) for (const [label, value] of classBase[band]) classBase[band].set(label, value / count);
+        }
+        const learnedClasses = handClassLikelihood(player, global, observation, classBase);
+        hands.forEach((hand, index) => {
+            const band = bands![index];
+            hand.weight *= likelihood[band] * (learnedClasses?.[band].get(classes[index]) ?? 1);
+        });
     }
     return { available, hands };
 }
@@ -510,33 +538,30 @@ export function simulateHouseTable(
     };
 }
 
-function summarizeRange(range: PreparedRange, samples: HouseSample[]): HouseEstimate {
+function summarizeRange(range: PreparedRange, samples: PonderSample[]): HouseEstimate {
     const { board, available, hands, total } = range;
     const held = new Map<string, number>();
-    const classes = new Map<string, { label: string; cards: PokerCard[]; weight: number; best: number }>();
     const categories = new Map<string, number>();
     for (const hand of hands) {
         for (const card of hand.cards) held.set(cardKey(card), (held.get(cardKey(card)) ?? 0) + hand.weight);
-        const label = handClass(hand.cards);
-        const entry = classes.get(label);
-        if (!entry) classes.set(label, { label, cards: hand.cards, weight: hand.weight, best: hand.weight });
-        else {
-            entry.weight += hand.weight;
-            if (hand.weight > entry.best) { entry.best = hand.weight; entry.cards = hand.cards; }
-        }
         const category = rangeCategory(hand.cards, board);
         categories.set(category, (categories.get(category) ?? 0) + hand.weight);
     }
+    const rankedClasses = rankedHandClasses(hands);
+    const tally = new RunoutTally(board.length, range, rankedClasses);
+    tally.add(samples);
+    const scenario = tally.prediction();
     return {
         strength: samples.reduce((sum, sample) => sum + sample.result, 0) / samples.length,
         samples: samples.length,
         nextCards: board.length === 5 ? [] : available.map(card => ({
             card, probability: (1 - (held.get(cardKey(card)) ?? 0) / total) / (available.length - 2),
         })).sort((a, b) => b.probability - a.probability),
-        opponentHands: [...classes.values()].sort((a, b) => b.weight - a.weight).slice(0, 6)
+        opponentHands: rankedClasses.slice(0, 6)
             .map(entry => ({ label: entry.label, cards: entry.cards, probability: entry.weight / total })),
         opponentRange: [...categories.entries()].sort((a, b) => b[1] - a[1])
             .map(([label, weight]) => ({ label, probability: weight / total })),
+        ...(scenario ? { scenario } : {}),
     };
 }
 
@@ -853,6 +878,8 @@ export interface HouseRunouts {
     worstNext: { card: PokerCard; share: number; equity: number }[];
     /** The player holdings simulated most often, with Prestigious's equity against each. */
     playerHands: { label: string; cards: PokerCard[]; share: number; equity: number }[];
+    /** Most likely player holding and a board from the likeliest category given that holding. */
+    prediction?: HousePrediction;
 }
 
 const RUNOUT_EXAMPLES = 6;
@@ -866,9 +893,21 @@ class RunoutTally {
     private hands = new Map<string, { label: string; cards: PokerCard[]; count: number; wins: number }>();
     private recent: PonderSample[] = [];
     private cards: Map<string, PokerCard[]>;
+    private patterns = new Map<number, { weight: number; board: PokerCard[] }>();
+    private patternWeight = 0;
+    private held = new Map<string, number>();
+    private handWeights = new Map<string, number>();
+    private top: RangeHand | undefined;
+    private topWeight: number;
 
-    constructor(private boardLength: number, range: PreparedRange) {
+    constructor(private boardLength: number, private range: PreparedRange, classes = rankedHandClasses(range.hands)) {
         this.cards = new Map(range.hands.map(hand => [handKey(hand.cards), hand.cards]));
+        this.topWeight = Math.max(...range.hands.map(hand => hand.weight));
+        this.top = classes.flatMap(entry => entry.hands).find(hand => hand.weight === this.topWeight);
+        for (const hand of range.hands) {
+            for (const card of hand.cards) this.held.set(cardKey(card), (this.held.get(cardKey(card)) ?? 0) + hand.weight);
+            this.handWeights.set(handKey(hand.cards), hand.weight);
+        }
     }
 
     add(samples: PonderSample[]): void {
@@ -888,8 +927,37 @@ class RunoutTally {
             hand.count++;
             hand.wins += sample.result;
             this.hands.set(label, hand);
+            const future = sample.runout.slice(this.boardLength);
+            if (this.top && this.top.cards.every(topCard => !future.some(card => cardKey(card) === cardKey(topCard)))) {
+                let mass = this.range.total;
+                for (const card of future) mass -= this.held.get(cardKey(card)) ?? 0;
+                for (let i = 0; i < future.length; i++) {
+                    for (let j = i + 1; j < future.length; j++)
+                        mass += this.handWeights.get(handKey([future[i], future[j]])) ?? 0;
+                }
+                if (mass <= this.range.total * 1e-10) {
+                    const used = new Set(future.map(cardKey));
+                    mass = this.range.hands.reduce((sum, hand) =>
+                        sum + (hand.cards.every(card => !used.has(cardKey(card))) ? hand.weight : 0), 0);
+                }
+                if (!(mass > 0)) throw new Error("Cannot weight an impossible simulated board.");
+                // Correct for the range's uneven chance of producing this board before conditioning on the guessed hand.
+                const weight = this.range.total / mass;
+                const pattern = bestHand(sample.runout)[0];
+                const entry = this.patterns.get(pattern) ?? { weight: 0, board: sample.runout };
+                entry.weight += weight;
+                this.patternWeight += weight;
+                this.patterns.set(pattern, entry);
+            }
         }
         this.recent = [...this.recent, ...samples.slice(-RUNOUT_EXAMPLES)].slice(-RUNOUT_EXAMPLES);
+    }
+
+    prediction(): HousePrediction | undefined {
+        if (!this.top || !this.patternWeight) return undefined;
+        const [pattern, entry] = [...this.patterns.entries()].sort((a, b) => b[1].weight - a[1].weight || a[0] - b[0])[0];
+        return { player: this.top.cards, board: entry.board, label: handClass(this.top.cards), probability: this.topWeight / this.range.total,
+            boardPattern: HAND_NAMES[pattern], boardProbability: entry.weight / this.patternWeight };
     }
 
     summary(): HouseRunouts {
@@ -898,6 +966,7 @@ class RunoutTally {
             .map(({ card, count, wins }) => ({ card, share: count / total, equity: wins / count }))
             .sort((a, b) => b.equity - a.equity);
         const shown = Math.min(NEXT_CARDS_SHOWN, Math.floor(next.length / 2));
+        const prediction = this.prediction();
         return {
             total: this.total,
             examples: this.recent.flatMap(sample => {
@@ -910,6 +979,7 @@ class RunoutTally {
                 .sort((a, b) => b.count - a.count)
                 .slice(0, PLAYER_HANDS_SHOWN)
                 .map(({ label, cards, count, wins }) => ({ label, cards, share: count / total, equity: wins / count })),
+            ...(prediction ? { prediction } : {}),
         };
     }
 }

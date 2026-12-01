@@ -40,6 +40,23 @@ export async function initializeTradeStorage(): Promise<void> {
                 created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), CHECK (inviter <> invitee)
             );
             CREATE INDEX IF NOT EXISTS trades_expiry_idx ON trades (expires_at) WHERE status IN ('invited','active');
+            CREATE INDEX IF NOT EXISTS trades_active_inviter_idx ON trades (inviter) WHERE status='active';
+            CREATE INDEX IF NOT EXISTS trades_active_invitee_idx ON trades (invitee) WHERE status='active';
+            CREATE TABLE IF NOT EXISTS trade_discord_messages (
+                message_id TEXT PRIMARY KEY, trade_id UUID NOT NULL REFERENCES trades(id),
+                guild_id TEXT NOT NULL, channel_id TEXT NOT NULL, last_revision INTEGER NOT NULL DEFAULT -1
+            );
+            CREATE INDEX IF NOT EXISTS trade_discord_messages_trade_idx ON trade_discord_messages (trade_id);
+            CREATE TABLE IF NOT EXISTS trade_discord_notifications (
+                trade_id UUID NOT NULL REFERENCES trades(id), user_id TEXT NOT NULL REFERENCES players(id),
+                delivered_at TIMESTAMPTZ, next_attempt TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+                attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+                PRIMARY KEY (trade_id,user_id)
+            );
+            INSERT INTO trade_discord_notifications (trade_id,user_id)
+                SELECT id,inviter FROM trades WHERE status='active'
+                UNION ALL SELECT id,invitee FROM trades WHERE status='active'
+                ON CONFLICT DO NOTHING;
             CREATE TABLE IF NOT EXISTS trade_assets (
                 id BIGSERIAL PRIMARY KEY, trade_id UUID NOT NULL REFERENCES trades(id),
                 owner_id TEXT NOT NULL REFERENCES players(id), recipient_id TEXT REFERENCES players(id),
@@ -127,16 +144,32 @@ export async function createTrade(inviter: string, invitee: string): Promise<str
 export async function listTrades(user: string) {
     const [trades, claims] = await Promise.all([
         getPool().query(`SELECT t.id::text,inviter,invitee,status,revision,expires_at,
+                m.guild_id, m.channel_id, m.message_id,
                 COALESCE(NULLIF(a.data->>'name',''),inviter) AS inviter_name,
                 COALESCE(NULLIF(b.data->>'name',''),invitee) AS invitee_name
             FROM trades t JOIN players a ON a.id=t.inviter JOIN players b ON b.id=t.invitee
+            LEFT JOIN LATERAL (SELECT guild_id,channel_id,message_id FROM trade_discord_messages
+                WHERE trade_id=t.id ORDER BY message_id LIMIT 1) m ON true
             WHERE (inviter=$1 OR invitee=$1)
-              AND (status IN ('invited','active') OR created_at > clock_timestamp()-interval '24 hours')
-            ORDER BY (status IN ('invited','active')) DESC,created_at DESC`, [user]),
+              AND status IN ('invited','active')
+            ORDER BY created_at DESC`, [user]),
         getPool().query<TradeAsset>(`SELECT id::text,trade_id::text,owner_id,recipient_id,kind,key,quantity,details,status
             FROM trade_assets WHERE recipient_id=$1 AND status='claim' ORDER BY id`, [user]),
     ]);
     return { trades: trades.rows, claims: claims.rows };
+}
+
+export async function activeTradeId(user: string): Promise<string> {
+    const result = await getPool().query<{ id: string }>(
+        "SELECT id::text FROM trades WHERE status='active' AND (inviter=$1 OR invitee=$1) ORDER BY created_at", [user]);
+    if (!result.rows.length) throw new TradeError("You have no active trade. Accept an invitation first.", 404);
+    if (result.rows.length > 1) throw new TradeError("You have multiple existing active trades. Resolve them on the website before using this command.", 409);
+    return result.rows[0].id;
+}
+
+export async function trackDiscordTradeMessage(id: string, guild: string, channel: string, message: string): Promise<void> {
+    await getPool().query(`INSERT INTO trade_discord_messages (trade_id,guild_id,channel_id,message_id)
+        VALUES ($1,$2,$3,$4) ON CONFLICT (message_id) DO NOTHING`, [id, guild, channel, message]);
 }
 
 export async function tradeInventory(user: string) {
@@ -163,7 +196,13 @@ export async function acceptTrade(user: string, id: string): Promise<void> {
     await transaction(async client => {
         const trade = await lockTrade(client, id, user);
         if (trade.status !== "invited" || trade.invitee !== user) throw new TradeError("Only the invited player can accept this invitation.", 409);
+        await lockPlayers(client, [trade.inviter, trade.invitee]);
+        const existing = await client.query(`SELECT 1 FROM trades WHERE status='active'
+            AND (inviter=ANY($1::text[]) OR invitee=ANY($1::text[])) LIMIT 1`, [[trade.inviter, trade.invitee]]);
+        if (existing.rowCount) throw new TradeError("One of the players already has an active trade.", 409);
         await client.query(`UPDATE trades SET status='active',revision=revision+1,expires_at=clock_timestamp()+interval '1 hour' WHERE id=$1`, [id]);
+        await client.query(`INSERT INTO trade_discord_notifications (trade_id,user_id)
+            VALUES ($1,$2),($1,$3) ON CONFLICT DO NOTHING`, [id, trade.inviter, trade.invitee]);
     });
 }
 

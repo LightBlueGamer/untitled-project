@@ -1,10 +1,32 @@
 import { describe, expect, test } from "vitest";
-import { allInEquityNeeded, applyHouseBotMove, createHousePonder, houseAnticipations, housePonderRunouts, ponderHouseRound, emptyProfile, estimateHouseStrength, thinkHouseMove, houseGameView, houseOpponentRange, houseLearningRates, houseLearningTactics, isRecoverableHouseGame, requiredCertainty, newHouseGame, nextHouseHand, playHouseAction } from "../src/houseLearnsGame.js";
-import { POKER_RANKS, POKER_SUITS } from "../src/pokerHands.js";
-import { recordAction } from "../src/houseLearnsLearning.js";
+import { allInEquityNeeded, applyHouseBotMove, createHousePonder, houseAnticipations, housePonderRunouts, ponderHouseRound, emptyProfile, estimateHouseStrength, thinkHouseMove, houseDebugEstimate, houseGameView, houseOpponentRange, houseLearningRates, houseLearningTactics, isRecoverableHouseGame, requiredCertainty, newHouseGame, nextHouseHand, playHouseAction } from "../src/houseLearnsGame.js";
+import { bestHand, HAND_NAMES, POKER_RANKS, POKER_SUITS } from "../src/pokerHands.js";
+import { decayRecent, recordAction, recordCompletedHand } from "../src/houseLearnsLearning.js";
 import { flatDecision, planFlat, planSpot } from "./houseLearnsTestUtils.js";
 
 describe("The House Learns tournament", () => {
+    test("predicts different holdings for players with different tendencies within the same strength band", () => {
+        const action = { street: "preflop", move: "raise", facing: true, large: true } as const;
+        const first = emptyProfile();
+        const second = emptyProfile();
+        for (let i = 0; i < 60; i++) {
+            decayRecent(first);
+            decayRecent(second);
+            recordCompletedHand(first, [action], [{ rank: "A", suit: "♠" }, { rank: "9", suit: "♥" }], [], { recent: true });
+            recordCompletedHand(second, [action], [{ rank: "K", suit: "♠" }, { rank: "9", suit: "♥" }], [], { recent: true });
+        }
+        const game = newHouseGame(100, emptyProfile(), emptyProfile(), { bot: false });
+        game.stage = "preflop";
+        game.board = [];
+        game.shoe!.seen = [];
+        game.seats[1].hole = [{ rank: "2", suit: "♠" }, { rank: "3", suit: "♥" }];
+        game.observations = [action];
+        const predict = (profile: typeof first) => houseDebugEstimate(game, profile, emptyProfile())!.estimate.scenario!;
+        expect(predict(first).label).toBe("A9o");
+        expect(predict(second).label).toBe("K9o");
+        expect(predict(first).probability).toBeGreaterThan(1 / 1225);
+    });
+
     test("plays to a winner while conserving virtual chips and learning player actions", () => {
         const player = emptyProfile();
         const global = emptyProfile();
@@ -131,6 +153,39 @@ describe("The House Learns tournament", () => {
         const raised = structuredClone(game);
         playHouseAction(raised, "raise", Math.max(...raised.seats.map(seat => seat.bet)) + raised.minRaise, player, global, { bot: false });
         expect((await thinkHouseMove(raised, player, global, { minMs: 0, maxMs: 0, ponder })).thinking.anticipated).toBeUndefined();
+    });
+
+    test("live prediction weights board patterns conditional on the guessed player cards", () => {
+        const player = emptyProfile();
+        const global = emptyProfile();
+        const game = newHouseGame(100, player, global, { bot: false });
+        if (game.turn === 1) playHouseAction(game, "fold", undefined, player, global, { bot: false });
+        if (game.stage === "between") nextHouseHand(game, player, global, { bot: false });
+        game.observations = [{ street: "preflop", move: "raise", facing: true, large: true }];
+        const ponder = createHousePonder(game, player, global, 800);
+        ponderHouseRound(ponder);
+        ponderHouseRound(ponder);
+        const prediction = housePonderRunouts(ponder).prediction!;
+        const key = (card: { rank: string; suit: string }) => `${card.rank}:${card.suit}`;
+        const playerCards = new Set(prediction.player.map(key));
+        const counts = new Map<number, number>();
+        let total = 0;
+        for (const sample of ponder.samples) {
+            const future = new Set(sample.runout.slice(game.board.length).map(key));
+            if ([...playerCards].some(card => future.has(card))) continue;
+            const mass = ponder.range.hands.reduce((sum, hand) =>
+                sum + (hand.cards.every(card => !future.has(key(card))) ? hand.weight : 0), 0);
+            const weight = ponder.range.total / mass;
+            const category = bestHand(sample.runout)[0];
+            counts.set(category, (counts.get(category) ?? 0) + weight);
+            total += weight;
+        }
+        const [category, count] = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+        expect(prediction.boardPattern).toBe(HAND_NAMES[category]);
+        expect(prediction.boardProbability).toBeCloseTo(count / total);
+        expect(HAND_NAMES[bestHand(prediction.board)[0]]).toBe(prediction.boardPattern);
+        const used = [...game.seats[1].hole, ...prediction.player, ...prediction.board];
+        expect(new Set(used.map(card => `${card.rank}:${card.suit}`)).size).toBe(used.length);
     });
 
     test("hides bot cards while playing and rejects invalid raises", () => {

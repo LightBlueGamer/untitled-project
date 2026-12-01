@@ -253,16 +253,24 @@ distributions. Variant chances are rolled separately.
 Use the Trade page or `/trade invite` to invite another player. Both players
 can use either the website or Discord for the same trade. Accept the invitation,
 then add money, items, individual companion copies, lootboxes, Vote Crates or unused
-lootbox boosts. `/trade inventory` lists asset keys and copy IDs; `/trade view`
-shows the offer and its buttons. `/trade list` shows invitations and claims.
-Use `/trade inventory page:<number>` for more assets; add a Vote Crate using
-the `lootbox` kind and its `vote-` ID from that list.
+lootbox boosts. Use `/trade add` and choose money or an owned asset from
+autocomplete; `/trade remove` and `/trade claim` also offer autocomplete.
+`/trade view` shows the active offer and its buttons. `/trade list` shows
+pending invitations, active trades and claims, with website and Discord links
+where available.
 Assets are reserved immediately, and changing either offer resets both ready
 and confirmation states. After both players press Ready, both must press
 Confirm trade for the exchange to complete. Refresh stale views before
 confirming. Either player may cancel; unfinished trades expire after one hour
 without a change.
-Recently ended trades remain visible for 24 hours after creation.
+Each player can have one active trade at a time; invitations remain pending
+until accepted. Existing overlapping active trades must be resolved on the
+website before using active-trade commands. Players receive a Discord DM when
+a trade becomes active if their DM settings allow it. Server trade views update
+automatically, including changes made on the website; use `/trade view` to
+refresh a trade in DMs. If DMs are unavailable, use `/trade list` or the website.
+Set `WEBSITE_URL` to the public website origin so links in Discord work for
+both players; otherwise links use the Discord redirect origin or localhost.
 
 Team companions, backpacks and lootboxes or Vote Crates with pending rewards
 cannot be traded. Offering the final equipped copy unequips it. Companion
@@ -446,8 +454,12 @@ bonuses still apply separately.
   is noticed within a few hands. It weights every possible opponent holding by
   how likely it is to take each observed action (raise, call or check),
   blending default assumptions with hands that player revealed after the same
-  action and any timing tell (what they held when they acted quickly or
-  slowly), and counts its previously held cards and publicly revealed cards
+  action, including aggregate starting-hand classes (such as AK suited or
+  pocket queens) within each strength band, and any timing tell (what they held
+  when they acted quickly or slowly). Class tendencies are smoothed toward
+  the available combinations until there is enough evidence; older profiles
+  retain their band data but learn classes only from newly completed hands.
+  It counts its previously held cards and publicly revealed cards
   since the last shuffle. It simulates 400 runouts against that range, then
   scores folding, calling or checking, a minimum raise, raises of a third,
   half, three-quarters, one and one-and-a-half pots, and all-in by estimated
@@ -496,6 +508,12 @@ bonuses still apply separately.
   cards that help and hurt the bot most, and the latest simulated runouts
   (player hand, full board and result). Each logged decision keeps the same
   summary of its runouts, and the complete history follows below.
+  The table shows a most likely exact player holding and a compatible board
+  guess from the most likely final board category given those cards.
+  The estimated board category and hand update live during thinking and
+  pondering. Exact deals may be tied in probability; next-card percentages
+  elsewhere are alternatives, not the odds of the displayed sequence. The
+  board-category percentage is conditioned on the displayed hand.
 - Prestigious thinks for at least five seconds per move and then until it is
   sure of its best move. Each quarter-second round simulates 400 more runouts
   under a slightly different read of how often you fold and scores every move

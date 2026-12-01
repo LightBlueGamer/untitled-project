@@ -5,7 +5,7 @@ const databaseUrl = process.env.TRADE_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
     let db: typeof import("../src/database.js");
     let trades: typeof import("../src/tradeStorage.js");
-    const ids = [`trade-${randomUUID()}-a`, `trade-${randomUUID()}-b`];
+    const ids = [`trade-${randomUUID()}-a`, `trade-${randomUUID()}-b`, `trade-${randomUUID()}-c`];
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
         process.env.REDIS_URL = process.env.TRADE_TEST_REDIS_URL ?? "redis://127.0.0.1:19865";
@@ -53,6 +53,7 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
         trade = await trades.getTrade(ids[1], id);
         await trades.confirmTrade(ids[1], id, trade.revision);
         expect((await trades.getTrade(ids[0], id)).status).toBe("completed");
+        expect((await trades.listTrades(ids[0])).trades.some(trade => trade.id === id)).toBe(false);
         expect((await db.pool.query("SELECT player_id FROM companion_instances WHERE id::text=$1", [instance])).rows[0].player_id).toBe(ids[1]);
         expect((await getCompanionCirculation()).find(entry => entry.key === "sootsqueak")?.quantity).toBe(circulation);
         expect((await db.pool.query("SELECT data->>'balance' AS balance FROM players WHERE id=$1", [ids[1]])).rows[0].balance).toBe("1200");
@@ -68,6 +69,7 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
         await trades.addTradeAsset(ids[0], id, trade.revision, { kind: "item", key: "wild_berries", quantity: 2 });
         await db.pool.query("UPDATE player_items SET quantity=10 WHERE player_id=$1 AND item_key='wild_berries'", [ids[0]]);
         await trades.cancelTrade(ids[1], id);
+        expect((await trades.listTrades(ids[0])).trades.some(trade => trade.id === id)).toBe(false);
         const claim = (await trades.listTrades(ids[0])).claims[0];
         expect(claim.quantity).toBe(2);
         await expect(trades.claimTradeAsset(ids[0], claim.id)).rejects.toThrow("backpack space");
@@ -114,14 +116,13 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
         const first = await trades.createTrade(ids[0], ids[1]);
         const second = await trades.createTrade(ids[0], ids[1]);
         await trades.acceptTrade(ids[1], first);
-        await trades.acceptTrade(ids[1], second);
+        const revision = (await trades.getTrade(ids[0], first)).revision;
         const result = await Promise.allSettled([
-            trades.addTradeAsset(ids[0], first, (await trades.getTrade(ids[0], first)).revision, { kind: "lootbox", key, quantity: 1 }),
-            trades.addTradeAsset(ids[0], second, (await trades.getTrade(ids[0], second)).revision, { kind: "lootbox", key, quantity: 1 }),
+            trades.addTradeAsset(ids[0], first, revision, { kind: "lootbox", key, quantity: 1 }),
+            trades.addTradeAsset(ids[0], first, revision, { kind: "lootbox", key, quantity: 1 }),
         ]);
         expect(result.filter(entry => entry.status === "fulfilled")).toHaveLength(1);
-        const reserved = result[0].status === "fulfilled" ? first : second;
-        const offer = (await trades.getTrade(ids[0], reserved)).assets[0];
+        const offer = (await trades.getTrade(ids[0], first)).assets[0];
         expect(offer.details).toMatchObject({ kind: "vote", streak: 7 });
         await trades.cancelTrade(ids[0], first);
         await trades.cancelTrade(ids[0], second);
@@ -216,12 +217,10 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
         const first = await trades.createTrade(ids[0], ids[1]);
         const second = await trades.createTrade(ids[0], ids[1]);
         await trades.acceptTrade(ids[1], first);
-        await trades.acceptTrade(ids[1], second);
         const revisionA = (await trades.getTrade(ids[0], first)).revision;
-        const revisionB = (await trades.getTrade(ids[0], second)).revision;
         const reservations = await Promise.allSettled([
             trades.addTradeAsset(ids[0], first, revisionA, { kind: "item", key: "wild_berries", quantity: 6 }),
-            trades.addTradeAsset(ids[0], second, revisionB, { kind: "item", key: "wild_berries", quantity: 6 }),
+            trades.addTradeAsset(ids[0], first, revisionA, { kind: "item", key: "wild_berries", quantity: 6 }),
         ]);
         expect(reservations.filter(result => result.status === "fulfilled")).toHaveLength(1);
         const { changeCompanionTeam } = await import("../src/teamStorage.js");
@@ -237,5 +236,73 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
             { kind: "lootbox", key: box, quantity: 1 })).rejects.toThrow("pending reward");
         await trades.cancelTrade(ids[0], first);
         await trades.cancelTrade(ids[0], second);
+    });
+
+    test("concurrent invitation acceptance allows at most one active trade per player", async () => {
+        const first = await trades.createTrade(ids[0], ids[1]);
+        const second = await trades.createTrade(ids[2], ids[0]);
+        const attempts = await Promise.allSettled([
+            trades.acceptTrade(ids[1], first), trades.acceptTrade(ids[0], second),
+        ]);
+        expect(attempts.filter(result => result.status === "fulfilled")).toHaveLength(1);
+        expect(attempts.filter(result => result.status === "rejected")).toHaveLength(1);
+        const list = await trades.listTrades(ids[0]);
+        expect(list.trades.map(trade => trade.status).sort()).toEqual(["active", "invited"]);
+        expect(await trades.activeTradeId(ids[0])).toBe(list.trades.find(trade => trade.status === "active")?.id);
+        await trades.cancelTrade(ids[0], first);
+        await trades.cancelTrade(ids[0], second);
+    });
+
+    test("preserves overlapping legacy trades and directs ambiguous commands to the website", async () => {
+        const first = await trades.createTrade(ids[0], ids[1]);
+        const second = await trades.createTrade(ids[2], ids[0]);
+        await trades.acceptTrade(ids[1], first);
+        await db.pool.query("UPDATE trades SET status='active' WHERE id=$1", [second]);
+        await db.initDatabase();
+        await expect(trades.activeTradeId(ids[0])).rejects.toThrow("multiple existing active trades");
+        expect((await trades.listTrades(ids[0])).trades.filter(trade => trade.status === "active")).toHaveLength(2);
+        await trades.cancelTrade(ids[0], second);
+        expect(await trades.activeTradeId(ids[0])).toBe(first);
+        await trades.cancelTrade(ids[0], first);
+    });
+
+    test("Discord boards and active-trade DMs survive initialization and reflect changes", async () => {
+        const { syncDiscordTrades } = await import("../src/bot/tradeUpdates.js");
+        const id = await trades.createTrade(ids[0], ids[1]);
+        const messageId = `message-${randomUUID()}`;
+        const edits: unknown[] = [];
+        const dms: string[] = [];
+        let failDm = true;
+        const client = {
+            channels: { fetch: async () => ({ isTextBased: () => true, messages: { fetch: async () => ({
+                edit: async (payload: unknown) => { edits.push(payload); },
+            }) } }) },
+            users: { fetch: async (user: string) => ({ send: async (message: string) => {
+                if (user === ids[1] && failDm) throw new Error("DMs disabled");
+                dms.push(`${user}: ${message}`);
+            } }) },
+        } as unknown as import("discord.js").Client;
+        await trades.trackDiscordTradeMessage(id, "guild", "channel", messageId);
+        await trades.acceptTrade(ids[1], id);
+        await db.initDatabase();
+        await syncDiscordTrades(client);
+        expect(edits).toHaveLength(1);
+        expect(dms).toHaveLength(1);
+        expect(dms[0]).toContain(`/trade?id=${id}`);
+        expect(dms[0]).toContain(`https://discord.com/channels/guild/channel/${messageId}`);
+        const failures = await db.pool.query("SELECT attempts,last_error FROM trade_discord_notifications WHERE trade_id=$1 AND user_id=$2", [id, ids[1]]);
+        expect(failures.rows[0]).toMatchObject({ attempts: 1, last_error: "DMs disabled" });
+        failDm = false;
+        await db.pool.query("UPDATE trade_discord_notifications SET next_attempt=clock_timestamp() WHERE trade_id=$1", [id]);
+        await trades.setTradeReady(ids[0], id, (await trades.getTrade(ids[0], id)).revision);
+        await syncDiscordTrades(client);
+        expect(edits).toHaveLength(2);
+        expect(dms).toHaveLength(2);
+        await syncDiscordTrades(client);
+        expect(edits).toHaveLength(2);
+        expect(dms).toHaveLength(2);
+        await trades.cancelTrade(ids[0], id);
+        await syncDiscordTrades(client);
+        expect(edits).toHaveLength(3);
     });
 });
