@@ -27,6 +27,7 @@ let profileCompanionGroup = null;
 let profileCompanionInstances = null;
 let profileCompanionInstancePage = 0;
 let companionRenamePending = false;
+let companionBasePending = false;
 
 if (isProfilePage) {
   window.addEventListener('message', event => {
@@ -398,6 +399,7 @@ async function loadProfile(id, fresh = false) {
     $('#profileCompanionEquipmentStatus').textContent = '';
     $('#profileCompanionTeamStatus').textContent = '';
     $('#profileCompanionRenameStatus').textContent = '';
+    $('#profileCompanionBaseStatus').textContent = '';
     $('#profileCompanionSearch').value = '';
     profileCompanionSort = { key: '', direction: 'desc' };
     profileCompanionPage = 0;
@@ -510,6 +512,10 @@ async function loadProfile(id, fresh = false) {
     }
   }
 }
+
+window.refreshProfileAfterBaseTransfer = async () => {
+  if (currentUser?.id === profileId) await loadProfile(profileId, true);
+};
 
 async function loadDetailedOverviewSetting(id) {
   if (detailSettingsSaving) return;
@@ -1169,6 +1175,7 @@ function renderProfileCompanionInstances() {
         ${currentUser?.id === profileId ? `<div class="profile-companion-actions">
           ${copy.speciesName ? equipmentControl('companion', copy.key, name, copy.equipped, copy.id) : ''}
           <button type="button" class="btn secondary-btn profile-team-button" data-team-companion="${esc(copy.key)}" data-team-instance="${esc(copy.id)}" ${copy.teamSlot ? 'disabled' : ''}>${copy.teamSlot ? 'On team' : 'Add to team'}</button>
+          <button type="button" class="btn secondary-btn" data-base-companion="${esc(copy.id)}" data-base-assigned="${Boolean(copy.equipped || copy.teamSlot)}">Send to base</button>
         </div>
         <details class="profile-companion-rename"><summary>Rename</summary>
           <form data-companion-rename="${esc(copy.id)}">
@@ -1183,6 +1190,43 @@ function renderProfileCompanionInstances() {
       <button type="button" class="btn secondary-btn" data-companion-page="previous" ${profileCompanionInstancePage === 0 ? 'disabled' : ''}>Previous</button>
       <span>Page ${profileCompanionInstancePage + 1} of ${pages}</span>
       <button type="button" class="btn secondary-btn" data-companion-page="next" ${profileCompanionInstancePage === pages - 1 ? 'disabled' : ''}>Next</button></nav>` : ''}`;
+}
+
+async function sendProfileCompanionToBase(event) {
+  const button = event.target.closest('button[data-base-companion]');
+  const id = profileId;
+  if (!button || companionBasePending || currentUser?.id !== id) return;
+  if (button.dataset.baseAssigned === 'true' && !window.confirm('Sending this companion to your base will remove it from any equipment or team assignments. Continue?')) return;
+  const version = equipmentProfileVersion;
+  const status = $('#profileCompanionBaseStatus');
+  companionBasePending = true;
+  button.disabled = true;
+  status.textContent = 'Sending companion to your base…';
+  let transferred = false;
+  try {
+    const response = await fetch('/api/base/transfer', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ direction: 'deposit', kind: 'companion', key: button.dataset.baseCompanion, quantity: 1 }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    transferred = true;
+    if (profileId !== id || equipmentProfileVersion !== version) return;
+    teamRequest++;
+    await loadProfile(id, true);
+    if (profileId === id && equipmentProfileVersion === version) {
+      status.textContent = $('#profilePageStatus').textContent
+        ? 'Companion sent, but your profile could not refresh. Reload your profile.'
+        : 'Companion sent to your base. Return it from the Base tab.';
+    }
+  } catch (error) {
+    if (profileId === id && equipmentProfileVersion === version) status.textContent = transferred
+      ? `Companion sent, but refresh failed: ${error.message}`
+      : `Could not confirm the companion transfer. ${error.message} Check your collection before retrying.`;
+  } finally {
+    companionBasePending = false;
+    button.disabled = false;
+  }
 }
 
 async function renameProfileCompanion(event) {
@@ -1406,6 +1450,7 @@ if (!isProfilePage) {
   document.addEventListener('keydown', selectAllSaleItems);
   $('#profileCompanions').addEventListener('click', changeProfileEquipment);
   $('#profileCompanions').addEventListener('click', changeProfileTeam);
+  $('#profileCompanions').addEventListener('click', sendProfileCompanionToBase);
   $('#profileCompanions').addEventListener('submit', renameProfileCompanion);
   $('#profileCompanions').addEventListener('click', event => {
     const group = event.target.closest('button[data-companion-group]');

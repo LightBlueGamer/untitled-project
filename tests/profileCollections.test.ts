@@ -430,6 +430,50 @@ describe("profile collections", () => {
         expect(collection.innerHTML).not.toContain('data-equipment-action');
     });
 
+    test("sends a specific companion from its card and refreshes the collection", async () => {
+        let owned = true;
+        let fail = false;
+        const copy = { id: "42", key: "scout", name: "Scout", speciesName: "Scout", rarity: "Common",
+            gender: "F", stats: {}, potential: {}, equipped: true, teamSlot: 1 };
+        const fetch = vi.fn(async (url: string, options?: { body?: string }) => {
+            if (url === "/api/base/transfer") {
+                if (fail) return response({ error: "Base companion capacity is full." }, false, 409);
+                expect(JSON.parse(options!.body!)).toEqual({ direction: "deposit", kind: "companion", key: "42", quantity: 1 });
+                owned = false;
+                return response({ ok: true });
+            }
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
+            if (url.endsWith("/instances")) return response({ companions: owned ? [copy] : [] });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: owned ? [{ key: "scout", name: "Scout", quantity: 1 }] : [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        runInContext('profileCompanionGroup = "scout"; profileCompanionInstances = [{ id: "42", key: "scout", name: "Scout", speciesName: "Scout", gender: "F", stats: {}, potential: {}, equipped: true, teamSlot: 1 }]; renderProfileCompanions()', context);
+        expect(getNode("#profileCompanions").innerHTML).toContain('data-base-companion="42" data-base-assigned="true"');
+        const confirm = vi.fn(() => false);
+        context.window.confirm = confirm;
+        const button = { dataset: { baseCompanion: "42", baseAssigned: "true" }, disabled: false };
+        context.baseEvent = { target: { closest: () => button } };
+        await runInContext("sendProfileCompanionToBase(baseEvent)", context);
+        expect(fetch).not.toHaveBeenCalledWith("/api/base/transfer", expect.anything());
+        confirm.mockReturnValue(true);
+        fail = true;
+        await runInContext("sendProfileCompanionToBase(baseEvent)", context);
+        expect(getNode("#profileCompanionBaseStatus").textContent).toContain("capacity is full");
+        expect(button.disabled).toBe(false);
+        fail = false;
+        await runInContext("sendProfileCompanionToBase(baseEvent)", context);
+        expect(getNode("#profileCompanionBaseStatus").textContent).toContain("Companion sent");
+        expect(getNode("#profileCompanions").innerHTML).not.toContain('data-base-companion="42"');
+        runInContext('profileId = "other"; profileCompanionGroup = "scout"; profileCompanions = [{ key: "scout", name: "Scout" }]; profileCompanionInstances = [{ id: "42", key: "scout", name: "Scout", gender: "F", stats: {}, potential: {} }]; renderProfileCompanions()', context);
+        expect(getNode("#profileCompanions").innerHTML).not.toContain("data-base-companion");
+    });
+
     test("equipment replacement keeps the selected individual copy in the confirmation request", async () => {
         const fetch = vi.fn(async (url: string, options?: { body?: string }) => {
             if (url === "/api/players") return response([]);

@@ -972,6 +972,156 @@ tbody tr.current-player {
     margin-bottom: 12px;
 }
 
+.base-town {
+    display: grid;
+    justify-items: center;
+    overflow: hidden;
+    margin-bottom: 18px;
+    padding: 18px 20px 20px;
+    border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--line));
+    border-radius: 18px;
+    background: radial-gradient(ellipse at 50% 12%, color-mix(in srgb, var(--gold) 18%, var(--panel2)), var(--panel) 70%);
+    text-align: center;
+}
+
+.base-town-art {
+    width: min(100%, 340px);
+}
+
+.base-town-art svg {
+    display: block;
+    width: 100%;
+}
+
+.base-town-caption {
+    display: grid;
+    gap: 4px;
+    margin: 4px 0 18px;
+    color: var(--muted);
+}
+
+.base-town-caption strong {
+    color: var(--text);
+    font-size: 22px;
+}
+
+.base-capacities {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: min(100%, 620px);
+}
+
+.base-capacities div {
+    display: grid;
+    gap: 5px;
+    padding: 10px 6px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+}
+
+.base-capacities span,
+.base-transfer-form p {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.base-capacities strong {
+    overflow-wrap: anywhere;
+    color: var(--gold2);
+}
+
+.base-storage-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+    gap: 14px;
+}
+
+.base-storage-card {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: linear-gradient(145deg, var(--panel2), var(--panel));
+}
+
+.base-card-heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.base-card-icon {
+    display: grid;
+    flex: 0 0 42px;
+    height: 42px;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--line));
+    border-radius: 12px;
+    color: var(--gold2);
+    background: color-mix(in srgb, var(--gold) 10%, var(--panel));
+    font-size: 22px;
+}
+
+.base-card-heading h4,
+.base-card-heading p,
+.base-transfer-form h5,
+.base-transfer-form p {
+    margin: 0;
+}
+
+.base-card-heading p {
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.base-transfer-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: 10px;
+}
+
+.base-transfer-form {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+}
+
+.base-transfer-form h5 {
+    color: var(--gold2);
+    font-size: 14px;
+}
+
+.base-transfer-form label {
+    display: grid;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.base-transfer-form .search {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+}
+
+.base-companion-card {
+    grid-column: 1 / -1;
+}
+
+.base-companion-card .base-transfer-form {
+    max-width: 480px;
+}
+
 .profile-companion-filters {
     display: flex;
     flex-wrap: wrap;
