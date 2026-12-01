@@ -23,6 +23,7 @@ export interface ContextLearning {
     showdowns: Record<string, ShowdownCounts>;
     /** Hand strength after the hand, by how quickly the player acted (any action). */
     timing?: Record<string, ShowdownCounts>;
+    handClasses?: Record<string, Partial<Record<HandBand, Record<string, Counts>>>>;
 }
 export interface LearningProfile {
     actions: number;
@@ -39,6 +40,7 @@ export const RECENT_DECAY = 0.85;
 /** Recent play counts this many times on top of the all-time record. */
 const RECENT_WEIGHT = 2;
 const SHARED_WEIGHT = 0.1;
+const CLASS_PRIOR = 1000;
 
 const counts = (): Counts => ({ actions: 0, folds: 0, calls: 0, raises: 0 });
 const streetLengths: Record<LearningStreet, number> = { preflop: 0, flop: 3, turn: 4, river: 5 };
@@ -46,6 +48,13 @@ export const contextKey = (street: LearningStreet, facing: boolean) => `${street
 export const reraisedKey = (street: LearningStreet) => `${street}:reraised`;
 export const showdownKey = (observation: Observation) =>
     `${contextKey(observation.street, observation.facing)}:${observation.overbet ? "overbet" : observation.large ? "large" : "small"}`;
+
+export function holeHandClass(cards: PokerCard[]): string {
+    const [high, low] = [...cards].sort((a, b) => rankValue(b.rank) - rankValue(a.rank));
+    const label = (rank: string) => rank === "10" ? "T" : rank;
+    if (high.rank === low.rank) return `${label(high.rank)}${label(low.rank)}`;
+    return `${label(high.rank)}${label(low.rank)}${high.suit === low.suit ? "s" : "o"}`;
+}
 
 function increment(target: Counts, move: LearningMove) {
     target.actions++;
@@ -87,6 +96,19 @@ export function decayRecent(profile: LearningProfile) {
             if (BANDS.every(band => entry[band].actions < 0.01)) delete group[key];
         }
     }
+    const handClasses = recent.handClasses ?? {};
+    for (const [key, bands] of Object.entries(handClasses)) {
+        for (const band of BANDS) {
+            const classes = bands[band];
+            if (!classes) continue;
+            for (const [label, entry] of Object.entries(classes)) {
+                fade(entry);
+                if (entry.actions < 0.01) delete classes[label];
+            }
+            if (!Object.keys(classes).length) delete bands[band];
+        }
+        if (!Object.keys(bands).length) delete handClasses[key];
+    }
 }
 
 export function handBand(hole: PokerCard[], board: PokerCard[]): HandBand {
@@ -107,6 +129,11 @@ export function recordCompletedHand(
         for (const observation of observations) {
             const band = handBand(hole, board.slice(0, streetLengths[observation.street]));
             increment((data.showdowns[showdownKey(observation)] ??= showdownCounts())[band], observation.move);
+            if (observation.move !== "fold") {
+                const byBand = (data.handClasses ??= {})[showdownKey(observation)] ??= {};
+                const classes = byBand[band] ??= {};
+                increment(classes[holeHandClass(hole)] ??= counts(), observation.move);
+            }
             if (observation.speed) increment(((data.timing ??= {})[observation.speed] ??= showdownCounts())[band], observation.move);
         }
     }
@@ -169,6 +196,41 @@ export function rangeLikelihood(
         result[band] = Math.max(0.1, Math.min(8, (total * learned + 10 * prior[band]) / (total + 10) * (timing?.[band] ?? 1)));
     });
     return result;
+}
+
+/** Refines the strength-band read using observed rank/suited hand classes from completed hands. */
+export function handClassLikelihood(
+    player: LearningProfile | undefined, global: LearningProfile | undefined, observation: Observation,
+    base: Record<HandBand, Map<string, number>>,
+): Record<HandBand, Map<string, number>> | null {
+    if (observation.move === "fold") return null;
+    const property = observation.move === "raise" ? "raises" : "calls";
+    const sources: [ContextLearning | undefined, number][] = [
+        [player?.context, 1], [player?.recent, RECENT_WEIGHT], [global?.context, SHARED_WEIGHT],
+    ];
+    const key = showdownKey(observation);
+    const result: Record<HandBand, Map<string, number>> = { weak: new Map(), medium: new Map(), strong: new Map() };
+    let hasEvidence = false;
+    for (const band of BANDS) {
+        const seen = new Map<string, number>();
+        let total = 0;
+        for (const [data, weight] of sources) {
+            for (const [label, entry] of Object.entries(data?.handClasses?.[key]?.[band] ?? {})) {
+                const count = entry[property] * weight;
+                total += count;
+                seen.set(label, (seen.get(label) ?? 0) + count);
+            }
+        }
+        if (!total) continue;
+        hasEvidence = true;
+        // Rare classes can otherwise get an extreme multiplier from a single observation.
+        const confidence = total / (total + 20);
+        for (const [label, share] of base[band]) {
+            const posterior = ((seen.get(label) ?? 0) + CLASS_PRIOR * share) / (total + CLASS_PRIOR);
+            result[band].set(label, Math.max(1 - 0.9 * confidence, Math.min(1 + 7 * confidence, posterior / share)));
+        }
+    }
+    return hasEvidence ? result : null;
 }
 
 /**

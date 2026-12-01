@@ -130,4 +130,33 @@ describe("trade page", () => {
             body: JSON.stringify({ revision: 3, kind: "money", key: "money", quantity: 125 }),
         })));
     });
+
+    test("keeps the result visible after an ended trade leaves the list", async () => {
+        const nodes: Record<string, Element> = {};
+        const document = {
+            querySelector: (selector: string) => nodes[selector] ??= new Element(),
+            createElement: () => new Element(),
+        };
+        let state = "active";
+        let poll: () => void = () => { throw new Error("Polling was not initialized"); };
+        const fetch = vi.fn(async (path: string) => {
+            let data: object;
+            if (path === "/api/auth/me") data = { user: { id: "alice" } };
+            else if (path === "/api/trades") data = { claims: [], trades: state === "active"
+                ? [{ id: "test", inviter: "alice", invitee: "bob", status: state }] : [] };
+            else if (path === "/api/trades/inventory") data = { assets: [] };
+            else data = { trade: { id: "test", inviter: "alice", invitee: "bob", status: state,
+                ready_a: true, ready_b: true, confirm_a: true, confirm_b: true, expires_at: "2030-01-01", assets: [] } };
+            return { ok: true, json: async () => data };
+        });
+        const context = createContext({ document, fetch, URL, location: { href: "http://localhost/trade?id=test" },
+            history: {}, setInterval: (callback: () => void) => { poll = callback; }, console });
+        runInContext(readFileSync("public/scripts/trade.js", "utf8"), context);
+        await vi.waitFor(() => expect(nodes["#tradeSummary"]?.textContent).toContain("active"));
+        state = "completed";
+        poll();
+        await vi.waitFor(() => expect(nodes["#tradeSummary"].textContent).toContain("completed"));
+        expect(nodes["#tradeList"].children[0].textContent).toBe("No trades.");
+        expect(nodes["#tradePanel"].classList.toggle).toHaveBeenLastCalledWith("hidden", false);
+    });
 });

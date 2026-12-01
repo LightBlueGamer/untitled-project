@@ -124,6 +124,9 @@ describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
         const classified = await db.pool.query("SELECT data FROM house_learns_profiles WHERE id='player:four'");
         const bands = classified.rows[0].data.context.showdowns["preflop:facing:small"];
         expect(Object.values(bands).reduce<number>((sum, value) => sum + (value as { calls: number }).calls, 0)).toBe(1);
+        const classes = classified.rows[0].data.context.handClasses["preflop:facing:small"];
+        expect(Object.values(classes).flatMap(band => Object.values(band as Record<string, { calls: number }>))
+            .reduce((sum, entry) => sum + entry.calls, 0)).toBe(1);
     });
 
     test("settles simultaneous winners against the pool once", async () => {

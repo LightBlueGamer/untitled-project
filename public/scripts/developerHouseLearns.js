@@ -84,7 +84,7 @@
         element('p', `Adjusted fold tendency: ${percent(data.tactics.foldRate)}. When facing no bet, the bot's bluff draw is ${percent(data.tactics.bluffChance)}; it can only raise when a raise is legal.`),
         element('p', 'These baseline tendencies combine the player’s counts with 10% of shared counts (including this player) and smoothing. The bot uses street-specific fold rates for bluffs and completed-hand raise tendencies to adjust its decisions when facing a raise.', 'muted-note'),
         element('h4', 'Betting situations and completed hands'),
-        element('p', 'Weak, medium and strong are rough hand-category bands at the time of each action, not proven bluffs or hand equity. Hands are classified after they end, including folds and forfeits; the bot never uses current hidden cards during a hand. Older observations include only showdowns. Calls and checks are counted together.', 'muted-note')
+        element('p', 'Weak, medium and strong are rough hand-category bands at the time of each action, not proven bluffs or hand equity. The bot also learns aggregate starting-hand classes for calls and raises in each situation, with extra weight on recent hands. Hands are classified after they end, including folds and forfeits; the bot never uses current hidden cards during a hand. Older observations do not contain starting-hand classes. Calls and checks are counted together.', 'muted-note')
       );
       for (const situation of data.situations) {
         const { playerActions, globalActions, playerShowdowns, globalShowdowns, tactics } = situation;

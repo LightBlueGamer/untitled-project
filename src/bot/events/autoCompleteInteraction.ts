@@ -7,6 +7,7 @@ import { getLootboxInventory } from "../../lootboxStorage.js";
 import { describeLootboxBoost } from "../../resources/lootboxes.js";
 import { getCompanionTeam } from "../../teamStorage.js";
 import { compendiumChoice, searchCompendium } from "../compendium.js";
+import { tradeChoices } from "../commands/trade.js";
 
 export default {
     name: "autoCompleteInteraction",
@@ -14,6 +15,10 @@ export default {
     async execute(interaction: AutocompleteInteraction) {
         try {
             const search = interaction.options.getFocused().toLowerCase();
+            if (interaction.commandName === "trade") {
+                await interaction.respond(await tradeChoices(interaction.user.id, interaction.options.getSubcommand(), search));
+                return;
+            }
             if (interaction.commandName === "compendium") {
                 await interaction.respond(searchCompendium(search).slice(0, 25).map(compendiumChoice));
                 return;

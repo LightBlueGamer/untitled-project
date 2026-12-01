@@ -7,16 +7,17 @@ const mocked = vi.hoisted(() => ({
         revision: 4, ready_a: true, ready_b: true, confirm_a: false, confirm_b: false,
         expires_at: new Date("2030-01-01"), assets: [],
     },
-    confirm: vi.fn(), ready: vi.fn(), create: vi.fn(), list: vi.fn(), inventory: vi.fn(),
+    confirm: vi.fn(), ready: vi.fn(), create: vi.fn(), list: vi.fn(), inventory: vi.fn(), add: vi.fn(), track: vi.fn(),
 }));
 vi.mock("../src/auctionStorage.js", () => ({ auctionInventory: vi.fn(async () => []) }));
 vi.mock("../src/tradeStorage.js", () => ({
     TradeError: class TradeError extends Error {},
     getTrade: vi.fn(async () => mocked.trade), confirmTrade: mocked.confirm, setTradeReady: mocked.ready,
-    acceptTrade: vi.fn(), addTradeAsset: vi.fn(), cancelTrade: vi.fn(), claimTradeAsset: vi.fn(),
+    acceptTrade: vi.fn(), addTradeAsset: mocked.add, cancelTrade: vi.fn(), claimTradeAsset: vi.fn(),
     createTrade: mocked.create, listTrades: mocked.list, removeTradeAsset: vi.fn(), tradeInventory: mocked.inventory,
+    activeTradeId: vi.fn(async () => mocked.trade.id), trackDiscordTradeMessage: mocked.track,
 }));
-import command, { handleTradeButton, tradeView } from "../src/bot/commands/trade.js";
+import command, { handleTradeButton, tradeChoices, tradeView } from "../src/bot/commands/trade.js";
 
 describe("Discord trades", () => {
     test("shows confirm only after both players are ready", async () => {
@@ -27,6 +28,14 @@ describe("Discord trades", () => {
         const waiting = await tradeView("alice", mocked.trade.id);
         expect(waiting.components[0].toJSON().components.some(button => "label" in button && button.label === "Confirm trade")).toBe(false);
         mocked.trade.ready_b = true;
+    });
+
+    test("shared controls remain usable by both participants", async () => {
+        const view = await tradeView("alice", mocked.trade.id, 0, true);
+        const buttons = view.components[0].toJSON().components;
+        expect(buttons.find(button => "label" in button && button.label === "Ready")).toMatchObject({ disabled: false });
+        expect(buttons.find(button => "label" in button && button.label === "Confirm trade")).toMatchObject({ disabled: false });
+        expect(view.embeds[0].toJSON().fields?.map(field => field.name)).toEqual(["alice's offer", "bob's offer"]);
     });
 
     test("passes the displayed revision and clicking player to confirmation", async () => {
@@ -43,7 +52,7 @@ describe("Discord trades", () => {
         mocked.create.mockResolvedValue(mocked.trade.id);
         const editReply = vi.fn();
         await command.execute({
-            user: { id: "alice" }, deferReply: vi.fn(), editReply,
+            user: { id: "alice" }, inGuild: () => false, deferReply: vi.fn(), editReply,
             options: { getSubcommand: () => "invite", getUser: () => ({ id: "bob", bot: false }) },
         } as unknown as ChatInputCommandInteraction);
         const message = editReply.mock.calls[0][0];
@@ -55,27 +64,49 @@ describe("Discord trades", () => {
     });
 
     test("lists incoming invitations with accept controls", async () => {
-        mocked.list.mockResolvedValue({ trades: [{ ...mocked.trade, status: "invited" }], claims: [] });
+        mocked.list.mockResolvedValue({ trades: [{ ...mocked.trade, status: "invited",
+            guild_id: "guild", channel_id: "channel", message_id: "message" }], claims: [] });
         const editReply = vi.fn();
         await command.execute({
-            user: { id: "bob" }, deferReply: vi.fn(), editReply,
+            user: { id: "bob" }, inGuild: () => false, deferReply: vi.fn(), editReply,
             options: { getSubcommand: () => "list" },
         } as unknown as ChatInputCommandInteraction);
         expect(editReply.mock.calls[0][0].components[0].toJSON().components[0]).toMatchObject({
             label: "Accept alice", custom_id: `trade:${mocked.trade.id}:4:accept:0`,
         });
+        expect(editReply.mock.calls[0][0].content).toContain(`/trade?id=${mocked.trade.id}`);
+        expect(editReply.mock.calls[0][0].content).toContain("https://discord.com/channels/guild/channel/message");
     });
 
-    test("can find Vote Crate identifiers beyond the first inventory page", async () => {
+    test("registers a public server trade view for ongoing updates", async () => {
+        const editReply = vi.fn();
+        await command.execute({
+            user: { id: "alice" }, inGuild: () => true, guildId: "guild", deferReply: vi.fn(), editReply,
+            fetchReply: async () => ({ channelId: "channel", id: "message" }),
+            options: { getSubcommand: () => "view" },
+        } as unknown as ChatInputCommandInteraction);
+        expect(mocked.track).toHaveBeenCalledWith(mocked.trade.id, "guild", "channel", "message");
+        expect(editReply.mock.calls[0][0].embeds[0].toJSON().fields[0].name).toBe("alice's offer");
+    });
+
+    test("autocompletes owned assets beyond the first page, including Vote Crates and money", async () => {
         mocked.inventory.mockResolvedValue([
             ...Array.from({ length: 10 }, (_, index) => ({ kind: "item", name: `Item ${index}`, key: `item-${index}`, quantity: 1 })),
             { kind: "lootbox", name: "Vote Crate · rarity ×1.06", key: "vote-42", quantity: 1 },
         ]);
-        const editReply = vi.fn();
+        expect(await tradeChoices("alice", "add", "vote")).toEqual([{ name: "Vote Crate · rarity ×1.06 · 1 available", value: "lootbox:vote-42" }]);
+        expect(await tradeChoices("alice", "add", "money")).toEqual([{ name: "Money", value: "money" }]);
+    });
+
+    test("adds the selected owned asset without trade ID or kind options", async () => {
+        mocked.inventory.mockResolvedValue([{ kind: "lootbox", key: "vote-42", name: "Vote Crate", quantity: 1 }]);
         await command.execute({
-            user: { id: "alice" }, deferReply: vi.fn(), editReply,
-            options: { getSubcommand: () => "inventory", getInteger: () => 2 },
+            user: { id: "alice" }, inGuild: () => false, deferReply: vi.fn(), editReply: vi.fn(),
+            options: { getSubcommand: () => "add", getString: () => "lootbox:vote-42", getInteger: () => 1 },
         } as unknown as ChatInputCommandInteraction);
-        expect(editReply).toHaveBeenCalledWith(expect.stringContaining("vote-42"));
+        expect(mocked.add).toHaveBeenCalledWith("alice", mocked.trade.id, 4, { kind: "lootbox", key: "vote-42", quantity: 1 });
+        const add = command.data.options?.find(option => option.name === "add");
+        expect(add && "options" in add ? add.options?.map(option => option.name) : []).toEqual(["asset", "quantity"]);
+        expect(command.data.options?.some(option => option.name === "inventory")).toBe(false);
     });
 });

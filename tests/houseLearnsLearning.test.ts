@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { contextualTactics, decayRecent, handBand, RECENT_DECAY, recordAction, recordCompletedHand, timingLikelihood, type Observation } from "../src/houseLearnsLearning.js";
+import { contextualTactics, decayRecent, handBand, handClassLikelihood, holeHandClass, RECENT_DECAY, recordAction, recordCompletedHand, timingLikelihood, type Observation } from "../src/houseLearnsLearning.js";
 import { completeHouseLearning, emptyProfile, houseGameView, newHouseGame, playHouseAction } from "../src/houseLearnsGame.js";
 import { flatDecision, planFlat } from "./houseLearnsTestUtils.js";
 
@@ -94,6 +94,53 @@ describe("House Learns contextual learning", () => {
         expect(bands && Object.values(bands).reduce((sum, band) => sum + band.raises, 0)).toBe(1);
         expect(global.context).toEqual(player.context);
         expect(game.observations).toEqual([]);
+        const classes = Object.values(player.context!.handClasses!["preflop:facing:large"])
+            .flatMap(band => Object.entries(band));
+        expect(classes).toHaveLength(1);
+        expect(classes[0][0]).toBe(holeHandClass(game.seats[0].hole));
+        expect(classes[0][1].raises).toBe(1);
+        completeHouseLearning(game, player, global);
+        expect(classes[0][1].raises).toBe(1);
+    });
+
+    test("learns action-specific hand classes with smoothing, context separation and shared weighting", () => {
+        const player = emptyProfile();
+        const global = emptyProfile();
+        const action: Observation = { street: "preflop", facing: true, large: true, move: "raise" };
+        const hand = [{ rank: "A", suit: "♠" }, { rank: "9", suit: "♥" }];
+        const base = { weak: new Map([["A9o", 0.02], ["K9o", 0.98]]), medium: new Map<string, number>(), strong: new Map<string, number>() };
+        expect(handClassLikelihood(player, global, action, base)).toBeNull();
+        recordCompletedHand(player, [action], hand, [], { recent: true });
+        const single = handClassLikelihood(player, global, action, base)!;
+        expect(single.weak.get("A9o")).toBeGreaterThan(1);
+        expect(single.weak.get("A9o")).toBeLessThan(1.2);
+        expect(single.weak.get("K9o")).toBeLessThan(1);
+        const rareBase = { ...base, weak: new Map([["A9o", 0.000001], ["K9o", 0.999999]]) };
+        expect(handClassLikelihood(player, global, action, rareBase)!.weak.get("A9o")).toBeLessThan(2);
+        expect(handClassLikelihood(player, global, { ...action, move: "call" }, base)).toBeNull();
+        expect(handClassLikelihood(player, global, { ...action, street: "flop" }, base)).toBeNull();
+        expect(handClassLikelihood(player, global, { ...action, large: false }, base)).toBeNull();
+        expect(handClassLikelihood(player, global, { ...action, facing: false }, base)).toBeNull();
+        recordCompletedHand(global, [action], hand, []);
+        const sharedOnly = handClassLikelihood(undefined, global, action, base)!;
+        expect(sharedOnly.weak.get("A9o")).toBeGreaterThan(1);
+        expect(sharedOnly.weak.get("A9o")).toBeLessThan(single.weak.get("A9o")!);
+        expect(handClassLikelihood({ ...player, recent: undefined }, undefined, action, base)!.weak.get("A9o"))
+            .toBeLessThan(single.weak.get("A9o")!);
+        const legacy = { ...player, context: { actions: {}, showdowns: player.context!.showdowns }, recent: undefined };
+        expect(handClassLikelihood(legacy, undefined, action, base)).toBeNull();
+    });
+
+    test("fades and prunes recent hand classes without altering all-time counts", () => {
+        const player = emptyProfile();
+        const action: Observation = { street: "preflop", facing: true, large: false, move: "call" };
+        recordCompletedHand(player, [action], weak, [], { recent: true });
+        expect(player.recent?.handClasses?.["preflop:facing:small"].weak?.["72o"].calls).toBe(1);
+        decayRecent(player);
+        expect(player.recent?.handClasses?.["preflop:facing:small"].weak?.["72o"].calls).toBeCloseTo(RECENT_DECAY);
+        for (let i = 0; i < 60; i++) decayRecent(player);
+        expect(player.recent?.handClasses?.["preflop:facing:small"]).toBeUndefined();
+        expect(player.context?.handClasses?.["preflop:facing:small"].weak?.["72o"].calls).toBe(1);
     });
 
     test("records the current action and earlier streets exactly once at showdown", () => {

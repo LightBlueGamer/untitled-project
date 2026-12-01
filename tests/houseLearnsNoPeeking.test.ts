@@ -16,9 +16,33 @@ import {
     completeHouseLearning, createHousePonder, emptyProfile, houseAnticipations, housePonderRunouts, ponderHouseRound, houseDebugEstimate, newHouseGame, nextHouseHand, playBot, thinkHouseMove,
 } from "../src/houseLearnsGame.js";
 import { flatDecision } from "./houseLearnsTestUtils.js";
-import type { Observation } from "../src/houseLearnsLearning.js";
+import { bestHand, HAND_NAMES } from "../src/pokerHands.js";
+import { decayRecent, recordCompletedHand, type Observation } from "../src/houseLearnsLearning.js";
 
 describe("Prestigious hidden-card isolation", () => {
+    test("learned hand-class predictions ignore the current hidden cards and undealt deck", () => {
+        const observation: Observation = { street: "preflop", move: "raise", facing: true, large: true };
+        const player = emptyProfile();
+        for (let i = 0; i < 50; i++) {
+            decayRecent(player);
+            recordCompletedHand(player, [observation], [{ rank: "A", suit: "♠" }, { rank: "9", suit: "♥" }], [], { recent: true });
+        }
+        const first = newHouseGame(100, emptyProfile(), emptyProfile(), { bot: false });
+        first.stage = "preflop";
+        first.board = [];
+        first.shoe!.seen = [];
+        first.seats[1].hole = [{ rank: "2", suit: "♠" }, { rank: "3", suit: "♥" }];
+        first.observations = [observation];
+        const second = structuredClone(first);
+        second.seats[0].hole = [{ rank: "K", suit: "♠" }, { rank: "K", suit: "♥" }];
+        second.deck.reverse();
+        rng.seed = 123;
+        const prediction = houseDebugEstimate(first, player, emptyProfile());
+        rng.seed = 123;
+        expect(houseDebugEstimate(second, player, emptyProfile())).toEqual(prediction);
+        expect(prediction!.estimate.scenario!.label).toBe("A9o");
+    });
+
     test("takes the same active-hand action with the same randomness despite different player cards", () => {
         const first = newHouseGame(100, emptyProfile(), emptyProfile());
         first.stage = "preflop";
@@ -38,6 +62,61 @@ describe("Prestigious hidden-card isolation", () => {
         expect(first.seats[1]).toEqual(second.seats[1]);
         expect(player).toEqual(emptyProfile());
         expect(global).toEqual(emptyProfile());
+    });
+
+    test("shows a feasible joint hand and runout without favoring implausible repeated aces", () => {
+        const game = newHouseGame(100, emptyProfile(), emptyProfile(), { bot: false });
+        game.stage = "preflop";
+        game.board = [];
+        game.shoe!.seen = [];
+        game.seats[1].hole = [{ rank: "K", suit: "♠" }, { rank: "Q", suit: "♥" }];
+        rng.seed = 12345;
+        let fourAces = 0;
+        let unpairedBoards = 0;
+        const boards = new Set<string>();
+        for (let i = 0; i < 100; i++) {
+            const estimate = houseDebugEstimate(game)!.estimate;
+            const scenario = estimate.scenario!;
+            const cards = [...game.seats[1].hole, ...scenario.player, ...scenario.board];
+            expect(new Set(cards.map(card => `${card.rank}:${card.suit}`)).size).toBe(9);
+            expect(scenario.player).toHaveLength(2);
+            expect(scenario.board).toHaveLength(5);
+            expect(scenario.probability).toBeCloseTo(1 / 1225);
+            expect(HAND_NAMES[bestHand(scenario.board)[0]]).toBe(scenario.boardPattern);
+            expect(scenario.boardProbability).toBeGreaterThan(0.3);
+            expect(scenario.boardProbability).toBeLessThan(0.75);
+            if ([...scenario.player, ...scenario.board].filter(card => card.rank === "A").length === 4) fourAces++;
+            if (new Set(scenario.board.map(card => card.rank)).size === 5) unpairedBoards++;
+            boards.add(scenario.board.map(card => `${card.rank}:${card.suit}`).join(","));
+        }
+        expect(fourAces).toBeLessThan(3);
+        expect(unpairedBoards).toBeGreaterThan(80);
+        expect(boards.size).toBeGreaterThan(70);
+    }, 30_000);
+
+    test("the sampled runout retains revealed cards and excludes known discards", () => {
+        const game = newHouseGame(100, emptyProfile(), emptyProfile(), { bot: false });
+        game.stage = "flop";
+        game.seats[1].hole = [{ rank: "K", suit: "♠" }, { rank: "Q", suit: "♥" }];
+        game.board = [{ rank: "2", suit: "♣" }, { rank: "7", suit: "♦" }, { rank: "9", suit: "♠" }];
+        game.shoe!.seen = [{ rank: "A", suit: "♣" }];
+        const scenario = houseDebugEstimate(game)!.estimate.scenario!;
+        expect(scenario.board.slice(0, 3)).toEqual(game.board);
+        const cards = [...game.seats[1].hole, ...scenario.player, ...scenario.board, ...game.shoe!.seen];
+        expect(new Set(cards.map(card => `${card.rank}:${card.suit}`)).size).toBe(cards.length);
+    });
+
+    test("selects a highest-probability exact holding rather than the largest hand class", () => {
+        const game = newHouseGame(100, emptyProfile(), emptyProfile(), { bot: false });
+        game.stage = "preflop";
+        game.board = [];
+        game.shoe!.seen = [];
+        game.seats[1].hole = [{ rank: "2", suit: "♠" }, { rank: "3", suit: "♥" }];
+        game.observations = [{ street: "preflop", move: "raise", facing: true, large: true }];
+        const prediction = houseDebugEstimate(game)!.estimate.scenario!;
+        expect(prediction.player[0].rank).toBe(prediction.player[1].rank);
+        expect(["10", "J", "Q", "K", "A"]).toContain(prediction.player[0].rank);
+        expect(prediction.probability).toBeCloseTo(2 / (30 * 2 + 202 + 993 * 0.4));
     });
 
     test("does not use the order of the undealt deck when choosing an action", () => {

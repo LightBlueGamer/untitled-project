@@ -2,12 +2,16 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlag
     type ButtonInteraction, type ChatInputCommandInteraction } from "discord.js";
 import {
     TradeError, acceptTrade, addTradeAsset, cancelTrade, claimTradeAsset, confirmTrade, createTrade,
-    getTrade, listTrades, removeTradeAsset, setTradeReady, tradeInventory,
+    activeTradeId, getTrade, listTrades, removeTradeAsset, setTradeReady, trackDiscordTradeMessage, tradeInventory,
 } from "../../tradeStorage.js";
 import { websiteUrl } from "../website.js";
 
 const kinds = ["item", "companion", "lootbox", "boost", "money"] as const;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function inventoryKey(asset: Awaited<ReturnType<typeof tradeInventory>>[number]): string {
+    return "instanceId" in asset && typeof asset.instanceId === "string" ? asset.instanceId : asset.key;
+}
 
 function describeAsset(asset: Awaited<ReturnType<typeof getTrade>>["assets"][number], label = "offer"): string {
     const name = escapeMarkdown(typeof asset.details.name === "string" ? asset.details.name : asset.key);
@@ -24,20 +28,24 @@ function describeAsset(asset: Awaited<ReturnType<typeof getTrade>>["assets"][num
     return `${name} ×${asset.quantity} [${label} #${asset.id}]`;
 }
 
-export async function tradeView(user: string, id: string, page = 0) {
+export async function tradeView(user: string, id: string, page = 0, shared = false) {
     const trade = await getTrade(user, id);
-    const mine = trade.assets.filter(asset => asset.owner_id === user);
-    const theirs = trade.assets.filter(asset => asset.owner_id !== user);
+    const first = shared ? trade.inviter : user;
+    const mine = trade.assets.filter(asset => asset.owner_id === first);
+    const theirs = trade.assets.filter(asset => asset.owner_id !== first);
     const pages = Math.max(1, Math.ceil(Math.max(mine.length, theirs.length) / 4));
     page = Math.max(0, Math.min(page, pages - 1));
     const display = (assets: typeof mine) => assets.slice(page * 4, (page + 1) * 4).map(asset => describeAsset(asset)).join("\n") || "Nothing on this page.";
-    const embed = new EmbedBuilder().setTitle(`Trade ${id}`).setDescription(
+    const embed = new EmbedBuilder().setTitle("Player trade").setDescription(
         `Players: <@${trade.inviter}> and <@${trade.invitee}>\nStatus: ${trade.status}\n` +
         `Ready: ${trade.ready_a ? "yes" : "no"} / ${trade.ready_b ? "yes" : "no"}\n` +
         `Confirmed: ${trade.confirm_a ? "yes" : "no"} / ${trade.confirm_b ? "yes" : "no"}\n` +
         `Expires: <t:${Math.floor(new Date(trade.expires_at).getTime() / 1000)}:R>\n` +
         `Changes reset both players' ready and confirmation states. Page ${page + 1}/${pages}.`,
-    ).addFields({ name: "Your offer", value: display(mine) }, { name: "Their offer", value: display(theirs) });
+    ).addFields(
+        { name: shared ? `${trade.inviter}'s offer` : "Your offer", value: display(mine) },
+        { name: shared ? `${trade.invitee}'s offer` : "Their offer", value: display(theirs) },
+    );
     const action = (name: string, label: string, style: ButtonStyle, disabled = false) =>
         new ButtonBuilder().setCustomId(`trade:${id}:${trade.revision}:${name}:${page}`).setLabel(label).setStyle(style).setDisabled(disabled);
     const row = new ActionRowBuilder<ButtonBuilder>();
@@ -45,8 +53,8 @@ export async function tradeView(user: string, id: string, page = 0) {
     if (trade.status === "active") {
         const ready = trade.inviter === user ? trade.ready_a : trade.ready_b;
         const confirmed = trade.inviter === user ? trade.confirm_a : trade.confirm_b;
-        row.addComponents(action("ready", "Ready", ButtonStyle.Primary, ready));
-        if (trade.ready_a && trade.ready_b) row.addComponents(action("confirm", "Confirm trade", ButtonStyle.Success, confirmed));
+        row.addComponents(action("ready", "Ready", ButtonStyle.Primary, !shared && ready));
+        if (trade.ready_a && trade.ready_b) row.addComponents(action("confirm", "Confirm trade", ButtonStyle.Success, !shared && confirmed));
     }
     if (trade.status === "active" || trade.status === "invited") row.addComponents(action("cancel", "Cancel", ButtonStyle.Danger));
     row.addComponents(action("refresh", "Refresh", ButtonStyle.Secondary));
@@ -82,7 +90,37 @@ export async function handleTradeButton(interaction: ButtonInteraction): Promise
     }
 }
 
-const tradeId = (option: import("discord.js").SlashCommandStringOption) => option.setName("id").setDescription("Trade ID from /trade list").setRequired(true);
+export async function tradeChoices(user: string, command: string, search: string) {
+    let choices: { name: string; value: string }[];
+    if (command === "add") {
+        const assets = await tradeInventory(user);
+        choices = [{ name: "Money", value: "money" }, ...assets.map(asset => ({
+            name: `${asset.name}${"instanceId" in asset ? ` #${asset.instanceId}` : ""} · ${asset.quantity} available`.slice(0, 100),
+            value: `${asset.kind}:${inventoryKey(asset)}`,
+        }))];
+    } else if (command === "remove") {
+        const trade = await getTrade(user, await activeTradeId(user));
+        choices = trade.assets.filter(asset => asset.owner_id === user).map(asset => ({
+            name: describeAsset(asset).slice(0, 100), value: asset.id,
+        }));
+    } else if (command === "claim") {
+        const { claims } = await listTrades(user);
+        choices = claims.map(asset => ({ name: describeAsset(asset, "claim").slice(0, 100), value: asset.id }));
+    } else return [];
+    return choices.filter(choice => `${choice.name} ${choice.value}`.toLowerCase().includes(search.toLowerCase())).slice(0, 25);
+}
+
+async function trackReply(interaction: ChatInputCommandInteraction, id: string): Promise<boolean> {
+    if (!interaction.inGuild()) return true;
+    try {
+        const message = await interaction.fetchReply();
+        await trackDiscordTradeMessage(id, interaction.guildId, message.channelId, message.id);
+        return true;
+    } catch (error) {
+        console.error("Could not track Discord trade message:", error);
+        return false;
+    }
+}
 
 export default {
     devMode: false,
@@ -90,23 +128,19 @@ export default {
         .addSubcommand(command => command.setName("invite").setDescription("Invite a player to trade.")
             .addUserOption(option => option.setName("player").setDescription("Player to invite").setRequired(true)))
         .addSubcommand(command => command.setName("list").setDescription("Show your trades and claims."))
-        .addSubcommand(command => command.setName("inventory").setDescription("Show assets available to trade.")
-            .addIntegerOption(option => option.setName("page").setDescription("Inventory page").setMinValue(1)))
-        .addSubcommand(command => command.setName("view").setDescription("View a trade and its controls.").addStringOption(tradeId))
+        .addSubcommand(command => command.setName("view").setDescription("View your active trade and its controls."))
         .addSubcommand(command => command.setName("add").setDescription("Reserve an asset in your offer.")
-            .addStringOption(tradeId)
-            .addStringOption(option => option.setName("kind").setDescription("Asset type").setRequired(true)
-                .addChoices(...kinds.map(kind => ({ name: kind, value: kind }))))
-            .addStringOption(option => option.setName("asset").setDescription("Item key or copy ID from /trade inventory; use money for money").setRequired(true))
+            .addStringOption(option => option.setName("asset").setDescription("Choose an owned asset or money").setRequired(true).setAutocomplete(true))
             .addIntegerOption(option => option.setName("quantity").setDescription("Amount to offer (default 1)").setMinValue(1).setMaxValue(1_000_000_000)))
         .addSubcommand(command => command.setName("remove").setDescription("Remove an offered asset.")
-            .addStringOption(tradeId).addStringOption(option => option.setName("offer").setDescription("Offer number shown in trade view").setRequired(true)))
+            .addStringOption(option => option.setName("offer").setDescription("Choose an offered asset").setRequired(true).setAutocomplete(true)))
         .addSubcommand(command => command.setName("claim").setDescription("Claim an overflowed trade asset.")
-            .addStringOption(option => option.setName("claim").setDescription("Claim number from /trade list").setRequired(true)))
+            .addStringOption(option => option.setName("claim").setDescription("Choose a claim").setRequired(true).setAutocomplete(true)))
         .toJSON(),
     async execute(interaction: ChatInputCommandInteraction): Promise<void> {
         const command = interaction.options.getSubcommand();
-        await interaction.deferReply({ flags: command === "invite" ? undefined : MessageFlags.Ephemeral });
+        const shared = interaction.inGuild() && (command === "invite" || command === "view");
+        await interaction.deferReply({ flags: interaction.inGuild() && !shared ? MessageFlags.Ephemeral : undefined });
         const user = interaction.user.id;
         try {
             if (command === "invite") {
@@ -119,38 +153,46 @@ export default {
                     content: `<@${target.id}>, <@${user}> invited you to trade. This invitation is pending until you accept.`,
                     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(accept)], allowedMentions: { users: [target.id] },
                 });
+                if (!await trackReply(interaction, id)) await interaction.followUp({
+                    content: "The invitation was created, but automatic Discord updates could not be enabled. Use the website or /trade view.",
+                    flags: MessageFlags.Ephemeral,
+                });
             } else if (command === "list") {
                 const { trades, claims } = await listTrades(user);
-                const lines = trades.map(trade => `${trade.id} · ${trade.status} · <@${trade.inviter === user ? trade.invitee : trade.inviter}>`);
+                const lines = trades.slice(0, 6).map(trade => {
+                    const discord = trade.guild_id && trade.channel_id && trade.message_id
+                        ? ` · [Discord](https://discord.com/channels/${trade.guild_id}/${trade.channel_id}/${trade.message_id})` : "";
+                    return `${trade.status} · <@${trade.inviter === user ? trade.invitee : trade.inviter}> · [Website](${websiteUrl(`/trade?id=${trade.id}`)})${discord}`;
+                });
                 const claimLines = claims.map(asset => describeAsset(asset, "claim"));
                 const incoming = trades.filter(trade => trade.status === "invited" && trade.invitee === user).slice(0, 5);
                 const components = incoming.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(incoming.map(trade =>
                     new ButtonBuilder().setCustomId(`trade:${trade.id}:${trade.revision}:accept:0`)
                         .setLabel(`Accept ${trade.inviter}`.slice(0, 80)).setStyle(ButtonStyle.Success)))] : [];
-                await interaction.editReply({ content: `Trades:\n${(lines.slice(0, 15).join("\n") || "None").slice(0, 800)}\n\nClaims:\n${(claimLines.slice(0, 15).join("\n") || "None").slice(0, 800)}\n\nUse /trade view or visit the website to see more.`, components, allowedMentions: { parse: [] } });
-            } else if (command === "inventory") {
-                const assets = await tradeInventory(user);
-                const pages = Math.max(1, Math.ceil(assets.length / 10));
-                const page = Math.min(interaction.options.getInteger("page") ?? 1, pages);
-                const lines = assets.slice((page - 1) * 10, page * 10)
-                    .map(asset => `${asset.kind}: ${asset.name} · ${"instanceId" in asset ? asset.instanceId : asset.key} ×${asset.quantity}`);
-                await interaction.editReply(`Available assets (page ${page}/${pages}):\n${lines.join("\n") || "None"}\nUse /trade inventory page:<number> for more. Money can be added directly.`);
+                await interaction.editReply({ content: `Trades:\n${lines.join("\n") || "None"}\n\nClaims:\n${(claimLines.slice(0, 5).join("\n") || "None").slice(0, 500)}\n\nVisit the website to see more.`, components, allowedMentions: { parse: [] } });
             } else if (command === "claim") {
                 await claimTradeAsset(user, interaction.options.getString("claim", true));
                 await interaction.editReply("Claim received.");
             } else {
-                const id = interaction.options.getString("id", true);
-                if (!uuid.test(id)) throw new TradeError("Invalid trade ID.");
+                const id = await activeTradeId(user);
                 if (command === "add" || command === "remove") {
                     const trade = await getTrade(user, id);
                     if (command === "add") {
-                        const kind = kinds.find(value => value === interaction.options.getString("kind", true));
-                        if (!kind) throw new TradeError("Invalid asset type.");
-                        await addTradeAsset(user, id, trade.revision, { kind, key: interaction.options.getString("asset", true),
+                        const selected = interaction.options.getString("asset", true);
+                        const inventory = await tradeInventory(user);
+                        const asset = inventory.find(entry => `${entry.kind}:${inventoryKey(entry)}` === selected);
+                        const kind = selected === "money" ? "money" : kinds.find(value => value === asset?.kind);
+                        if (!kind || (kind !== "money" && !asset)) throw new TradeError("Choose an available asset from autocomplete.");
+                        const key = asset ? inventoryKey(asset) : "money";
+                        await addTradeAsset(user, id, trade.revision, { kind, key,
                             quantity: interaction.options.getInteger("quantity") ?? 1 });
                     } else await removeTradeAsset(user, id, trade.revision, interaction.options.getString("offer", true));
                 }
-                await interaction.editReply(await tradeView(user, id));
+                await interaction.editReply(await tradeView(user, id, 0, shared));
+                if (shared && !await trackReply(interaction, id)) await interaction.followUp({
+                    content: "This trade view could not be kept updated. Use /trade view again or open the website.",
+                    flags: MessageFlags.Ephemeral,
+                });
             }
         } catch (error) {
             if (!(error instanceof TradeError)) console.error("Trade command failed:", error);

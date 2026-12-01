@@ -3,6 +3,7 @@ import { restoreCompanionEncounters } from "../companionEncounters.js";
 import { getHumanMemberIds, publishWebsiteDiscordStats } from "../siteStats.js";
 import { startDiscordDuelUpdates } from "../companionDuels.js";
 import { startGuildRewardWorker } from "../guildRewardWorker.js";
+import { startDiscordTradeUpdates } from "../tradeUpdates.js";
 
 export default {
     name: "clientReady",
@@ -10,6 +11,7 @@ export default {
     async execute(client: Client) {
         if (!client.user) return console.error(`No client user was found.`);
         startDiscordDuelUpdates(client);
+        startDiscordTradeUpdates(client);
         startGuildRewardWorker(client);
         try {
             await restoreCompanionEncounters(client);
@@ -80,7 +82,7 @@ export default {
                     {
                         name: `CustomStatus`,
                         type: ActivityType.Custom,
-                        state: `Prestigious - Watching ${client.guilds.cache.size} worlds with ${client.guilds.cache.reduce((acc, g) => acc + g.memberCount, 0)} players!`,
+                        state: `Watching ${client.guilds.cache.size} worlds with ${client.guilds.cache.reduce((acc, g) => acc + g.memberCount, 0)} players!`,
                     },
                 ],
             });
