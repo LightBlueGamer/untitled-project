@@ -25,6 +25,21 @@ companion removes that copy from equipment or its team. Companion identity
 and traits are preserved. Finish or forfeit an active battle before storing
 companions. Rebuild and restart both the API and bot services.
 
+## Robbery
+
+Use `/rob user` to attempt to take money from another player's wallet; base
+vault money is safe. The target's wallet must contain money, but the robber's
+can be empty. An eligible attempt has a
+75% chance to succeed and starts a one-hour cooldown for the robber, even on
+failure. A successful robbery also protects the target for one hour.
+The target's wallet is multiplied by `1% + 24% × (smaller wallet / larger
+wallet)` to form a pool. A uniformly random 10%–50% of that pool is taken
+(in 0.01% steps),
+rounded down to whole dollars with a $1 minimum. Equal wallets give the largest
+pool; a greater difference between wallets reduces it toward 1%.
+Rebuild and restart both services, then run `npm run deploy:commands` to
+register the updated Discord commands.
+
 ## Top.gg voting rewards
 
 Each verified Top.gg vote gives a Vote Crate and a temporary boost to XP and

@@ -13,6 +13,7 @@ import { initializeCompanionInstances } from "./companionInstances.js";
 import { initializeVoteStorage } from "./voteStorage.js";
 import { initializeTradeStorage } from "./tradeStorage.js";
 import { initializeBaseStorage } from "./baseStorage.js";
+import { initializeRobStorage } from "./robStorage.js";
 
 const databaseUrl = process.env.POSTGRES_URL;
 const redisUrl = process.env.REDIS_URL;
@@ -139,6 +140,7 @@ export async function initDatabase(): Promise<void> {
     await initializeAuctionStorage();
     await initializeCompanionInstances();
     await initializeBaseStorage();
+    await initializeRobStorage();
     await initializeTradeStorage();
     await initializeBotShop();
     await initializeHouseLearns();

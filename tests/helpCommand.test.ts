@@ -22,8 +22,10 @@ describe("help command", () => {
             "Scavenging",
             "Lootboxes",
             "Trading",
+            "Robbery",
             "Voting",
         ]);
+        expect(embed.data.fields.find((field: { name: string }) => field.name === "Robbery").value).toContain("/rob");
     });
 
     test("falls back to the Discord redirect URI origin", async () => {

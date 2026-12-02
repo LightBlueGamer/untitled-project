@@ -17,6 +17,7 @@ export default {
                 { name: "Scavenging", value: "`/scavenge` to find items, `/tool equip` to use a tool, `/craft` to make equipment or upgrade your 10-slot pouch, `/use` to activate consumables, and `/sell` to free inventory space. Use `/compendium` to look up items and companions." },
                 { name: "Lootboxes", value: "Find lootboxes from rewarded messages or prestige, and earn Vote Crates by voting. Use `/lootbox list`, `/lootbox open`, and `/lootbox boost` to manage them." },
                 { name: "Trading", value: "Use `/trade invite` to trade with another player. Add assets with `/trade add`, then both players press Ready and Confirm. The same trade is available on the website." },
+                { name: "Robbery", value: "`/rob` attempts to take money from another player's wallet. Money stored in your base vault is safe. See the guide for the amount, chance, and cooldowns." },
                 { name: "Voting", value: "Vote on Top.gg for a temporary chat XP and cash boost and a Vote Crate. Use `/vote` to see your streak and voting links; your profile shows streak rewards and milestones." },
             );
         await interaction.reply({ embeds: [embed] });
