@@ -72,6 +72,11 @@
             <p>Boxes and their boosts are stored separately and do not use backpack slots. If an item reward cannot fit, it is saved in that box until you free a slot; it cannot be rerolled. Boosts randomly improve box drop chance, box rarity, reward rarity, or item and companion reward odds for 15, 30, or 60 minutes. Activating a second boost of the same type multiplies its effect and extends its remaining duration. Box Hunter, Box Fortune, Box Treasures, Treasure Recovery, and lootbox prestige buffs improve those same chances. Higher-rarity modifiers scale relative rarity weights per tier, not guaranteed drops. Prestige uses your bonuses immediately before resetting skills.</p>
           </section>
           <section>
+            <h2>Robbery and base storage</h2>
+            <p>Use <code>/rob</code> to attempt to take money from another player's wallet. The target's wallet must contain money, but the robber's can be empty. An eligible attempt succeeds 75% of the time and starts a one-hour cooldown for the robber even if it fails. A successful robbery protects the target from further robberies for one hour; a failed attempt does not.</p>
+            <p>The pool is the target's wallet multiplied by 1% + 24% × (smaller wallet / larger wallet). Equal wallets give the largest pool; a greater difference reduces it toward 1%. A uniformly random 10%–50% of the pool is taken in 0.01% steps, rounded down to whole dollars with a $1 minimum. Money deposited in your private base vault cannot be robbed. Visit the Base tab on your profile to move money between your wallet and vault.</p>
+          </section>
+          <section>
             <h2>Casino</h2>
             <p>The <a href="/casino">casino</a> has Plinko, Blackjack, Pass the Bills, poker, multiplayer lobbies, and casino statistics. Wagers use your player balance; check each game's rules before placing a bet. Equipped casino companions, casino skills, and permanent prestige buffs increase winning payouts in Plinko, Blackjack, Pass the Bills, and solo poker against the house. The casino page shows your active boost and adjusted Plinko winning multipliers. These bonuses do not affect losses, ties, win odds, or games against other players.</p>
             <p>During a poker hand, your seat shows your current best hand using your hole cards and the community cards dealt so far. Before the flop, this is a pair or high card. Other players cannot see your hand or its rank until the normal showdown rules reveal it.</p>
@@ -105,6 +110,7 @@
               <li><code>/team view</code>, <code>/team add</code>, and <code>/team remove</code> — view and manage companion teams.</li>
               <li><code>/battle practice</code>, <code>/battle challenge</code>, and <code>/battle view</code> — practice, challenge a player, or resume a companion battle in a server channel.</li>
               <li><code>/scavenge</code> — search for an item and earn XP (five-minute base cooldown).</li>
+              <li><code>/rob</code> — attempt to rob another player's wallet.</li>
               <li><code>/sell</code> — sell items for their listed price and free backpack space.</li>
               <li><code>/lootbox list</code>, <code>/lootbox open</code>, and <code>/lootbox boost</code> — manage boxes and their boosts.</li>
               <li><code>/tool equip</code>, <code>/tool unequip</code>, and <code>/tool list</code> — manage scavenging tools.</li>
