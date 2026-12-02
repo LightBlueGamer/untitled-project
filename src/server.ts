@@ -13,6 +13,7 @@ import { tickCompanionDuels } from './companionDuelStorage.js'
 import { profilePages } from './profilePages.js'
 import votesRouter from './api/votes.js'
 import { tickTrades } from './tradeStorage.js'
+import { tickBaseBreeding } from './baseStorage.js'
 import { websiteAssets } from './websiteAssets.js'
 import { readdir } from 'node:fs/promises'
 
@@ -170,6 +171,7 @@ async function startServer(): Promise<void> {
     await tickAuctions()
     await tickBotShop()
     await tickTrades()
+    await tickBaseBreeding()
     setInterval(() => {
         void tickAuctions().catch(error => console.error('Auction maintenance failed:', error))
     }, 60_000).unref()
@@ -184,6 +186,9 @@ async function startServer(): Promise<void> {
     }, 5_000).unref()
     setInterval(() => {
         void tickTrades().catch(error => console.error('Trade maintenance failed:', error))
+    }, 60_000).unref()
+    setInterval(() => {
+        void tickBaseBreeding().catch(error => console.error('Base breeding maintenance failed:', error))
     }, 60_000).unref()
 
     app.listen(port, () => {

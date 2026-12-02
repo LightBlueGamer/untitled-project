@@ -4,8 +4,23 @@ import { getPool } from "./database.js";
 import { companionInstanceColumns, companionInstanceFromRow, getEquippedCompanionInstance, type InstanceRow } from "./companionInstances.js";
 import { getCompanion } from "./resources/companions.js";
 import { backpacks, items } from "./resources/items.js";
+import { assignBreedingPair, processBreeding, readBreeding } from "./baseBreeding.js";
 
 export const baseLimits = { items: 50, money: 50_000, companions: 5 } as const;
+export const baseBuildings = {
+    bank: { name: "Bank", cost: 20_000, minutes: 30, description: "Earn 1% of deposited money every 24 hours." },
+    storage: { name: "Storage", cost: 12_000, minutes: 10, description: "+20 item capacity." },
+    vault: { name: "Vault", cost: 15_000, minutes: 15, description: "+10,000 money capacity." },
+    barn: { name: "Barn", cost: 18_000, minutes: 20, description: "+2 companion capacity." },
+    hatchery: { name: "Hatchery", cost: 25_000, minutes: 30, description: "Breed one pair and hold up to two eggs." },
+} as const;
+type BuildingKind = keyof typeof baseBuildings;
+type BuildingRow = { slot: number; kind: BuildingKind; ready_at: Date; last_paid_at: Date | null };
+const dayMs = 24 * 60 * 60 * 1000;
+
+function isBuildingKind(kind: string): kind is BuildingKind {
+    return Object.hasOwn(baseBuildings, kind);
+}
 
 export class BaseError extends Error {
     constructor(message: string, public readonly status = 400) { super(message); }
@@ -27,12 +42,91 @@ export async function initializeBaseStorage(): Promise<void> {
                 quantity INTEGER NOT NULL CHECK (quantity > 0),
                 PRIMARY KEY (player_id, item_key)
             );
+            ALTER TABLE player_bases DROP CONSTRAINT IF EXISTS player_bases_money_check;
+            ALTER TABLE player_bases ADD CONSTRAINT player_bases_money_check CHECK (money BETWEEN 0 AND 60000);
+            CREATE TABLE IF NOT EXISTS base_buildings (
+                player_id TEXT NOT NULL REFERENCES players(id),
+                slot SMALLINT NOT NULL CHECK (slot BETWEEN 1 AND 2),
+                kind TEXT NOT NULL CHECK (kind IN ('bank', 'storage', 'vault', 'barn', 'hatchery')),
+                ready_at TIMESTAMPTZ NOT NULL,
+                last_paid_at TIMESTAMPTZ,
+                PRIMARY KEY (player_id, slot),
+                UNIQUE (player_id, kind)
+            );
+            CREATE TABLE IF NOT EXISTS base_breeding_pairs (
+                player_id TEXT PRIMARY KEY REFERENCES players(id),
+                male_id BIGINT NOT NULL REFERENCES companion_instances(id),
+                female_id BIGINT NOT NULL REFERENCES companion_instances(id),
+                next_egg_at TIMESTAMPTZ,
+                processed_at TIMESTAMPTZ NOT NULL,
+                CHECK (male_id <> female_id)
+            );
+            CREATE TABLE IF NOT EXISTS base_eggs (
+                id BIGSERIAL PRIMARY KEY,
+                player_id TEXT NOT NULL REFERENCES players(id),
+                companion_key TEXT NOT NULL,
+                gender TEXT NOT NULL CHECK (gender IN ('M','F')),
+                hp SMALLINT NOT NULL CHECK (hp BETWEEN 1 AND 31),
+                dmg SMALLINT NOT NULL CHECK (dmg BETWEEN 1 AND 31),
+                def SMALLINT NOT NULL CHECK (def BETWEEN 1 AND 31),
+                spd SMALLINT NOT NULL CHECK (spd BETWEEN 1 AND 31),
+                crit SMALLINT NOT NULL CHECK (crit BETWEEN 1 AND 31),
+                ready_at TIMESTAMPTZ NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS base_eggs_player_idx ON base_eggs(player_id);
         `);
         await client.query("COMMIT");
     } catch (error) {
         await client.query("ROLLBACK");
         throw error;
     } finally { client.release(); }
+}
+
+function buildingLimits(buildings: BuildingRow[], time: number) {
+    const active = (kind: BuildingKind) => buildings.some(building => building.kind === kind && building.ready_at.getTime() <= time);
+    return {
+        items: baseLimits.items + (active("storage") ? 20 : 0),
+        money: baseLimits.money + (active("vault") ? 10_000 : 0),
+        companions: baseLimits.companions + (active("barn") ? 2 : 0),
+    };
+}
+
+async function loadBaseState(client: PoolClient, user: string) {
+    await client.query("INSERT INTO player_bases (player_id) VALUES ($1) ON CONFLICT DO NOTHING", [user]);
+    const balance = await client.query<{ money: number; now: Date }>(
+        "SELECT money, clock_timestamp() AS now FROM player_bases WHERE player_id=$1", [user],
+    );
+    const buildings = (await client.query<BuildingRow>(
+        "SELECT slot, kind, ready_at, last_paid_at FROM base_buildings WHERE player_id=$1 ORDER BY slot", [user],
+    )).rows;
+    const now = balance.rows[0].now.getTime();
+    let money = balance.rows[0].money;
+    const bank = buildings.find(building => building.kind === "bank");
+    if (bank) {
+        const lastPaid = (bank.last_paid_at ?? bank.ready_at).getTime();
+        const days = Math.max(0, Math.floor((now - lastPaid) / dayMs));
+        if (days) {
+            let day = 1;
+            while (day <= days) {
+                const payoutTime = lastPaid + day * dayMs;
+                const capacity = buildingLimits(buildings, payoutTime).money;
+                const income = Math.floor(money / 100);
+                if (!income) break;
+                if (money >= capacity) {
+                    const vault = buildings.find(building => building.kind === "vault" && building.ready_at.getTime() > payoutTime);
+                    if (!vault) break;
+                    day = Math.max(day + 1, Math.ceil((vault.ready_at.getTime() - lastPaid) / dayMs));
+                    continue;
+                }
+                money = Math.min(capacity, money + income);
+                day++;
+            }
+            await client.query("UPDATE player_bases SET money=$2 WHERE player_id=$1", [user, money]);
+            await client.query("UPDATE base_buildings SET last_paid_at=$2 WHERE player_id=$1 AND slot=$3",
+                [user, new Date(lastPaid + days * dayMs), bank.slot]);
+        }
+    }
+    return { money, now, buildings, limits: buildingLimits(buildings, now) };
 }
 
 async function lockPlayer(client: PoolClient, user: string): Promise<Partial<Data>> {
@@ -46,7 +140,9 @@ export async function getBase(user: string) {
     try {
         await client.query("BEGIN");
         const data = await lockPlayer(client, user);
-        const balance = await client.query<{ money: number }>("SELECT money FROM player_bases WHERE player_id=$1", [user]);
+        const state = await loadBaseState(client, user);
+        await processBreeding(client, user, state.now);
+        const breeding = await readBreeding(client, user, state.now);
         const ownedItems = await client.query<{ key: string; quantity: number }>("SELECT item_key AS key,quantity FROM player_items WHERE player_id=$1 ORDER BY item_key", [user]);
         const storedItems = await client.query<{ key: string; quantity: number }>("SELECT item_key AS key,quantity FROM base_items WHERE player_id=$1 ORDER BY item_key", [user]);
         const ownedCompanions = await client.query<InstanceRow>(`SELECT ${companionInstanceColumns} FROM companion_instances WHERE player_id=$1 ORDER BY companion_key,id`, [user]);
@@ -59,10 +155,89 @@ export async function getBase(user: string) {
             ...companionInstanceFromRow(row), name: row.nickname ?? getCompanion(row.key)?.name ?? row.key,
         }));
         return {
-            limits: baseLimits,
+            limits: state.limits,
+            serverNow: new Date(state.now).toISOString(),
+            buildingOptions: baseBuildings,
+            breeding,
+            buildings: state.buildings.map(building => ({
+                slot: building.slot, kind: building.kind, readyAt: building.ready_at.toISOString(),
+                complete: building.ready_at.getTime() <= state.now,
+            })),
             player: { money: data.balance ?? 0, items: describeItems(ownedItems.rows), companions: describeCompanions(ownedCompanions.rows) },
-            base: { money: balance.rows[0]?.money ?? 0, items: describeItems(storedItems.rows), companions: describeCompanions(storedCompanions.rows) },
+            base: { money: state.money, items: describeItems(storedItems.rows), companions: describeCompanions(storedCompanions.rows) },
         };
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally { client.release(); }
+}
+
+export async function changeBaseBuilding(user: string, action: "build" | "demolish", slot: number, kind: string): Promise<void> {
+    if ((action !== "build" && action !== "demolish") || !Number.isInteger(slot) || slot < 1 || slot > 2
+        || !isBuildingKind(kind)) throw new BaseError("Invalid building request.");
+    const client = await getPool().connect();
+    try {
+        await client.query("BEGIN");
+        await lockPlayer(client, user);
+        const state = await loadBaseState(client, user);
+        await processBreeding(client, user, state.now);
+        const current = state.buildings.find(building => building.slot === slot);
+        if (action === "build") {
+            if (current) throw new BaseError("That building slot is occupied.", 409);
+            if (state.buildings.some(building => building.kind === kind)) throw new BaseError("You already have that building.", 409);
+            const building = baseBuildings[kind];
+            if (state.money < building.cost) throw new BaseError("Not enough money in your base vault.", 409);
+            const ready = new Date(state.now + building.minutes * 60_000);
+            await client.query("UPDATE player_bases SET money=money-$2 WHERE player_id=$1", [user, building.cost]);
+            await client.query(
+                "INSERT INTO base_buildings (player_id,slot,kind,ready_at,last_paid_at) VALUES ($1,$2,$3,$4,$5)",
+                [user, slot, kind, ready, kind === "bank" ? ready : null],
+            );
+        } else {
+            if (!current || current.kind !== kind) throw new BaseError("That building slot has changed. Refresh your base.", 409);
+            if (kind === "hatchery") {
+                const breeding = await readBreeding(client, user, state.now);
+                if (breeding.pair || breeding.eggs.length) throw new BaseError("Unassign the breeding pair and let all eggs hatch before removing the hatchery.", 409);
+            }
+            const limits = buildingLimits(state.buildings.filter(building => building.slot !== slot), state.now);
+            const used = await client.query<{ items: string; companions: number }>(
+                `SELECT (SELECT COALESCE(SUM(quantity),0)::text FROM base_items WHERE player_id=$1) AS items,
+                        (SELECT count(*)::int FROM companion_instances WHERE base_player_id=$1) AS companions`, [user],
+            );
+            if (state.money > limits.money || Number(used.rows[0].items) > limits.items || used.rows[0].companions > limits.companions) {
+                throw new BaseError("Withdraw stored assets before removing this building; the remaining base capacity is too small.", 409);
+            }
+            await client.query("DELETE FROM base_buildings WHERE player_id=$1 AND slot=$2", [user, slot]);
+        }
+        await client.query("COMMIT");
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally { client.release(); }
+}
+
+export async function changeBaseBreeding(user: string, action: "assign" | "unassign", maleId?: string, femaleId?: string): Promise<void> {
+    if (action !== "assign" && action !== "unassign") throw new BaseError("Invalid breeding request.");
+    if (action === "assign" && (!maleId || !femaleId || !/^[1-9]\d*$/.test(maleId) || !/^[1-9]\d*$/.test(femaleId) || maleId === femaleId)) {
+        throw new BaseError("Select two different companions.");
+    }
+    const client = await getPool().connect();
+    try {
+        await client.query("BEGIN");
+        await lockPlayer(client, user);
+        const state = await loadBaseState(client, user);
+        await processBreeding(client, user, state.now);
+        if (!state.buildings.some(building => building.kind === "hatchery" && building.ready_at.getTime() <= state.now)) {
+            throw new BaseError("Build a hatchery before breeding.", 409);
+        }
+        if (action === "assign" && maleId && femaleId) {
+            const error = await assignBreedingPair(client, user, maleId, femaleId, state.now);
+            if (error) throw new BaseError(error, 409);
+        } else {
+            const deleted = await client.query("DELETE FROM base_breeding_pairs WHERE player_id=$1", [user]);
+            if (!deleted.rowCount) throw new BaseError("There is no breeding pair to unassign.", 409);
+        }
+        await client.query("COMMIT");
     } catch (error) {
         await client.query("ROLLBACK");
         throw error;
@@ -82,12 +257,12 @@ export async function transferBase(user: string, input: Transfer): Promise<void>
     try {
         await client.query("BEGIN");
         const data = await lockPlayer(client, user);
-        await client.query("INSERT INTO player_bases (player_id) VALUES ($1) ON CONFLICT DO NOTHING", [user]);
+        const state = await loadBaseState(client, user);
+        await processBreeding(client, user, state.now);
         const deposit = direction === "deposit";
         if (kind === "money") {
-            const result = await client.query<{ money: number }>("SELECT money FROM player_bases WHERE player_id=$1", [user]);
-            const baseMoney = result.rows[0].money;
-            if (deposit && baseMoney + quantity > baseLimits.money) throw new BaseError("Base money capacity exceeded.", 409);
+            const baseMoney = state.money;
+            if (deposit && baseMoney + quantity > state.limits.money) throw new BaseError("Base money capacity exceeded.", 409);
             if (!deposit && baseMoney < quantity) throw new BaseError("Insufficient base funds.", 409);
             const wallet = await client.query(`UPDATE players SET data=jsonb_set(data,'{balance}',
                 to_jsonb(COALESCE((data->>'balance')::numeric,0)+$2::numeric))
@@ -101,7 +276,7 @@ export async function transferBase(user: string, input: Transfer): Promise<void>
             const row = await client.query<{ quantity: number }>(`SELECT quantity FROM ${source} WHERE player_id=$1 AND item_key=$2 FOR UPDATE`, [user, key]);
             if (!row.rows[0] || row.rows[0].quantity < quantity) throw new BaseError("Not enough items available.", 409);
             const used = await client.query<{ used: string }>(`SELECT COALESCE(SUM(quantity),0)::text AS used FROM ${destination} WHERE player_id=$1`, [user]);
-            let capacity: number = baseLimits.items;
+            let capacity: number = state.limits.items;
             if (!deposit) {
                 const state = await client.query<{ backpack_key: string }>("SELECT backpack_key FROM player_scavenge_state WHERE player_id=$1", [user]);
                 const backpack = backpacks[state.rows[0]?.backpack_key ?? "small_pouch"];
@@ -116,6 +291,12 @@ export async function transferBase(user: string, input: Transfer): Promise<void>
             if (deposit) await client.query("UPDATE player_scavenge_state SET equipped_tools=array_remove(equipped_tools,$2) WHERE player_id=$1", [user, key]);
         } else {
             const owner = deposit ? "player_id" : "base_player_id";
+            if (!deposit) {
+                const pair = await readBreeding(client, user, state.now);
+                if (pair.pair && (pair.pair.maleId === key || pair.pair.femaleId === key)) {
+                    throw new BaseError("Unassign this companion from the breeding pair first.", 409);
+                }
+            }
             const row = await client.query<InstanceRow>(`SELECT ${companionInstanceColumns} FROM companion_instances WHERE ${owner}=$1 AND id::text=$2 FOR UPDATE`, [user, key]);
             const copy = row.rows[0];
             if (!copy) throw new BaseError("Companion not found.", 409);
@@ -124,7 +305,7 @@ export async function transferBase(user: string, input: Transfer): Promise<void>
                     UNION ALL SELECT 1 FROM companion_battles WHERE player_id=$1 AND state->>'result' IS NULL LIMIT 1`, [user]);
                 if (battle.rowCount) throw new BaseError("Finish or forfeit your current battle before storing companions.", 409);
                 const count = await client.query<{ count: number }>("SELECT count(*)::int AS count FROM companion_instances WHERE base_player_id=$1", [user]);
-                if (count.rows[0].count >= baseLimits.companions) throw new BaseError("Base companion capacity is full.", 409);
+                if (count.rows[0].count >= state.limits.companions) throw new BaseError("Base companion capacity is full.", 409);
                 const team = await client.query<{ id: string; key: string }>(`SELECT i.id::text,i.companion_key AS key FROM companion_team_instances t
                     JOIN companion_instances i ON i.id=t.instance_id WHERE t.player_id=$1 ORDER BY t.slot`, [user]);
                 if (team.rows.some(member => member.id === key)) {
@@ -152,8 +333,11 @@ export async function transferBase(user: string, input: Transfer): Promise<void>
                 await client.query(`INSERT INTO player_companions (player_id,companion_key,quantity) VALUES ($1,$2,1)
                     ON CONFLICT (player_id,companion_key) DO UPDATE SET quantity=player_companions.quantity+1`, [user, copy.key]);
                 await client.query("UPDATE companion_instances SET player_id=$1,base_player_id=NULL WHERE id::text=$2", [user, key]);
+                await processBreeding(client, user, state.now);
             }
+
         }
+
         await client.query("COMMIT");
     } catch (error) {
         await client.query("ROLLBACK");
@@ -161,4 +345,33 @@ export async function transferBase(user: string, input: Transfer): Promise<void>
     } finally { client.release(); }
     try { await Player.invalidate(user); }
     catch (error) { console.error("Failed to invalidate player cache after base transfer:", error); }
+}
+
+export async function tickBaseBreeding(): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+        const client = await getPool().connect();
+        try {
+            await client.query("BEGIN");
+            const result = await client.query<{ id: string }>(
+                `SELECT p.id FROM players p WHERE
+                    EXISTS (SELECT 1 FROM base_breeding_pairs b WHERE b.player_id=p.id AND b.next_egg_at<=clock_timestamp())
+                    OR (EXISTS (SELECT 1 FROM base_eggs e WHERE e.player_id=p.id AND e.ready_at<=clock_timestamp())
+                        AND (SELECT count(*) FROM companion_instances c WHERE c.base_player_id=p.id)
+                            < 5 + CASE WHEN EXISTS (SELECT 1 FROM base_buildings b WHERE b.player_id=p.id
+                                AND b.kind='barn' AND b.ready_at<=clock_timestamp()) THEN 2 ELSE 0 END)
+                 ORDER BY p.id FOR UPDATE OF p SKIP LOCKED LIMIT 1`,
+            );
+            if (!result.rows.length) {
+                await client.query("COMMIT");
+                return;
+            }
+            const user = result.rows[0].id;
+            const state = await loadBaseState(client, user);
+            await processBreeding(client, user, state.now);
+            await client.query("COMMIT");
+        } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+        } finally { client.release(); }
+    }
 }

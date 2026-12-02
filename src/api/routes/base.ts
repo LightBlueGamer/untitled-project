@@ -1,6 +1,6 @@
 import { json, Router, type ErrorRequestHandler } from "express";
 import { loadSession } from "../../auth.js";
-import { BaseError, getBase, transferBase } from "../../baseStorage.js";
+import { BaseError, changeBaseBreeding, changeBaseBuilding, getBase, transferBase } from "../../baseStorage.js";
 
 const router = Router();
 
@@ -25,6 +25,25 @@ router.post("/transfer", async (request, response) => {
         || (kind !== "item" && kind !== "money" && kind !== "companion")
         || typeof key !== "string" || !Number.isSafeInteger(quantity)) throw new BaseError("Invalid transfer.");
     await transferBase(response.locals.userId, { direction, kind, key, quantity });
+    response.json({ ok: true });
+});
+
+router.post("/building", async (request, response) => {
+    const { action, slot, kind } = request.body ?? {};
+    if ((action !== "build" && action !== "demolish") || !Number.isInteger(slot) || typeof kind !== "string") {
+        throw new BaseError("Invalid building request.");
+    }
+    await changeBaseBuilding(response.locals.userId, action, slot, kind);
+    response.json({ ok: true });
+});
+
+router.post("/breeding", async (request, response) => {
+    const { action, maleId, femaleId } = request.body ?? {};
+    if ((action !== "assign" && action !== "unassign")
+        || (action === "assign" && (typeof maleId !== "string" || typeof femaleId !== "string"))) {
+        throw new BaseError("Invalid breeding request.");
+    }
+    await changeBaseBreeding(response.locals.userId, action, maleId, femaleId);
     response.json({ ok: true });
 });
 
