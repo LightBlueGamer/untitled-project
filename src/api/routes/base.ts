@@ -1,6 +1,6 @@
 import { json, Router, type ErrorRequestHandler } from "express";
 import { loadSession } from "../../auth.js";
-import { BaseError, changeBaseBreeding, changeBaseBuilding, getBase, transferBase } from "../../baseStorage.js";
+import { accelerateBaseEgg, BaseError, changeBaseBreeding, changeBaseBuilding, getBase, transferBase } from "../../baseStorage.js";
 
 const router = Router();
 
@@ -44,6 +44,13 @@ router.post("/breeding", async (request, response) => {
         throw new BaseError("Invalid breeding request.");
     }
     await changeBaseBreeding(response.locals.userId, action, maleId, femaleId);
+    response.json({ ok: true });
+});
+
+router.post("/egg", async (request, response) => {
+    const { eggId, itemKey } = request.body ?? {};
+    if (typeof eggId !== "string" || typeof itemKey !== "string") throw new BaseError("Choose an egg and a Hatch Crystal.");
+    await accelerateBaseEgg(response.locals.userId, eggId, itemKey);
     response.json({ ok: true });
 });
 

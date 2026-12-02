@@ -115,6 +115,18 @@ describe("prestige buffs", () => {
         await prestigeCommand.execute({
             user: { id: player.id }, client: {}, reply,
         } as unknown as ChatInputCommandInteraction);
-        expect(player.temporaryPrestigeBuffData?.map(buff => buff.id)).toEqual([35, 34, 33]);
+        expect(player.temporaryPrestigeBuffData?.map(buff => buff.id)).toEqual([36, 35, 34]);
+    });
+
+    test("Hatchery Keeper stacks and survives serialization and prestige resets", () => {
+        const player = new Player("Test", "1", { skills: ["egg_luck", "warm_nest"] });
+        getPrestigeBuff("36").buff(player);
+        getPrestigeBuff("36").buff(player);
+        const reloaded = new Player(player.name, player.id, JSON.parse(JSON.stringify(player.toJSON())));
+        reloaded.prestige();
+        const data = reloaded.toJSON();
+        expect(data.prestigeBreedingChance).toBeCloseTo(0.1);
+        expect(data.prestigeHatchDurationMultiplier).toBeCloseTo(0.81);
+        expect(data.skills).toEqual([]);
     });
 });

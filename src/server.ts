@@ -11,6 +11,7 @@ import { tickBotShop } from './botShop.js'
 import { recoverHouseLearns, tickHouseLearns } from './houseLearnsStorage.js'
 import { tickCompanionDuels } from './companionDuelStorage.js'
 import { profilePages } from './profilePages.js'
+import { changelogPages } from './changelogPages.js'
 import votesRouter from './api/votes.js'
 import { tickTrades } from './tradeStorage.js'
 import { tickBaseBreeding } from './baseStorage.js'
@@ -34,6 +35,7 @@ app.get('/api/site-version', async (_request, response) => {
     response.setHeader('Cache-Control', 'no-store')
     response.json({ version: await website.version() })
 })
+app.use(changelogPages(projectRoot, website.sendPage))
 app.use('/api/topgg/vote', votesRouter)
 app.use('/api', apiRouter)
 app.use('/api/auth', authApiRouter)

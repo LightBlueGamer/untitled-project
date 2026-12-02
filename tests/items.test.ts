@@ -4,6 +4,7 @@ import {
     BackpackUpgrade,
     backpacks,
     getScavengeWeight,
+    hatchCrystals,
     Item,
     ItemCategory,
     items,
@@ -15,7 +16,7 @@ import { Rarity } from "../src/resources/rarities.js";
 describe("item catalog", () => {
     test("includes categorized scavengable items across rarities with varied weights and prices", () => {
         const scavengable = Object.values(items).filter(item => item.canScavenge);
-        expect(scavengable).toHaveLength(151);
+        expect(scavengable).toHaveLength(158);
         const expectedRarityCounts: Record<Rarity, number> = {
             [Rarity.Common]: 18,
             [Rarity.Uncommon]: 17,
@@ -26,12 +27,12 @@ describe("item catalog", () => {
             [Rarity.Eternal]: 5,
         };
         for (const [rarity, expectedCount] of Object.entries(expectedRarityCounts)) {
-            expect(scavengable.filter(item => item.rarity === rarity)).toHaveLength(expectedCount + 10);
+            expect(scavengable.filter(item => item.rarity === rarity)).toHaveLength(expectedCount + 11);
         }
         const categoryCounts: Record<ItemCategory, number> = {
             [ItemCategory.Material]: 36,
             [ItemCategory.Component]: 36,
-            [ItemCategory.Consumable]: 39,
+            [ItemCategory.Consumable]: 46,
             [ItemCategory.Treasure]: 40,
             [ItemCategory.Tool]: 0,
             [ItemCategory.Backpack]: 0,
@@ -80,7 +81,7 @@ describe("item catalog", () => {
     test("craftable items and tools use valid ingredients and have prices from their recipes", () => {
         for (const [key, item] of Object.entries(items)) {
             if (!(item instanceof CraftableItem)) continue;
-            expect(item.canScavenge).toBe(false);
+            expect(item.canScavenge).toBe(!!item.hatchHours);
             expect(item.recipe.size).toBeGreaterThan(0);
             const recipeValue = [...item.recipe].reduce((sum, [ingredient, amount]) => {
                 expect(Object.values(items)).toContain(ingredient);
@@ -98,16 +99,35 @@ describe("item catalog", () => {
         }
     });
 
-    test("every consumable has a timed scavenging effect", () => {
+    test("every consumable has a timed scavenging or egg hatching effect", () => {
         const consumables = Object.values(items).filter(item => item.category === ItemCategory.Consumable);
         expect(consumables.length).toBeGreaterThan(0);
-        expect(consumables.every(item => item.consumableBonus)).toBe(true);
+        expect(consumables.every(item => item.consumableBonus || item.hatchHours)).toBe(true);
         for (const item of consumables) {
+            if (item.hatchHours) continue;
             expect(["scavengeRarity", "extraFindChance"]).toContain(item.consumableBonus?.type);
             expect(item.consumableBonus?.multiplier).toBeGreaterThan(
                 item.consumableBonus?.type === "extraFindChance" ? 0 : 1,
             );
             expect(item.consumableBonus?.durationMinutes).toBeGreaterThan(0);
+        }
+    });
+
+    test("Hatch Crystals can be scavenged at every rarity and upgraded from the previous tier", () => {
+        const crystals = Object.values(hatchCrystals);
+        expect(crystals.map(item => item.rarity)).toEqual(Object.values(Rarity));
+        expect(crystals.map(item => item.hatchHours)).toEqual([1, 2, 4, 8, 16, 32, 64]);
+        for (const [index, item] of crystals.entries()) {
+            expect(item.canScavenge).toBe(true);
+            expect(getScavengeWeight(item)).toBeGreaterThan(0);
+            if (!index) {
+                expect(item).not.toBeInstanceOf(CraftableItem);
+            } else {
+                expect(item).toBeInstanceOf(CraftableItem);
+                if (!(item instanceof CraftableItem)) throw new Error("Expected an upgrade recipe");
+                expect(item.recipe.get(crystals[index - 1])).toBe(2);
+                expect(item.recipe.size).toBe(2);
+            }
         }
     });
 

@@ -1,4 +1,6 @@
 import type { PoolClient } from "pg";
+import type { Data } from "./classes/Player.js";
+import { EffectOperation, getSkill, SkillEffect } from "./resources/skills.js";
 import {
     companionIdentity, companionVariants, getCompanion, rollCompanionTraits,
     type CompanionStats, type CompanionVariant,
@@ -12,12 +14,32 @@ type Pair = { male_id: string; female_id: string; next_egg_at: Date | null; proc
 type Egg = { id: string; key: string; gender: string; hp: number; dmg: number; def: number; spd: number; crit: number; ready_at: Date };
 type Parent = ReturnType<typeof companionInstanceFromRow>;
 
-function nextEggTime(now: number): number {
-    const attempts = Math.floor(Math.log1p(-Math.random()) / Math.log(0.75)) + 1;
+export function breedingBonuses(data: Partial<Data>) {
+    let eggChance = 0.25 + (data.prestigeBreedingChance ?? 0);
+    let hatchDuration = data.prestigeHatchDurationMultiplier ?? 1;
+    let potentialRolls = 0;
+    for (const key of new Set(data.skills ?? [])) {
+        const skill = getSkill(key);
+        if (!skill || skill.operation === EffectOperation.Message) continue;
+        if (skill.effect === SkillEffect.BreedingChance) eggChance = skill.skill(eggChance);
+        if (skill.effect === SkillEffect.HatchDuration) hatchDuration = skill.skill(hatchDuration);
+        if (skill.effect === SkillEffect.BreedingPotential) potentialRolls = skill.skill(potentialRolls);
+    }
+    return { eggChance: Math.min(1, eggChance), hatchDuration, potentialRolls };
+}
+
+async function loadBreedingBonuses(client: PoolClient, user: string) {
+    const result = await client.query<{ data: Partial<Data> }>("SELECT data FROM players WHERE id=$1", [user]);
+    if (!result.rows[0]) throw new Error("Breeding player not found");
+    return breedingBonuses(result.rows[0].data);
+}
+
+function nextEggTime(now: number, chance: number): number {
+    const attempts = chance >= 1 ? 1 : Math.floor(Math.log1p(-Math.random()) / Math.log1p(-chance)) + 1;
     return now + attempts * intervalMs;
 }
 
-export function breedTraits(male: Parent, female: Parent) {
+export function breedTraits(male: Parent, female: Parent, potentialRolls = 0) {
     const a = companionIdentity(male.key);
     const b = companionIdentity(female.key);
     if (!a || !b || a.baseKey !== b.baseKey || male.gender !== "M" || female.gender !== "F") {
@@ -42,6 +64,10 @@ export function breedTraits(male: Parent, female: Parent) {
         [shuffled[i], shuffled[index]] = [shuffled[index], shuffled[i]];
         potential[shuffled[i]] = (Math.random() < 0.5 ? male : female).potential[shuffled[i]];
     }
+    for (let roll = 0; roll < potentialRolls; roll++) {
+        const extra = rollCompanionTraits(key).potential;
+        for (const stat of shuffled.slice(3)) potential[stat] = Math.max(potential[stat], extra[stat]);
+    }
     return { key, gender: traits.gender, potential };
 }
 
@@ -62,6 +88,7 @@ export async function processBreeding(client: PoolClient, user: string, now: num
          FROM base_eggs WHERE player_id=$1 ORDER BY ready_at,id`, [user],
     )).rows;
     if (!pair && !eggs.length) return;
+    const bonuses = await loadBreedingBonuses(client, user);
     let cursor = pair?.processed_at.getTime() ?? now;
     const barn = (await client.query<{ ready_at: Date }>(
         "SELECT ready_at FROM base_buildings WHERE player_id=$1 AND kind='barn'", [user],
@@ -93,10 +120,10 @@ export async function processBreeding(client: PoolClient, user: string, now: num
             await client.query("DELETE FROM base_eggs WHERE id::text=$1 AND player_id=$2", [hatch.id, user]);
             eggs.splice(eggs.indexOf(hatch), 1);
             count++;
-            if (pair && nextEgg === null) nextEgg = nextEggTime(cursor);
+            if (pair && nextEgg === null) nextEgg = nextEggTime(cursor, bonuses.eggChance);
         } else if (eggTime === eventTime && pair && male && female) {
-            const child = breedTraits(male, female);
-            const ready = new Date(cursor + (24 + Math.floor(Math.random() * 145)) * hourMs);
+            const child = breedTraits(male, female, bonuses.potentialRolls);
+            const ready = new Date(cursor + Math.max(1, Math.round((2 + Math.floor(Math.random() * 167)) * hourMs * bonuses.hatchDuration)));
             const row = await client.query<Egg>(
                 `INSERT INTO base_eggs (player_id,companion_key,gender,hp,dmg,def,spd,crit,ready_at)
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
@@ -105,7 +132,7 @@ export async function processBreeding(client: PoolClient, user: string, now: num
             );
             eggs.push(row.rows[0]);
             eggs.sort((a, b) => a.ready_at.getTime() - b.ready_at.getTime() || Number(a.id) - Number(b.id));
-            nextEgg = eggs.length >= 2 ? null : nextEggTime(cursor);
+            nextEgg = eggs.length >= 2 ? null : nextEggTime(cursor, bonuses.eggChance);
         }
     }
     if (pair) {
@@ -146,7 +173,8 @@ export async function assignBreedingPair(client: PoolClient, user: string, maleI
     const existing = await client.query("SELECT 1 FROM base_breeding_pairs WHERE player_id=$1", [user]);
     if (existing.rowCount) return "Remove your current breeding pair first.";
     const count = (await client.query<{ count: number }>("SELECT count(*)::int AS count FROM base_eggs WHERE player_id=$1", [user])).rows[0].count;
+    const bonuses = await loadBreedingBonuses(client, user);
     await client.query(`INSERT INTO base_breeding_pairs (player_id,male_id,female_id,next_egg_at,processed_at)
-        VALUES ($1,$2,$3,$4,$5)`, [user, male.id, female.id, count >= 2 ? null : new Date(nextEggTime(now)), new Date(now)]);
+        VALUES ($1,$2,$3,$4,$5)`, [user, male.id, female.id, count >= 2 ? null : new Date(nextEggTime(now, bonuses.eggChance)), new Date(now)]);
     return null;
 }
