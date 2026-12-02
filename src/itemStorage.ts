@@ -690,6 +690,7 @@ export async function getPlayerItemProfile(playerId: string, toolSlots = 1) {
             const consumable = item && describeConsumableBonus(item);
             const effect = item instanceof Tool ? `When equipped: ${describeToolBonus(item)}.`
                 : consumable && item?.consumableBonus ? `When used: ${consumable} for ${item.consumableBonus.durationMinutes} minutes.`
+                : item?.hatchHours ? `Use on an egg in your base Hatchery to remove ${item.hatchHours} hour${item.hatchHours === 1 ? "" : "s"} of remaining incubation.`
                 : item instanceof Backpack || item instanceof BackpackUpgrade ? `When equipped: ${item.capacity} inventory slots.`
                 : null;
             return {

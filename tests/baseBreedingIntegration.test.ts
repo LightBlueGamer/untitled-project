@@ -60,6 +60,22 @@ test.skipIf(!databaseUrl)("breeding progresses offline, respects capacity and pr
         }
         await expect(base.transferBase(user, { direction: "withdraw", kind: "companion", key: male, quantity: 1 })).rejects.toThrow("Unassign");
         await expect(base.changeBaseBuilding(user, "demolish", 1, "hatchery")).rejects.toThrow("Unassign");
+        for (const [roll, hours] of [[0, 2], [0.5, 85], [1 - Number.EPSILON, 168]]) {
+            const due = (await db.pool.query<{ next_egg_at: Date }>(
+                `UPDATE base_breeding_pairs SET processed_at=date_trunc('milliseconds',clock_timestamp())-interval '2 seconds',
+                 next_egg_at=date_trunc('milliseconds',clock_timestamp())-interval '1 second'
+                 WHERE player_id=$1 RETURNING next_egg_at`, [user],
+            )).rows[0].next_egg_at;
+            const hatchRoll = vi.spyOn(Math, "random").mockReturnValue(roll);
+            try {
+                const produced = await base.getBase(user);
+                expect(produced.breeding.eggs).toHaveLength(1);
+                expect(Date.parse(produced.breeding.eggs[0].readyAt) - due.getTime()).toBe(hours * 60 * 60_000);
+            } finally {
+                hatchRoll.mockRestore();
+            }
+            await db.pool.query("DELETE FROM base_eggs WHERE player_id=$1", [user]);
+        }
         await db.pool.query(`UPDATE base_breeding_pairs SET processed_at=clock_timestamp()-interval '4 days',
             next_egg_at=clock_timestamp()-interval '3 days' WHERE player_id=$1`, [user]);
         const random = vi.spyOn(Math, "random").mockReturnValue(0.5);

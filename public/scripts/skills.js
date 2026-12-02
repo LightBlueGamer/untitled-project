@@ -71,6 +71,9 @@ const branchStyles = {
   lootboxRarity: { label: 'Lootbox rarity', icon: '◇' },
   lootboxReward: { label: 'Lootbox rewards', icon: '✧' },
   lootboxFind: { label: 'Lootbox treasure', icon: '◆' },
+  breedingChance: { label: 'Breeding chance', icon: '+' },
+  hatchDuration: { label: 'Hatching', icon: '>' },
+  breedingPotential: { label: 'Offspring Potential', icon: '*' },
   toolSlots: { label: 'Tool mastery', icon: '⚒' }
 };
 
@@ -81,7 +84,8 @@ const balanceCategories = [
   { label: 'Companions', effects: ['companionSpawn', 'companionRarity'] },
   { label: 'Casino', effects: ['casino'] },
   { label: 'Scavenging', effects: ['scavenge', 'scavengeCooldown', 'scavengeRarity', 'scavengeFind', 'scavengeExperience', 'toolSlots'] },
-  { label: 'Lootboxes', effects: ['lootboxDrop', 'lootboxRarity', 'lootboxReward', 'lootboxFind'] }
+  { label: 'Lootboxes', effects: ['lootboxDrop', 'lootboxRarity', 'lootboxReward', 'lootboxFind'] },
+  { label: 'Breeding', effects: ['breedingChance', 'hatchDuration', 'breedingPotential'] }
 ];
 
 function renderSkillBalance() {
@@ -145,7 +149,8 @@ const skillLayout = {
   scavenging_efficiency: [0, 10], rare_finder: [2, 12],
   extra_find: [0, 14], tool_mastery: [2, 16], scavenging_experience: [0, 18],
   scavenging_experience_2: [0, 20],
-  box_hunter: [0, 8], box_fortune: [0, 6], box_treasures: [0, 4], box_recovery: [-2, 4]
+  box_hunter: [0, 8], box_fortune: [0, 6], box_treasures: [0, 4], box_recovery: [-2, 4],
+  egg_luck: [-2, 10], warm_nest: [-4, 12], selective_breeding: [-4, 8]
 };
 
 function segmentsIntersect(a, b, c, d) {

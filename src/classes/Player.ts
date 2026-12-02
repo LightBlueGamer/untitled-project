@@ -209,6 +209,10 @@ export default class Player {
         addMultiplier("Lootbox rarity", this.data.prestigeLootboxRarityMultiplier, "higher-rarity lootbox weighting per tier.");
         addMultiplier("Lootbox reward", this.data.prestigeLootboxRewardMultiplier, "higher-rarity reward weighting per tier.");
         addMultiplier("Lootbox find", this.data.prestigeLootboxFindMultiplier, "item and companion reward weights relative to boosts.");
+        if (this.data.prestigeBreedingChance) prestige.push({
+            name: "Hatchery Keeper", description: `Adds ${Math.round(this.data.prestigeBreedingChance * 100)} percentage points to egg chance (capped at 100%).`,
+        });
+        addMultiplier("Incubation duration", this.data.prestigeHatchDurationMultiplier, "incubation time for new eggs.");
         if (this.hasPrestigeCompanionSlot) prestige.push({ name: "Companion slot", description: "Adds one companion slot." });
         return {
             messageRewards: {
@@ -348,6 +352,11 @@ export default class Player {
     public addPrestigeCompanionRarityBonus(amount: number): void {
         this.assertPositiveAmount(amount);
         this.data.prestigeCompanionRarityMultiplier += amount;
+    }
+
+    public addPrestigeBreedingBonus(): void {
+        this.data.prestigeBreedingChance = Math.min(1, this.data.prestigeBreedingChance + 0.05);
+        this.data.prestigeHatchDurationMultiplier *= 0.9;
     }
 
     public get casinoPayoutMultiplier(): number {
@@ -845,6 +854,8 @@ export interface Data {
     prestigeLootboxRarityMultiplier: number;
     prestigeLootboxRewardMultiplier: number;
     prestigeLootboxFindMultiplier: number;
+    prestigeBreedingChance: number;
+    prestigeHatchDurationMultiplier: number;
     skills: string[];
     skillPoints: number;
     variantSkillPointHundredths: number;
@@ -886,6 +897,8 @@ export const defaultPlayerData: Data = {
     prestigeLootboxRarityMultiplier: 1,
     prestigeLootboxRewardMultiplier: 1,
     prestigeLootboxFindMultiplier: 1,
+    prestigeBreedingChance: 0,
+    prestigeHatchDurationMultiplier: 1,
     skills: [],
     skillPoints: 0,
     variantSkillPointHundredths: 0,

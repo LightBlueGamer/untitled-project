@@ -5,11 +5,11 @@ import type { Server } from "node:http";
 vi.mock("../src/auth.js", () => ({ loadSession: vi.fn(async (cookie?: string) => cookie ? { id: "alice" } : null) }));
 vi.mock("../src/baseStorage.js", () => {
     class BaseError extends Error { constructor(message: string, public readonly status = 400) { super(message); } }
-    return { BaseError, getBase: vi.fn(async () => ({ base: {} })), transferBase: vi.fn(async () => {}), changeBaseBuilding: vi.fn(async () => {}), changeBaseBreeding: vi.fn(async () => {}) };
+    return { BaseError, getBase: vi.fn(async () => ({ base: {} })), transferBase: vi.fn(async () => {}), changeBaseBuilding: vi.fn(async () => {}), changeBaseBreeding: vi.fn(async () => {}), accelerateBaseEgg: vi.fn(async () => {}) };
 });
 
 import router from "../src/api/routes/base.js";
-import { changeBaseBreeding, changeBaseBuilding, transferBase } from "../src/baseStorage.js";
+import { accelerateBaseEgg, changeBaseBreeding, changeBaseBuilding, transferBase } from "../src/baseStorage.js";
 
 let server: Server;
 let url: string;
@@ -25,6 +25,15 @@ beforeAll(async () => {
 afterAll(async () => { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); });
 
 describe("base API", () => {
+    test("egg acceleration validates input, requires request protection, and uses the logged-in owner", async () => {
+        expect((await fetch(`${url}/egg`, { method: "POST" })).status).toBe(401);
+        expect((await fetch(`${url}/egg`, { method: "POST", headers: { Cookie: "session", "Content-Type": "application/json" }, body: "{}" })).status).toBe(400);
+        const headers = { Cookie: "session", "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" };
+        expect((await fetch(`${url}/egg`, { method: "POST", headers, body: JSON.stringify({ eggId: 1, itemKey: "hatch_crystal_common" }) })).status).toBe(400);
+        expect(accelerateBaseEgg).not.toHaveBeenCalled();
+        expect((await fetch(`${url}/egg`, { method: "POST", headers, body: JSON.stringify({ eggId: "1", itemKey: "hatch_crystal_common", user: "bob" }) })).status).toBe(200);
+        expect(accelerateBaseEgg).toHaveBeenCalledWith("alice", "1", "hatch_crystal_common");
+    });
     test("requires authentication and protects mutations", async () => {
         expect((await fetch(url)).status).toBe(401);
         expect((await fetch(`${url}/transfer`, { method: "POST", headers: { Cookie: "session", "Content-Type": "application/json" }, body: "{}" })).status).toBe(400);

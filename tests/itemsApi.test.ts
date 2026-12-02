@@ -70,8 +70,16 @@ describe("item API", () => {
             .toContain("Bonus effect: Increases Rare-or-better item weights by 1.1× for 30 minutes.");
         expect(data.items.find(item => item.key === "trail_rations").description)
             .toContain("Adds a 5% chance to find an extra item");
+        expect(data.items.find(item => item.key === "hatch_crystal_common")).toMatchObject({
+            category: ItemCategory.Consumable, canScavenge: true, recipe: [],
+            description: expect.stringContaining("Use on an egg in your base Hatchery"),
+        });
+        expect(data.items.find(item => item.key === "hatch_crystal_uncommon")).toMatchObject({
+            canScavenge: true,
+            recipe: expect.arrayContaining([{ key: "hatch_crystal_common", name: "Common Hatch Crystal", quantity: 2 }]),
+        });
         for (const item of data.items.filter(item => item.category === ItemCategory.Consumable)) {
-            expect(item.description).toContain("Bonus effect:");
+            expect(item.description).toContain(item.key.startsWith("hatch_crystal_") ? "Use on an egg in your base Hatchery" : "Bonus effect:");
             expect(item.description).not.toMatch(/scavengeRarity|extraFindChance/);
         }
         expect(data.items.find(item => item.key === "iron_ore").toolsWithBonus).toContain("Iron Pick");

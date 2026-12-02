@@ -179,12 +179,15 @@ test("hatchery assigns stored companions and prevents withdrawing an assigned pa
         "#baseMoneyCapacity": { textContent: "" }, "#baseItemCapacity": { textContent: "" },
         "#baseCompanionCapacity": { textContent: "" }, "#baseWalletBalance": { textContent: "" },
         "#baseStoredBalance": { textContent: "" }, "#baseBreedingMale": { value: "1" }, "#baseBreedingFemale": { value: "2" },
+        "#baseEggItem-3": { value: "hatch_crystal_common" },
     };
     const document = { querySelector: (selector: keyof typeof nodes) => nodes[selector], createElement: () => new Option() };
     let assigned = false;
+    let accelerated = false;
     const fetch = vi.fn(async (_url: string, options?: { method?: string; body?: string }) => {
         if (options?.method === "POST") {
-            assigned = true;
+            if (_url === "/api/base/egg") accelerated = true;
+            else assigned = true;
             return { ok: true, json: async () => ({}) };
         }
         return { ok: true, json: async () => ({
@@ -196,10 +199,16 @@ test("hatchery assigns stored companions and prevents withdrawing an assigned pa
             ] },
             buildingOptions: { hatchery: { name: "Hatchery", cost: 25000, minutes: 30, description: "Breeding" } },
             buildings: [{ slot: 1, kind: "hatchery", complete: true, readyAt: "2020-01-01T00:00:00Z" }],
-            breeding: { pair: assigned ? { maleId: "1", femaleId: "2", paused: false, nextAttemptAt: "2099-01-01T00:00:00Z" } : null, eggs: [] },
+            breeding: {
+                pair: assigned ? { maleId: "1", femaleId: "2", paused: false, nextAttemptAt: "2099-01-01T00:00:00Z" } : null,
+                eggs: accelerated ? [] : [{ id: "3", readyAt: "2099-01-01T00:00:00Z" }],
+                hatchItems: accelerated ? [] : [{ key: "hatch_crystal_common", name: "Common Hatch Crystal", hours: 1, quantity: 1 }],
+            },
         }) };
     });
+    const refreshProfile = vi.fn();
     const context = createContext({ document, fetch, window: {
+        refreshProfileAfterBaseTransfer: refreshProfile,
         clearTimeout: vi.fn(), setTimeout: vi.fn(), clearInterval: vi.fn(), setInterval: vi.fn(),
     } });
     runInContext(readFileSync("public/scripts/base.js", "utf8"), context);
@@ -213,6 +222,15 @@ test("hatchery assigns stored companions and prevents withdrawing an assigned pa
     expect(hatchery.innerHTML).toContain("Breeding pair");
     expect(forms["#baseWithdrawCompanion"].button.disabled).toBe(true);
     expect(nodes["#baseStatus"].textContent).toBe("Breeding pair assigned.");
+    expect(hatchery.innerHTML).toContain("Common Hatch Crystal");
+    const accelerate = { dataset: { breedingAction: "accelerate", eggId: "3" } };
+    await handlers.click({ target: { closest: () => accelerate } });
+    expect(fetch).toHaveBeenCalledWith("/api/base/egg", expect.objectContaining({
+        body: JSON.stringify({ eggId: "3", itemKey: "hatch_crystal_common" }),
+    }));
+    expect(hatchery.innerHTML).not.toContain('data-breeding-action="accelerate"');
+    expect(refreshProfile).toHaveBeenCalledOnce();
+    expect(nodes["#baseStatus"].textContent).toBe("Hatch Crystal used.");
 });
 
 test("breeding attempt countdown ticks, refreshes after an attempt, and stops when paused", async () => {

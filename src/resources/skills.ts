@@ -53,6 +53,9 @@ export enum SkillEffect {
     LootboxRarity = "lootboxRarity",
     LootboxReward = "lootboxReward",
     LootboxFind = "lootboxFind",
+    BreedingChance = "breedingChance",
+    HatchDuration = "hatchDuration",
+    BreedingPotential = "breedingPotential",
 }
 
 export enum EffectOperation {
@@ -504,6 +507,25 @@ const box_recovery: Skill = {
     operation: EffectOperation.Multiply, skill: amount => amount * 1.3,
 };
 
+const egg_luck: Skill = {
+    id: 41, name: "Egg Luck",
+    description: "Adds 5 percentage points to egg chance per 30-minute attempt for newly scheduled breeding.",
+    prerequisites: [scavenging_efficiency], cost: 3, effect: SkillEffect.BreedingChance,
+    operation: EffectOperation.Add, skill: amount => amount + 0.05,
+};
+const warm_nest: Skill = {
+    id: 42, name: "Warm Nest",
+    description: "Reduces incubation time for newly produced eggs by 10%.",
+    prerequisites: [egg_luck], cost: 4, effect: SkillEffect.HatchDuration,
+    operation: EffectOperation.Multiply, skill: amount => amount * 0.9,
+};
+const selective_breeding: Skill = {
+    id: 43, name: "Selective Breeding",
+    description: "Rolls each of the two non-inherited Potential stats twice, keeping the higher result. Inherited stats are unchanged.",
+    prerequisites: [egg_luck], cost: 5, effect: SkillEffect.BreedingPotential,
+    operation: EffectOperation.Add, skill: amount => amount + 1,
+};
+
 export function companionSkillMultiplier(keys: readonly string[], effect: SkillEffect.CompanionSpawn | SkillEffect.CompanionRarity): number {
     return keys.reduce((amount, key) => {
         const skill = getSkill(key);
@@ -546,6 +568,9 @@ export const skills = {
     box_fortune,
     box_treasures,
     box_recovery,
+    egg_luck,
+    warm_nest,
+    selective_breeding,
 };
 
 export function getSkill(key: string): Skill | undefined {

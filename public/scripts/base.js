@@ -70,6 +70,7 @@ function renderBaseHatchery() {
   baseHatcheryNode.classList.toggle('hidden', !active);
   if (!active) return;
   const { pair, eggs } = baseState.breeding;
+  const hatchItems = baseState.breeding.hatchItems ?? [];
   const companions = baseState.base.companions;
   const describe = copy => `${copy.name} · #${copy.id} · ${Object.entries(copy.potential).map(([name, value]) => `${name} ${value}`).join(', ')}`;
   const choice = gender => companions.filter(copy => copy.gender === gender).map(copy =>
@@ -91,8 +92,11 @@ function renderBaseHatchery() {
     <div class="base-hatchery-eggs"><strong>Eggs · ${eggs.length}/2</strong>
       ${eggs.length ? eggs.map((egg, index) => `<p>Egg ${index + 1} · ${new Date(egg.readyAt).getTime() <= Date.now() + baseClockOffset
         && companions.length >= baseState.limits.companions ? 'Ready — waiting for companion space'
-        : `<span data-base-countdown="egg" data-ready-at="${baseEscape(egg.readyAt)}" aria-live="off">${baseEscape(baseCountdown(egg.readyAt, 'egg'))}</span>`}</p>`).join('') : '<p>No eggs yet.</p>'}
-      <p>Eggs hatch automatically after 1–7 days when your base has room.</p>
+        : `<span data-base-countdown="egg" data-ready-at="${baseEscape(egg.readyAt)}" aria-live="off">${baseEscape(baseCountdown(egg.readyAt, 'egg'))}</span>`}</p>
+        ${Date.parse(egg.readyAt) > Date.now() + baseClockOffset && hatchItems.length
+          ? `<label>Hatch Crystal <select class="search" id="baseEggItem-${baseEscape(egg.id)}" ${disabled}>${hatchItems.map(item =>
+            `<option value="${baseEscape(item.key)}">${baseEscape(item.name)} · -${item.hours}h · ${item.quantity} owned</option>`).join('')}</select></label>
+            <button type="button" class="btn secondary-btn" data-breeding-action="accelerate" data-egg-id="${baseEscape(egg.id)}" ${disabled}>Use on egg ${index + 1}</button>` : ''}`).join('') : '<p>No eggs yet.</p>'}
       <button type="button" class="btn secondary-btn" data-breeding-action="refresh" ${disabled}>Refresh hatchery</button></div>`;
 }
 
@@ -212,6 +216,8 @@ baseHatcheryNode?.addEventListener('click', async event => {
   }
   const maleId = action === 'assign' ? document.querySelector('#baseBreedingMale').value : undefined;
   const femaleId = action === 'assign' ? document.querySelector('#baseBreedingFemale').value : undefined;
+  const eggId = action === 'accelerate' ? button.dataset.eggId : undefined;
+  const itemKey = action === 'accelerate' ? document.querySelector(`#baseEggItem-${eggId}`).value : undefined;
   if (action === 'assign' && (!maleId || !femaleId)) {
     baseStatus.textContent = 'Choose one male and one female companion.';
     return;
@@ -222,15 +228,16 @@ baseHatcheryNode?.addEventListener('click', async event => {
   renderBaseHatchery();
   let changed = false;
   try {
-    await baseRequest('/api/base/breeding', {
+    await baseRequest(action === 'accelerate' ? '/api/base/egg' : '/api/base/breeding', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      body: JSON.stringify({ action, maleId, femaleId })
+      body: JSON.stringify(action === 'accelerate' ? { eggId, itemKey } : { action, maleId, femaleId })
     });
     changed = true;
     await refreshBase();
-    baseStatus.textContent = action === 'assign' ? 'Breeding pair assigned.' : 'Breeding pair unassigned. Eggs will continue to hatch.';
+    if (action === 'accelerate') await window.refreshProfileAfterBaseTransfer?.();
+    baseStatus.textContent = action === 'accelerate' ? 'Hatch Crystal used.' : action === 'assign' ? 'Breeding pair assigned.' : 'Breeding pair unassigned. Eggs will continue to hatch.';
   } catch (error) {
-    baseStatus.textContent = changed ? `Breeding changed, but refresh failed: ${error.message}` : error.message;
+    baseStatus.textContent = changed ? `${action === 'accelerate' ? 'Hatch Crystal used' : 'Breeding changed'}, but refresh failed: ${error.message}` : error.message;
     try { await refreshBase(); } catch (refreshError) {
       baseState = null;
       baseStatus.textContent += ` Could not refresh: ${refreshError.message}`;

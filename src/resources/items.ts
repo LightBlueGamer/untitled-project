@@ -62,6 +62,7 @@ export class Item {
     readonly toolsWithBonus: Tool[];
     readonly blacklistTools: Tool[];
     consumableBonus?: ConsumableBonus;
+    hatchHours?: number;
 
     constructor(
         name: string,
@@ -88,7 +89,6 @@ export class Item {
 
 export class CraftableItem extends Item {
     readonly recipe: Recipe;
-    readonly canScavenge = false;
 
     constructor(
         name: string,
@@ -97,7 +97,8 @@ export class CraftableItem extends Item {
         category: ItemCategory,
         recipe: Recipe,
         toolsWithBonus: Tool[] = [],
-        blacklistTools: Tool[] = []
+        blacklistTools: Tool[] = [],
+        scavengeWeight = 0
     ) {
         super(
             name,
@@ -105,8 +106,8 @@ export class CraftableItem extends Item {
             CraftableItem.calculatePrice(recipe),
             rarity,
             category,
-            0,
-            false,
+            scavengeWeight,
+            scavengeWeight > 0,
             toolsWithBonus,
             blacklistTools
         );
@@ -573,10 +574,27 @@ for (const [key, tool] of Object.entries(tools)) {
     craftedItems[key] = tool;
 }
 
+export const hatchCrystals: Record<string, Item> = {};
+const hatchMaterials = ["pine_resin", "moonleaf", "amber_shard", "silver_ore", "sunstone", "echo_crystal", "worldglass"];
+for (const [index, rarity] of Object.values(Rarity).entries()) {
+    const hours = 2 ** index;
+    const name = `${rarity} Hatch Crystal`;
+    const description = `Use on an egg in your base Hatchery to remove ${hours} hour${hours === 1 ? "" : "s"} of remaining incubation.`;
+    const previous = Object.values(hatchCrystals)[index - 1];
+    const weight = scaleScavengeWeight(rarity, 10_000_000);
+    const crystal = previous
+        ? new CraftableItem(name, description, rarity, ItemCategory.Consumable,
+            new Map([[previous, 2], [scavengableItems[hatchMaterials[index]], 2]]), [], [], weight)
+        : new Item(name, description, 50, rarity, ItemCategory.Consumable, weight, true);
+    crystal.hatchHours = hours;
+    hatchCrystals[`hatch_crystal_${rarity.toLowerCase()}`] = crystal;
+}
+
 export const items: Record<string, Item> = {
     ...scavengableItems,
     ...craftedItems,
-    ...backpacks
+    ...backpacks,
+    ...hatchCrystals,
 };
 
 const consumableBonuses: Record<string, ConsumableBonus> = {

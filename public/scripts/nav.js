@@ -15,6 +15,7 @@ siteHeader.innerHTML = `
     <a id="compendiumTab" class="nav-link" href="/compendium">Compendium</a>
     <a id="storeTab" class="nav-link" href="/store">Store</a>
     <a id="wikiTab" class="nav-link" href="/wiki">Wiki</a>
+    <a id="changelogTab" class="nav-link" href="/changelog">Changelog</a>
     <div id="loggedInNav" class="logged-in-nav hidden">
       <a id="battleTab" class="nav-link" href="/battle">Arena</a>
       <a id="tradeTab" class="nav-link" href="/trade">Trade</a>
@@ -44,6 +45,7 @@ const navLinks = {
   battle: siteHeader.querySelector('#battleTab'),
   trade: siteHeader.querySelector('#tradeTab'),
   wiki: siteHeader.querySelector('#wikiTab'),
+  changelog: siteHeader.querySelector('#changelogTab'),
   admin: siteHeader.querySelector('#adminTab'),
   developer: siteHeader.querySelector('#developerTab')
 };
@@ -79,6 +81,8 @@ if (location.pathname === '/') {
   setNavCurrent('store');
 } else if (location.pathname.startsWith('/wiki')) {
   setNavCurrent('wiki');
+} else if (location.pathname.startsWith('/changelog')) {
+  setNavCurrent('changelog');
 } else if (location.pathname.startsWith('/developer')) {
   setNavCurrent('developer');
 } else if (location.pathname === '/admin' || location.pathname === '/admin.html' || location.pathname.startsWith('/admin/')) {

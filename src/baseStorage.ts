@@ -158,7 +158,12 @@ export async function getBase(user: string) {
             limits: state.limits,
             serverNow: new Date(state.now).toISOString(),
             buildingOptions: baseBuildings,
-            breeding,
+            breeding: {
+                ...breeding,
+                hatchItems: ownedItems.rows.filter(row => items[row.key]?.hatchHours).map(row => ({
+                    key: row.key, name: items[row.key].name, quantity: row.quantity, hours: items[row.key].hatchHours,
+                })),
+            },
             buildings: state.buildings.map(building => ({
                 slot: building.slot, kind: building.kind, readyAt: building.ready_at.toISOString(),
                 complete: building.ready_at.getTime() <= state.now,
@@ -237,6 +242,39 @@ export async function changeBaseBreeding(user: string, action: "assign" | "unass
             const deleted = await client.query("DELETE FROM base_breeding_pairs WHERE player_id=$1", [user]);
             if (!deleted.rowCount) throw new BaseError("There is no breeding pair to unassign.", 409);
         }
+        await client.query("COMMIT");
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally { client.release(); }
+}
+
+export async function accelerateBaseEgg(user: string, eggId: string, itemKey: string): Promise<void> {
+    const item = Object.hasOwn(items, itemKey) ? items[itemKey] : undefined;
+    if (!/^[1-9]\d*$/.test(eggId) || !item?.hatchHours) throw new BaseError("Choose an egg and a Hatch Crystal.");
+    const client = await getPool().connect();
+    try {
+        await client.query("BEGIN");
+        await lockPlayer(client, user);
+        const state = await loadBaseState(client, user);
+        await processBreeding(client, user, state.now);
+        const egg = (await client.query<{ ready_at: Date }>(
+            "SELECT ready_at FROM base_eggs WHERE id::text=$1 AND player_id=$2", [eggId, user],
+        )).rows[0];
+        if (!egg) throw new BaseError("That egg is no longer in your Hatchery. Refresh your base.", 409);
+        if (egg.ready_at.getTime() <= state.now) throw new BaseError("That egg is already ready; it needs companion space, not a Hatch Crystal.", 409);
+        const inventory = (await client.query<{ quantity: number }>(
+            "SELECT quantity FROM player_items WHERE player_id=$1 AND item_key=$2 FOR UPDATE", [user, itemKey],
+        )).rows[0];
+        if (!inventory) throw new BaseError("You do not have that Hatch Crystal in your inventory.", 409);
+        if (inventory.quantity === 1) {
+            await client.query("DELETE FROM player_items WHERE player_id=$1 AND item_key=$2", [user, itemKey]);
+        } else {
+            await client.query("UPDATE player_items SET quantity=quantity-1 WHERE player_id=$1 AND item_key=$2", [user, itemKey]);
+        }
+        await client.query("UPDATE base_eggs SET ready_at=$3 WHERE id::text=$1 AND player_id=$2",
+            [eggId, user, new Date(Math.max(state.now, egg.ready_at.getTime() - item.hatchHours * 60 * 60_000))]);
+        await processBreeding(client, user, state.now);
         await client.query("COMMIT");
     } catch (error) {
         await client.query("ROLLBACK");

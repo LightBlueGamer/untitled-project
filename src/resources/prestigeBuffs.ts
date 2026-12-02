@@ -284,4 +284,9 @@ export const PrestigeBuffs: PrestigeBuff[] = [
         description: "Permanently increases item and companion lootbox reward weights by 20% relative to boosts.",
         buff: player => player.addPrestigeLootboxBonus("find", .2),
     },
+    {
+        id: 36, weight: 2000, name: "Hatchery Keeper",
+        description: "Permanently adds 5 percentage points to egg chance (capped at 100%) and multiplies new egg incubation time by 0.9. Applies to newly scheduled breeding and newly produced eggs.",
+        buff: player => player.addPrestigeBreedingBonus(),
+    },
 ];
