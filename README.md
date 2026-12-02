@@ -25,6 +25,33 @@ companion removes that copy from equipment or its team. Companion identity
 and traits are preserved. Finish or forfeit an active battle before storing
 companions. Rebuild and restart both the API and bot services.
 
+The level 1 lodge has two building plots; each building can be built once, and
+costs are paid from the base vault. Bank ($20,000, 30 minutes) earns 1% of the
+vault balance every 24 hours after construction, including while offline.
+Earnings are rounded down daily, compound, and are limited by vault capacity;
+they are applied when the base is next accessed or changed. Storage ($12,000,
+10 minutes) adds 20 item slots, Vault ($15,000, 15 minutes) adds $10,000,
+and Barn ($18,000, 20 minutes) adds two companion slots. Hatchery ($25,000,
+30 minutes) enables breeding. Bonuses start when construction finishes.
+Buildings and unfinished construction can be removed without a refund;
+removal is blocked if stored assets exceed the remaining base capacity.
+
+In a completed Hatchery, assign one male and one female of the same species
+from base storage. Parents stay in the base and cannot be withdrawn until
+unassigned. Every 30 minutes there is a 25% chance of an egg; breeding pauses
+when both egg slots are full and resumes when an egg hatches. Eggs hatch
+automatically into base storage after a random 24–168 hours, or wait until
+there is companion space. Eggs keep hatching after the pair is unassigned;
+remove the pair and hatch all eggs before demolishing the Hatchery.
+
+An offspring inherits three distinct Potential stats, each randomly chosen
+from either parent, and rolls the other two normally. Gender follows the usual
+species odds. Only parental variants can appear: a single variant parent gives
+half its normal wild chance, and two parents of the same variant double it.
+Different variant parents each give half their variant's normal chance.
+Breeding and hatching continue while offline; the API processes them in the
+background and whenever the base is accessed.
+
 ## Robbery
 
 Use `/rob user` to attempt to take money from another player's wallet; base

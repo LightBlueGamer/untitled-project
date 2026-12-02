@@ -1032,6 +1032,106 @@ tbody tr.current-player {
     color: var(--gold2);
 }
 
+.base-buildings {
+    margin-bottom: 18px;
+}
+
+.base-buildings-heading h4 {
+    margin: 4px 0;
+}
+
+.base-buildings-heading p {
+    margin: 0 0 12px;
+    color: var(--muted);
+}
+
+.base-buildings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 12px;
+}
+
+.base-building-slot {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid color-mix(in srgb, var(--gold) 28%, var(--line));
+    border-radius: 14px;
+    background: linear-gradient(145deg, var(--panel2), var(--panel));
+}
+
+.base-building-slot h5,
+.base-building-slot p {
+    margin: 0;
+}
+
+.base-building-slot h5 {
+    font-size: 17px;
+}
+
+.base-building-slot p,
+.base-building-balance {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.base-building-slot .base-building-status {
+    color: var(--gold2);
+}
+
+.base-building-slot label {
+    display: grid;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.base-building-slot select {
+    width: 100%;
+    min-width: 0;
+}
+
+.base-hatchery {
+    margin-bottom: 18px;
+}
+
+.base-hatchery-pair,
+.base-hatchery-eggs {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.base-hatchery p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.base-hatchery-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 10px;
+}
+
+.base-hatchery-choices label {
+    display: grid;
+    gap: 5px;
+}
+
+.base-hatchery-choices select {
+    width: 100%;
+    min-width: 0;
+}
+
+.base-hatchery-pair button {
+    justify-self: start;
+}
+
 .base-storage-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));

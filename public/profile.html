@@ -155,13 +155,20 @@
                   <path d="M141 195h78M130 205h100" stroke="#d7bd93" stroke-width="5" stroke-linecap="round"/>
                 </svg>
               </div>
-              <div class="base-town-caption"><span class="eyebrow">Home sweet home</span><strong>Town hall</strong><span>Your storage, all under one roof</span></div>
+              <div class="base-town-caption"><span class="eyebrow">Home sweet home</span><strong>Adventurer's lodge</strong><span>Your storage, all under one roof</span></div>
               <div class="base-capacities" aria-label="Base storage capacity">
                 <div><span>Vault</span><strong id="baseMoneyCapacity">—</strong></div>
                 <div><span>Storeroom</span><strong id="baseItemCapacity">—</strong></div>
                 <div><span>Companions</span><strong id="baseCompanionCapacity">—</strong></div>
               </div>
             </div>
+            <section class="base-buildings" aria-labelledby="baseBuildingsHeading">
+              <div class="base-buildings-heading">
+                <div><div class="eyebrow">Make this place your own</div><h4 id="baseBuildingsHeading">Building plots</h4><p>Choose two buildings for your level 1 lodge. Construction is paid from your base vault.</p></div>
+              </div>
+              <div id="baseBuildings" class="base-buildings-grid" aria-live="polite"></div>
+            </section>
+            <section id="baseHatchery" class="base-storage-card base-hatchery hidden" aria-label="Hatchery"></section>
             <div class="base-storage-grid">
               <section class="base-storage-card">
                 <div class="base-card-heading"><span class="base-card-icon" aria-hidden="true">◈</span><div><h4>Money vault</h4><p>Move money between your wallet and base.</p></div></div>

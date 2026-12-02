@@ -5,11 +5,11 @@ import type { Server } from "node:http";
 vi.mock("../src/auth.js", () => ({ loadSession: vi.fn(async (cookie?: string) => cookie ? { id: "alice" } : null) }));
 vi.mock("../src/baseStorage.js", () => {
     class BaseError extends Error { constructor(message: string, public readonly status = 400) { super(message); } }
-    return { BaseError, getBase: vi.fn(async () => ({ base: {} })), transferBase: vi.fn(async () => {}) };
+    return { BaseError, getBase: vi.fn(async () => ({ base: {} })), transferBase: vi.fn(async () => {}), changeBaseBuilding: vi.fn(async () => {}), changeBaseBreeding: vi.fn(async () => {}) };
 });
 
 import router from "../src/api/routes/base.js";
-import { transferBase } from "../src/baseStorage.js";
+import { changeBaseBreeding, changeBaseBuilding, transferBase } from "../src/baseStorage.js";
 
 let server: Server;
 let url: string;
@@ -36,5 +36,18 @@ describe("base API", () => {
         const input = { direction: "deposit", kind: "money", key: "", quantity: 1 };
         expect((await fetch(`${url}/transfer`, { method: "POST", headers, body: JSON.stringify({ ...input, user: "bob" }) })).status).toBe(200);
         expect(transferBase).toHaveBeenCalledWith("alice", input);
+    });
+    test("protects building actions and uses the authenticated owner", async () => {
+        expect((await fetch(`${url}/building`, { method: "POST", headers: { Cookie: "session", "Content-Type": "application/json" }, body: "{}" })).status).toBe(400);
+        const headers = { Cookie: "session", "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" };
+        expect((await fetch(`${url}/building`, { method: "POST", headers, body: JSON.stringify({ action: "build", slot: "1", kind: "bank" }) })).status).toBe(400);
+        expect((await fetch(`${url}/building`, { method: "POST", headers, body: JSON.stringify({ action: "build", slot: 1, kind: "bank", user: "bob" }) })).status).toBe(200);
+        expect(changeBaseBuilding).toHaveBeenCalledWith("alice", "build", 1, "bank");
+    });
+    test("validates breeding requests and uses the authenticated owner", async () => {
+        const headers = { Cookie: "session", "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" };
+        expect((await fetch(`${url}/breeding`, { method: "POST", headers, body: JSON.stringify({ action: "assign", maleId: 1, femaleId: "2" }) })).status).toBe(400);
+        expect((await fetch(`${url}/breeding`, { method: "POST", headers, body: JSON.stringify({ action: "assign", maleId: "1", femaleId: "2", user: "bob" }) })).status).toBe(200);
+        expect(changeBaseBreeding).toHaveBeenCalledWith("alice", "assign", "1", "2");
     });
 });
