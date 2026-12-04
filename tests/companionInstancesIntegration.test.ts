@@ -12,7 +12,9 @@ vi.mock("../src/database.js", () => ({
 }));
 
 import { initializeCompanionStorage, obtainCompanion, loseCompanion, equipCompanion, unequipCompanion, createCompanionEncounter, setEncounterMessage, catchCompanionEncounter } from "../src/companionStorage.js";
-import { getCompanionInstances, getProfileCompanionInstances, initializeCompanionInstances, renameCompanionInstance } from "../src/companionInstances.js";
+import { getCompanionCollectionGroups, getCompanionInstances, getProfileCompanionInstances, initializeCompanionInstances, markCompanionInstancesSeen, renameCompanionInstance } from "../src/companionInstances.js";
+import { initializeTradeStorage } from "../src/tradeStorage.js";
+import { getBase, initializeBaseStorage } from "../src/baseStorage.js";
 import { auctionAccount, auctionDetail, bidAuction, claimAuction, createAuction, endAuction, initializeAuctionStorage } from "../src/auctionStorage.js";
 import { changeCompanionTeam } from "../src/teamStorage.js";
 import { initializeItemStorage } from "../src/itemStorage.js";
@@ -68,6 +70,7 @@ describe.skipIf(!databaseUrl)("individual companion migration", () => {
     test("migrates inventory, distinct team slots and escrow once, even on concurrent initialization", async () => {
         await Promise.all([initializeCompanionInstances(), initializeCompanionInstances()]);
         const inventory = await getCompanionInstances("owner");
+        expect((await mocks.pool!.query("SELECT count(*)::int AS count FROM companion_instances WHERE is_new")).rows[0].count).toBe(0);
         expect(inventory).toHaveLength(5);
         expect(new Set(inventory.map(copy => copy.id)).size).toBe(5);
         for (const copy of inventory) {
@@ -132,6 +135,7 @@ describe.skipIf(!databaseUrl)("individual companion migration", () => {
         const copies = (await getCompanionInstances("owner")).filter(copy => copy.key === "coinling");
         expect(copies).toHaveLength(3);
         expect(new Set(copies.map(copy => copy.id)).size).toBe(3);
+        await mocks.pool!.query("UPDATE companion_instances SET is_new=FALSE WHERE id=$1", [copies[1].id]);
         expect(await renameCompanionInstance("owner", copies[1].id, "Lucky")).toBe(true);
         copies[1] = (await getCompanionInstances("owner")).find(copy => copy.id === copies[1].id)!;
         expect(copies[1].nickname).toBe("Lucky");
@@ -146,6 +150,7 @@ describe.skipIf(!databaseUrl)("individual companion migration", () => {
         const claim = (await auctionAccount("buyer")).claims.find(entry => entry.auction_id === auction.id);
         if (!claim) throw new Error("Missing new auction claim");
         await claimAuction(claim.id, "buyer");
+        expect((await mocks.pool!.query("SELECT is_new FROM companion_instances WHERE id=$1", [copies[1].id])).rows[0].is_new).toBe(true);
         expect((await getCompanionInstances("buyer")).find(copy => copy.id === copies[1].id)).toEqual(copies[1]);
         expect(await renameCompanionInstance("owner", copies[1].id, "Changed")).toBe(false);
         expect((await getCompanionInstances("owner")).find(copy => copy.id === copies[0].id)).toEqual(copies[0]);
@@ -195,6 +200,32 @@ describe.skipIf(!databaseUrl)("individual companion migration", () => {
         expect(await getCompanionInstances("owner")).toEqual(before);
         expect(await catchCompanionEncounter(encounter, "channel", "failed-message", "owner", "Owner")).toBe("mossprout");
         expect(await getCompanionInstances("owner")).toHaveLength(before.length + 1);
+    });
+
+    test("tracks new catches and base hatchlings, acknowledges exact owned copies, and preserves markers through migration", async () => {
+        await initializeTradeStorage();
+        await initializeBaseStorage();
+        await mocks.pool!.query("INSERT INTO players (id,data) VALUES ('notifications','{}'),('notification-other','{}')");
+        await obtainCompanion("notifications", "mossprout");
+        await obtainCompanion("notification-other", "mossprout");
+        await mocks.pool!.query(`INSERT INTO base_eggs (player_id,companion_key,gender,hp,dmg,def,spd,crit,ready_at)
+            VALUES ('notifications','mossprout','F',1,2,3,4,5,clock_timestamp()-interval '1 minute')`);
+        await getBase("notifications");
+        const copies = await getProfileCompanionInstances("notifications", true);
+        expect(copies).toHaveLength(2);
+        expect(copies.every(copy => copy.isNew)).toBe(true);
+        expect(copies.filter(copy => copy.inBase)).toHaveLength(1);
+        expect(await getCompanionCollectionGroups("notifications")).toEqual([
+            { key: "mossprout", quantity: 2, baseQuantity: 1, newCount: 2 },
+        ]);
+        const other = (await getCompanionInstances("notification-other"))[0];
+        await obtainCompanion("notifications", "mossprout");
+        const seen = await markCompanionInstancesSeen("notifications", [...copies.map(copy => copy.id), other.id]);
+        expect(seen.sort()).toEqual(copies.map(copy => copy.id).sort());
+        await initializeCompanionInstances();
+        expect((await getCompanionCollectionGroups("notifications"))[0].newCount).toBe(1);
+        expect((await getCompanionCollectionGroups("notification-other"))[0].newCount).toBe(1);
+        expect((await getProfileCompanionInstances("notifications")).some(copy => "isNew" in copy || "inBase" in copy)).toBe(false);
     });
 
     test("highlights only the selected equipped copy and preserves selection through stale saves and transfers", async () => {

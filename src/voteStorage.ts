@@ -1,5 +1,6 @@
 import { getPool } from "./database.js";
 import { voteBoost, voteMilestones, voteStreakWindowMs } from "./resources/votes.js";
+import type { PoolClient } from "pg";
 
 export interface VoteEvent {
     id: string;
@@ -106,10 +107,10 @@ export async function getVoteStatus(playerId: string): Promise<VoteStatus | null
     return result.rows[0] ?? null;
 }
 
-export async function getVoteMultiplier(playerId: string): Promise<number> {
-    const result = await getPool().query<{ multiplier: number }>(
-        "SELECT boost_multiplier AS multiplier FROM player_votes WHERE player_id = $1 AND boost_expires_at > now()",
-        [playerId],
-    );
+export async function getVoteMultiplier(playerId: string, client?: PoolClient): Promise<number> {
+    const sql = "SELECT boost_multiplier AS multiplier FROM player_votes WHERE player_id = $1 AND boost_expires_at > now()";
+    const result = client
+        ? await client.query<{ multiplier: number }>(sql, [playerId])
+        : await getPool().query<{ multiplier: number }>(sql, [playerId]);
     return result.rows[0]?.multiplier ?? 1;
 }

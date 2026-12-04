@@ -4,10 +4,35 @@ import Player from "../../classes/Player.js";
 import { getCompanionCirculation } from "../../companionStorage.js";
 import { companionCirculationDivisor, companionIdentity, companionPotentialStats, companionSelectionWeights, companionVariants, companions, getCompanion } from "../../resources/companions.js";
 import { rarityWeights } from "../../resources/rarities.js";
-import { getProfileCompanionInstances, renameCompanionInstance } from "../../companionInstances.js";
+import { getCompanionCollectionGroups, getProfileCompanionInstances, markCompanionInstancesSeen, renameCompanionInstance } from "../../companionInstances.js";
 import { companionAnimationData, companionImageUrl } from "../../resources/companionImages.js";
 
 const router = Router();
+
+router.get("/notifications", async (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    const user = await loadSession(request.headers.cookie);
+    if (!user) { response.status(401).json({ error: "Login required." }); return; }
+    response.json({ groups: await getCompanionCollectionGroups(user.id) });
+});
+
+router.post("/seen", async (request, response, next) => {
+    response.setHeader("Cache-Control", "no-store");
+    const user = await loadSession(request.headers.cookie);
+    if (!user) { response.status(401).json({ error: "Login required." }); return; }
+    if (!request.is("application/json") || request.get("X-Requested-With") !== "XMLHttpRequest") {
+        response.status(400).json({ error: "Invalid request." }); return;
+    }
+    response.locals.userId = user.id;
+    next();
+}, json({ limit: "32kb" }), async (request, response) => {
+    const ids: unknown = request.body?.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 500 ||
+        !ids.every(id => typeof id === "string" && /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n)) {
+        response.status(400).json({ error: "Choose up to 500 valid companion IDs." }); return;
+    }
+    response.json({ seenIds: await markCompanionInstancesSeen(response.locals.userId, ids) });
+});
 
 router.get("/image/:key", async (request, response) => {
     response.vary("Accept");
@@ -107,8 +132,12 @@ router.get("/player/:id", async (request, response) => {
         return;
     }
     response.setHeader("Cache-Control", "no-store");
+    const user = await loadSession(request.headers.cookie);
+    const inventory: readonly { key: string; quantity: number; newCount?: number; baseQuantity?: number }[] = user?.id === request.params.id
+        ? await getCompanionCollectionGroups(user.id) : player.companions;
     response.json({
-        companions: player.companions.map(({ key, quantity }) => {
+        companions: inventory.map(entry => {
+            const { key, quantity } = entry;
             const companion = getCompanion(key);
             const imageUrl = companionImageUrl(key);
             return {
@@ -116,6 +145,7 @@ router.get("/player/:id", async (request, response) => {
                 effect: companion?.description ?? null,
                 stats: companion?.stats ?? null,
                 equipped: player.equippedCompanions.includes(key),
+                ...(entry.newCount !== undefined ? { newCount: entry.newCount, baseQuantity: entry.baseQuantity } : {}),
                 ...(imageUrl ? { imageUrl } : {}),
             };
         }),
@@ -129,7 +159,11 @@ router.get("/player/:id/instances", async (request, response) => {
         return;
     }
     response.setHeader("Cache-Control", "no-store");
-    response.json({ companions: (await getProfileCompanionInstances(request.params.id)).map(copy => {
+    const user = await loadSession(request.headers.cookie);
+    const copies = user?.id === request.params.id
+        ? await getProfileCompanionInstances(request.params.id, true)
+        : await getProfileCompanionInstances(request.params.id);
+    response.json({ companions: copies.map(copy => {
         const companion = getCompanion(copy.key);
         const imageUrl = companionImageUrl(copy.key, copy.gender);
         return { ...copy, name: copy.nickname ?? companion?.name ?? null, speciesName: companion?.name ?? null, rarity: companion?.rarity ?? null,

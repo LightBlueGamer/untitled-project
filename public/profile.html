@@ -41,7 +41,7 @@
         </div>
         <div class="profile-tabs" role="tablist" aria-label="Profile sections">
           <button id="profileTab-overview" type="button" role="tab" aria-controls="profilePanel-overview" aria-selected="true">Overview</button>
-          <button id="profileTab-companions" type="button" role="tab" aria-controls="profilePanel-companions" aria-selected="false" tabindex="-1">Companions</button>
+          <button id="profileTab-companions" type="button" role="tab" aria-controls="profilePanel-companions" aria-selected="false" tabindex="-1">Companions <span id="profileCompanionNewBadge" class="companion-tab-notification hidden" aria-hidden="true"></span></button>
           <button id="profileTab-team" type="button" role="tab" aria-controls="profilePanel-team" aria-selected="false" tabindex="-1">Team</button>
           <button id="profileTab-skills" type="button" role="tab" aria-controls="profilePanel-skills" aria-selected="false" tabindex="-1">Skill tree</button>
           <button id="profileTab-items" type="button" role="tab" aria-controls="profilePanel-items" aria-selected="false" tabindex="-1">Items</button>
@@ -73,7 +73,7 @@
             </section>
         </section>
         <section id="profilePanel-companions" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-companions" tabindex="0">
-          <div class="profile-section-heading"><div><div class="eyebrow">Your collection</div><h3 id="profileCompanionsHeading">Companions</h3><p>Select a companion group to view individual copies, Potential and equipment.</p></div></div>
+          <div class="profile-section-heading"><div><div class="eyebrow">Your collection</div><h3 id="profileCompanionsHeading">Companions</h3><p>Select a group to view individual copies, including companions in your base. New copies stay marked until you view them and leave the page.</p></div><button id="refreshProfileCompanions" class="btn secondary-btn" type="button">Refresh</button></div>
           <div class="profile-companion-filters">
             <input id="profileCompanionSearch" class="search" type="search" placeholder="Search by name" aria-label="Search companions by name">
             <div id="profileCompanionSort" class="profile-companion-sort" role="group" aria-label="Sort companions">
@@ -84,6 +84,7 @@
               <button type="button" class="sort-button" data-sort="CRIT" aria-label="Sort by Crit" aria-pressed="false">Crit <span class="sort-arrow" aria-hidden="true">↕</span></button>
             </div>
           </div>
+          <p id="profileCompanionNewStatus" role="status" aria-live="polite"></p>
           <p id="profileCompanionEquipmentStatus" role="status" aria-live="polite"></p>
           <div id="profileCompanionEquipmentConfirm" aria-live="polite"></div>
           <p id="profileCompanionTeamStatus" role="status" aria-live="polite"></p>

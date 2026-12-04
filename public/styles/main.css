@@ -832,47 +832,92 @@ body:before {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    padding: 6px 10px;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    padding: 14px;
     border-top: 1px solid var(--line);
 }
 
-.page-number {
-    display: grid;
+.pagination-controls,
+.page-jump {
+    display: flex;
+    align-items: center;
     gap: 4px;
-    color: var(--text);
-    text-align: center;
-    font:
-        14px Arial,
-        sans-serif;
 }
 
-.page-number span {
+.pagination-summary {
     color: var(--muted);
-    font-size: 12px;
+    font: 12px system-ui, sans-serif;
 }
 
 .page-button {
-    border: 1px solid #9f7835;
-    background: linear-gradient(#dba74e, #9b662b);
-    color: #1b1210;
-    padding: 6px 10px;
-    border-radius: 8px;
-    font:
-        bold 13px Arial,
-        sans-serif;
-    box-shadow: 0 2px 0 #58371b;
+    min-width: 32px;
+    min-height: 36px;
+    padding: 6px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: 600 14px system-ui, sans-serif;
     cursor: pointer;
 }
 
 .page-button:hover:not(:disabled) {
-    filter: brightness(1.15);
-    transform: translateY(-1px);
+    color: var(--gold);
+}
+
+.page-button[aria-current="page"] {
+    color: var(--text);
+    border-bottom-color: var(--gold);
 }
 
 .page-button:disabled {
-    opacity: 0.5;
+    opacity: 0.4;
     cursor: not-allowed;
+}
+
+.page-arrow {
+    font-size: 22px;
+}
+
+.pagination-ellipsis {
+    color: var(--muted);
+    padding: 0 4px;
+}
+
+.page-jump {
+    gap: 8px;
+    color: var(--text);
+    font: 600 13px system-ui, sans-serif;
+}
+
+.page-jump input,
+.page-go {
+    min-height: 36px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    color: var(--text);
+    background: var(--panel2);
+    font: 14px system-ui, sans-serif;
+}
+
+.page-jump input {
+    width: 70px;
+    padding: 6px 8px;
+}
+
+.page-go {
+    padding: 6px 12px;
+    cursor: pointer;
+}
+
+.page-go:hover {
+    border-color: var(--gold);
+}
+
+.pagination :is(button, input):focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
 }
 
 table {
@@ -1439,6 +1484,40 @@ tbody tr.current-player {
 .companion-team-badge {
     color: #102538;
     background: #74c9ff;
+}
+
+.companion-new-badge,
+.companion-base-badge {
+    display: inline-block;
+    justify-self: start;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font: bold 12px Arial, sans-serif;
+}
+
+.companion-new-badge {
+    color: #102d21;
+    background: #85e7af;
+}
+
+.companion-base-badge {
+    color: var(--text);
+    background: var(--panel2);
+}
+
+.companion-tab-notification {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: #85e7af;
+    vertical-align: middle;
+}
+
+.profile-companion-list .profile-collection-card.companion-new {
+    outline: 2px solid #85e7af;
+    outline-offset: -2px;
 }
 
 .profile-companion-pagination {
@@ -3700,8 +3779,7 @@ a {
     box-shadow: inset 0 1px #ffffff0b, var(--shadow);
 }
 
-.btn,
-.page-button {
+.btn {
     padding: 10px 15px;
     border: 1px solid #dfb97f;
     border-radius: 10px;

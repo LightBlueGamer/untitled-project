@@ -8,6 +8,9 @@ let logFilter = null;
 let logTimer = null;
 let logGeneration = 0;
 let logPending = 0;
+let statusTimer = null;
+let statusGeneration = 0;
+let statusPending = false;
 const jsonEditors = new Map();
 
 function parseJsonTree(source) {
@@ -235,7 +238,12 @@ function requireConnection() {
 }
 function setConnectionStatus(active, message) {
     connected = active;
-    if (!active) stopLiveLogs();
+    if (!active) {
+        stopLiveLogs();
+        stopStatus();
+        clearStatus();
+        $("monitor-message").textContent = "Connect to view bot and container status.";
+    }
     $("connection-label").textContent = active ? "Connected" : "Not connected";
     $("connection-dot").classList.toggle("offline", !active);
     $("status").textContent = message;
@@ -291,6 +299,7 @@ async function connect() {
         if (connected) $("table-status").textContent = `Database unavailable: ${error.message}. Logs are still accessible.`;
     }
     if (connected && !$("logs").hidden) void loadLogs(true, $("live").checked);
+    if (connected && !$("monitor").hidden) void loadStatus();
 }
 function resetTable() {
     $("row-table").querySelector("thead").replaceChildren();
@@ -513,6 +522,89 @@ async function loadLogs(reset, tail = false, background = false) {
         if (started) logPending--;
     }
 }
+function stopStatus() {
+    statusGeneration++;
+    if (statusTimer !== null) window.clearTimeout(statusTimer);
+    statusTimer = null;
+}
+function clearStatus() {
+    for (const id of ["bot-uptime", "bot-ready", "bot-guilds", "bot-humans"]) $(id).textContent = "Unavailable";
+    $("member-status").textContent = "";
+    $("container-rows").replaceChildren();
+}
+function formatUptime(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    return `${Math.floor(minutes / 1440)}d ${Math.floor(minutes / 60) % 24}h ${minutes % 60}m ${Math.floor(seconds) % 60}s`;
+}
+function formatBytes(bytes) {
+    if (bytes === null) return "Unavailable";
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let index = 0;
+    while (bytes >= 1024 && index < units.length - 1) { bytes /= 1024; index++; }
+    return `${bytes.toFixed(index ? 1 : 0)} ${units[index]}`;
+}
+function renderStatus(result) {
+    clearStatus();
+    const summary = result.summary.value;
+    if (summary) {
+        $("bot-uptime").textContent = formatUptime(summary.bot.uptimeSeconds);
+        $("bot-ready").textContent = summary.bot.ready ? "Online" : "Reconnecting";
+        $("bot-guilds").textContent = String(summary.bot.guildCount);
+        $("bot-humans").textContent = summary.members.value === null ? "Unavailable" : String(summary.members.value);
+        $("member-status").textContent = summary.members.error ||
+            `Human members deduplicated across servers; counts updated ${new Date(summary.members.updatedAt).toLocaleString()}.`;
+    }
+    for (const container of result.containers) {
+        const row = document.createElement("tr");
+        const disk = [
+            `Layer: ${formatBytes(container.writableBytes)}`,
+            ...container.mounts.map(mount => `${mount.destination}: ${mount.error ? `Unavailable (${mount.error})` : formatBytes(mount.bytes)}`),
+        ].join("\n");
+        for (const value of [
+            `${container.service}\n${container.name}`, container.state,
+            container.error ?? container.cpu ?? "Unavailable",
+            container.memory ? `${container.memory} (${container.memoryPercent})` : "Unavailable",
+            "Unavailable", disk, container.diskIO ?? "Unavailable",
+        ]) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.append(cell);
+        }
+        if (container.error) row.title = container.error;
+        $("container-rows").append(row);
+    }
+    $("monitor-message").textContent = `${result.summary.error ? `Bot statistics unavailable: ${result.summary.error} ` : ""}Container snapshot: ${new Date(result.sampledAt).toLocaleString()}.`;
+}
+function scheduleStatus() {
+    if (statusTimer !== null || !connected || $("monitor").hidden || document.hidden) return;
+    statusTimer = window.setTimeout(() => {
+        statusTimer = null;
+        if (busy || statusPending) scheduleStatus();
+        else void loadStatus();
+    }, 15_000);
+}
+async function loadStatus() {
+    if (statusPending || busy) { scheduleStatus(); return; }
+    if (statusTimer !== null) window.clearTimeout(statusTimer);
+    statusTimer = null;
+    const generation = statusGeneration;
+    statusPending = true;
+    try {
+        requireConnection();
+        $("monitor-message").textContent = "Loading status...";
+        const result = await window.admin.request(connection(), { action: "bot-status" });
+        if (generation !== statusGeneration) return;
+        renderStatus(result);
+        scheduleStatus();
+    } catch (error) {
+        if (generation !== statusGeneration) return;
+        clearStatus();
+        $("monitor-message").textContent = `Could not load status: ${error.message}. Automatic updates stopped; use Refresh to retry.`;
+    } finally {
+        statusPending = false;
+    }
+}
+$("refresh-status").addEventListener("click", () => void loadStatus());
 $("connect").addEventListener("click", connect);
 $("tables").addEventListener("change", () => {
     if (!discardChanges()) {
@@ -551,24 +643,27 @@ $("live").addEventListener("change", () => {
         $("log-status").textContent = "Live updates paused.";
     }
 });
-for (const tab of ["database", "logs"]) {
+for (const tab of ["database", "logs", "monitor"]) {
     $(`${tab}-tab`).addEventListener("click", () => {
-        for (const name of ["database", "logs"]) {
+        for (const name of ["database", "logs", "monitor"]) {
             $(name).hidden = name !== tab;
             $(`${name}-tab`).setAttribute("aria-pressed", String(name === tab));
         }
-        $("current-view").textContent = tab === "database" ? "Database" : "Logs";
-        $("page-title").textContent = tab === "database" ? "Database explorer" : "Log viewer";
-        $("page-description").textContent = tab === "database" ? "Browse and safely edit your stored data." : "Explore output from all services in one place.";
-        if (tab === "database") stopLiveLogs();
+        const titles = { database: ["Database", "Database explorer", "Browse and safely edit your stored data."], logs: ["Logs", "Log viewer", "Explore output from all services in one place."], monitor: ["Status", "Bot and container status", "Monitor Discord activity and Docker resource usage."] };
+        [$("current-view").textContent, $("page-title").textContent, $("page-description").textContent] = titles[tab];
+        if (tab !== "logs") stopLiveLogs();
         else if (connected && logFilter === null) void loadLogs(true, $("live").checked);
         else scheduleLiveLogs();
+        stopStatus();
+        if (tab === "monitor" && connected) void loadStatus();
     });
 }
 document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopLiveLogs();
     else if (connected && !$("logs").hidden && logFilter === null) void loadLogs(true, $("live").checked);
     else scheduleLiveLogs();
+    if (document.hidden) stopStatus();
+    else if (connected && !$("monitor").hidden) void loadStatus();
 });
 for (const field of ["host", "user", "port", "directory"]) {
     $(field).addEventListener("input", () => setConnectionStatus(false, "Connection changed; reconnect."));

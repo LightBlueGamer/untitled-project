@@ -187,6 +187,7 @@ async function refreshBase() {
     scheduleBaseCompletion();
   }
   updateBaseButtons();
+  await window.refreshProfileCompanionNotifications?.();
 }
 
 window.loadProfileBase = async () => {

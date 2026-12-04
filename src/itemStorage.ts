@@ -4,6 +4,7 @@ import { Backpack, BackpackUpgrade, backpacks, CraftableItem, describeConsumable
 import { Rarity, raritySelectionWeights } from "./resources/rarities.js";
 import type { PoolClient } from "pg";
 import { getRecipePinState, lockRecipePinState, pinnedIngredientKeys, recipeIngredients } from "./recipePins.js";
+import { getVoteMultiplier } from "./voteStorage.js";
 
 export const scavengeCooldownMs = 5 * 60 * 1000;
 
@@ -416,7 +417,10 @@ export async function scavengeForPlayer(
              DO UPDATE SET quantity = player_items.quantity + EXCLUDED.quantity`,
             [playerId, key, quantity],
         );
-        const { experienceAwarded, progression } = player.addScavengeExperience(scavengeExperience(item, quantity));
+        const voteMultiplier = await getVoteMultiplier(playerId, client);
+        const { experienceAwarded, progression } = player.addScavengeExperience(
+            scavengeExperience(item, quantity), voteMultiplier,
+        );
         await player.save(client);
         const nextScavengeAt = new Date(now + getScavengeCooldownMs(player));
         await client.query(

@@ -59,6 +59,13 @@ Visit [your profile](https://prestigious.mot-dnd.org/profile) to:
 Other players' profiles are read-only. Use `/profile` to inspect a player or
 `/leaderboard` to browse the global, prestige-first rankings.
 
+Newly acquired companions highlight the **Companions** tab, their species group,
+and their individual copies. New copies appear first, including hatchlings still
+in your base (marked **In base**). Open a group to inspect them; markers remain
+while you view that page and clear for the copies you viewed when you leave.
+Unviewed copies stay marked across reloads. New arrivals are checked every
+15 seconds while your profile is visible; **Refresh** checks the collection now.
+
 The website's Compendium lets you search companions and items, compare variants,
 inspect circulation and approximate chances, and look up recipes. Use
 `/compendium` for the same lookups from Discord.
@@ -417,7 +424,8 @@ Ordinary casino payout boosts do not apply to this mode.
 ## Voting rewards
 
 Use `/vote` to see your Top.gg voting link and current streak. Each verified
-vote awards a **Vote Crate** and a temporary bonus to rewarded chat XP and money.
+vote awards a **Vote Crate**, a temporary XP bonus for chat and scavenging, and a
+temporary money bonus for rewarded chat messages.
 
 - Vote within 24 hours of your previous vote to extend the streak.
 - The chat boost starts at **+1% for one hour**. Longer streaks improve its
@@ -450,6 +458,25 @@ Optional server leveling is separate from global character progression:
 
 The bot needs permission to grant configured roles and must outrank them and
 their recipients. Roles already earned are not removed when progress resets.
+
+## Desktop administration status
+
+The SSH admin desktop app's **Status** page shows bot uptime, Discord connection,
+server count, and unique human members deduplicated across servers (not just
+registered players). It lists every container in the connected Compose project,
+including the bot, API, PostgreSQL, Redis, and stopped services.
+
+CPU, RAM usage/limit, writable-layer disk size, mounted-directory disk usage, and
+cumulative disk read/write I/O refresh every 15 seconds while the page is visible.
+Shared mounts are shown for each container using them and must not be summed.
+Images and Docker's own logs are excluded. Mount measurements require `du` inside
+running containers; unsupported or inaccessible metrics are explicitly unavailable.
+GPU usage is unavailable because Docker stats has no per-container GPU metric
+and the supplied Compose setup does not expose GPUs.
+
+Rebuild and restart the server services to enable the bot's uptime heartbeat,
+and update the desktop app. Use the same trusted SSH key/agent and host key as
+the database and log views. If a refresh fails, use **Refresh** to retry.
 
 ## Optional Windows Discord presence
 

@@ -134,4 +134,14 @@ describe("scavenging", () => {
             .addScavengeExperience(100);
         expect(both.experienceAwarded).toBe(168);
     });
+
+    test("stacks general XP bonuses from skills, prestige, companions, and votes", () => {
+        const player = new Player("Test", "4", {
+            skills: ["experience_gain_1", "experience_multiplier_1"],
+            prestigeExperienceFlat: 10,
+            experienceMultiplier: 1.1,
+            equippedCompanion: "solmane",
+        });
+        expect(player.addScavengeExperience(100, 1.5).experienceAwarded).toBe(284);
+    });
 });

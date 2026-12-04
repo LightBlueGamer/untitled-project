@@ -310,7 +310,10 @@ async function deliver(client: PoolClient, asset: TradeAsset, recipient: string)
             WHERE id=$1 AND COALESCE((data->>'balance')::numeric,0)+$2<=9007199254740991 RETURNING id`, [recipient, asset.quantity]);
         if (!result.rowCount) return false;
     } else if (asset.kind === "companion") {
-        const moved = await client.query("UPDATE companion_instances SET player_id=$1,trade_asset_id=NULL WHERE trade_asset_id=$2 RETURNING id", [recipient, asset.id]);
+        const moved = await client.query(
+            "UPDATE companion_instances SET player_id=$1,trade_asset_id=NULL,is_new=is_new OR $1<>$3 WHERE trade_asset_id=$2 RETURNING id",
+            [recipient, asset.id, asset.owner_id],
+        );
         if (moved.rowCount !== 1) throw new Error("Companion trade escrow records are inconsistent");
         await client.query(`INSERT INTO player_companions (player_id,companion_key,quantity) VALUES ($1,$2,1)
             ON CONFLICT (player_id,companion_key) DO UPDATE SET quantity=player_companions.quantity+1`, [recipient, asset.key]);

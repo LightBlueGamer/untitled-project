@@ -4,12 +4,27 @@ import { getHumanMemberIds, publishWebsiteDiscordStats } from "../siteStats.js";
 import { startDiscordDuelUpdates } from "../companionDuels.js";
 import { startGuildRewardWorker } from "../guildRewardWorker.js";
 import { startDiscordTradeUpdates } from "../tradeUpdates.js";
+import { getCache } from "../../database.js";
+import { botHeartbeatKey } from "../../adminStatus.js";
 
 export default {
     name: "clientReady",
     once: true,
     async execute(client: Client) {
         if (!client.user) return console.error(`No client user was found.`);
+        const publishHeartbeat = async () => {
+            await getCache().set(botHeartbeatKey, JSON.stringify({
+                updatedAt: new Date().toISOString(),
+                uptimeSeconds: process.uptime(),
+                ready: client.isReady(),
+                guildCount: client.guilds.cache.size,
+            }), { EX: 30 });
+        };
+        const heartbeat = () => {
+            void publishHeartbeat().catch(error => console.error("Failed to publish bot heartbeat:", error));
+        };
+        heartbeat();
+        setInterval(heartbeat, 10_000).unref();
         startDiscordDuelUpdates(client);
         startDiscordTradeUpdates(client);
         startGuildRewardWorker(client);

@@ -69,7 +69,7 @@ export enum EffectOperation {
 const experience_gain_1: Skill = {
     id: 1,
     name: "Experience Gain I",
-    description: "Gives a bonus 10 experience every time you gain experience",
+    description: "Gives a bonus 10 XP every time you gain XP",
     prerequisites: [],
     cost: 1,
     effect: SkillEffect.Experience,
@@ -82,7 +82,7 @@ const experience_gain_1: Skill = {
 const experience_gain_2: Skill = {
     id: 2,
     name: "Experience Gain II",
-    description: "Gives another bonus 15 experience every time you gain experience",
+    description: "Gives another bonus 15 XP every time you gain XP",
     prerequisites: [experience_gain_1],
     cost: 2,
     effect: SkillEffect.Experience,
@@ -95,7 +95,7 @@ const experience_gain_2: Skill = {
 const experience_multiplier_1: Skill = {
     id: 3,
     name: "Experience Multiplier I",
-    description: "Increases experience points gained (1.25x)",
+    description: "Increases XP gained from every XP gain (1.25x)",
     prerequisites: [experience_gain_1],
     cost: 2,
     effect: SkillEffect.Experience,
@@ -108,7 +108,7 @@ const experience_multiplier_1: Skill = {
 const experience_multiplier_2: Skill = {
     id: 4,
     name: "Experience Multiplier II",
-    description: "Further Increases experience points gained (1.5x)",
+    description: "Further increases XP gained from every XP gain (1.5x)",
     prerequisites: [experience_multiplier_1],
     cost: 4,
     effect: SkillEffect.Experience,
@@ -306,7 +306,7 @@ const scholars_fortune: Skill = {
 const insightful_discovery: Skill = {
     id: 18,
     name: "Insightful Discovery",
-    description: "Each rewarded message grants 20% extra XP based on its regular XP reward after additive and multiplier skills, with a 1 in 500 chance to discover an extra skill point. The bot announces discoveries.",
+    description: "Adds 20% extra XP to every XP gain. On each rewarded message, there is also a 1 in 500 chance to discover an extra skill point, announced by the bot.",
     prerequisites: [inspiration, skill_gain_1],
     cost: 4,
     effect: SkillEffect.Skill,
@@ -331,7 +331,7 @@ const golden_breakthrough: Skill = {
 
 const deep_focus: Skill = {
     id: 20, name: "Deep Focus",
-    description: "Adds 15% of the regular XP reward on every rewarded message.",
+    description: "Adds 15% of the regular XP reward to every XP gain.",
     prerequisites: [insightful_discovery], cost: 6, effect: SkillEffect.Experience,
     operation: EffectOperation.Message,
     messageReward: ({ regularExperience }) => ({ experience: regularExperience * 0.15 }),
@@ -339,7 +339,7 @@ const deep_focus: Skill = {
 
 const steady_study: Skill = {
     id: 21, name: "Steady Study",
-    description: "Adds 12 XP to the regular reward on each rewarded message.",
+    description: "Adds 12 XP to every XP gain.",
     prerequisites: [inspiration], cost: 5, effect: SkillEffect.Experience,
     operation: EffectOperation.Add, skill: amount => amount + 12,
 };

@@ -28,6 +28,9 @@ let profileCompanionInstances = null;
 let profileCompanionInstancePage = 0;
 let companionRenamePending = false;
 let companionBasePending = false;
+let companionNotificationTimer = null;
+let companionNotificationPending = false;
+const viewedNewCompanions = new Map();
 
 if (isProfilePage) {
   window.addEventListener('message', event => {
@@ -345,6 +348,7 @@ function renderProfileVotes(votes) {
 function selectProfileTab(tab, focus = false, remember = false) {
   if (!profileTabs.includes(tab) || (tab === 'settings' && currentUser?.id !== profileId)) return;
   const previous = profileTab;
+  if (previous === 'companions' && tab !== 'companions') void acknowledgeViewedCompanions();
   profileTab = tab;
   if (remember && profileId) {
     try {
@@ -361,6 +365,7 @@ function selectProfileTab(tab, focus = false, remember = false) {
     $(`#profilePanel-${name}`).classList.toggle('hidden', !active);
   }
   if (focus) $(`#profileTab-${tab}`).focus();
+  if (tab === 'companions') renderProfileCompanions();
   if (tab === 'boosts' && profileId) void loadProfileBoosts(profileId);
   if (tab === 'team' && profileId) void loadProfileTeam(profileId);
   if (tab === 'base' && profileId && currentUser?.id === profileId) {
@@ -384,6 +389,13 @@ async function loadProfile(id, fresh = false) {
   profileCompanions = null;
   profileCompanionInstances = null;
   if (profileId !== id) {
+    void acknowledgeViewedCompanions();
+    viewedNewCompanions.clear();
+    window.clearTimeout(companionNotificationTimer);
+    companionNotificationTimer = null;
+    $('#profileCompanionNewStatus').textContent = '';
+    $('#profileCompanionNewBadge').classList.add('hidden');
+    $('#profileTab-companions').classList.remove('has-new-companions');
     equipmentProfileVersion++;
     boostRequest++;
     teamRequest++;
@@ -1054,12 +1066,15 @@ async function loadProfileCompanions(id, request) {
     const data = await response.json();
     if (profileId !== id || request !== companionRequest) return;
     profileCompanions = data.companions;
+    profileCompanionInstances = null;
+    updateCompanionNewBadge();
     if (profileCompanionGroup && profileCompanions.some(copy => copy.key === profileCompanionGroup)) {
       await loadProfileCompanionInstances(id, request);
     } else {
       profileCompanionGroup = null;
       renderProfileCompanions();
     }
+    scheduleCompanionNotifications();
   } catch (error) {
     if (profileId === id && request === companionRequest) {
       profileCompanions = null;
@@ -1067,6 +1082,88 @@ async function loadProfileCompanions(id, request) {
     }
   }
 }
+
+function updateCompanionNewBadge() {
+  const count = currentUser?.id === profileId
+    ? (profileCompanions ?? []).reduce((total, group) => total + (group.newCount ?? 0), 0) : 0;
+  $('#profileCompanionNewBadge').classList.toggle('hidden', !count);
+  $('#profileTab-companions').classList.toggle('has-new-companions', count > 0);
+  $('#profileTab-companions').setAttribute('aria-label', count ? `Companions, ${count} new` : 'Companions');
+  $('#profileTab-companions').setAttribute('title', count ? `${count} new companion${count === 1 ? '' : 's'}` : 'Companions');
+}
+
+async function acknowledgeViewedCompanions(keepalive = false) {
+  const id = profileId;
+  if (currentUser?.id !== id || !viewedNewCompanions.size) return;
+  const viewed = new Map(viewedNewCompanions);
+  const ids = [...viewed.keys()];
+  try {
+    for (let offset = 0; offset < ids.length; offset += 500) {
+      const response = await fetch('/api/companions/seen', {
+        method: 'POST', keepalive,
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ ids: ids.slice(offset, offset + 500) }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+      if (!Array.isArray(result.seenIds)) throw new Error('Invalid seen-companion response.');
+      if (profileId !== id) continue;
+      for (const seenId of result.seenIds) {
+        const group = profileCompanions?.find(entry => entry.key === viewed.get(seenId));
+        if (group) group.newCount = Math.max(0, (group.newCount ?? 0) - 1);
+        const copy = profileCompanionInstances?.find(entry => entry.id === seenId);
+        if (copy) copy.isNew = false;
+      }
+      for (const seenId of ids.slice(offset, offset + 500)) viewedNewCompanions.delete(seenId);
+      updateCompanionNewBadge();
+      renderProfileCompanions();
+      $('#profileCompanionNewStatus').textContent = '';
+    }
+  } catch (error) {
+    console.error('Could not mark viewed companions as seen:', error);
+    if (profileId === id) $('#profileCompanionNewStatus').textContent = `Could not clear new-companion markers. ${error.message} They will remain marked until you leave the page again.`;
+  }
+}
+
+function scheduleCompanionNotifications() {
+  if (!isProfilePage || companionNotificationTimer !== null || !profileId ||
+      currentUser?.id !== profileId || document.hidden) return;
+  companionNotificationTimer = window.setTimeout(() => {
+    companionNotificationTimer = null;
+    void refreshCompanionNotifications();
+  }, 15_000);
+}
+
+async function refreshCompanionNotifications() {
+  if (companionNotificationPending || !profileCompanions || currentUser?.id !== profileId || document.hidden) {
+    scheduleCompanionNotifications();
+    return;
+  }
+  const id = profileId;
+  const version = companionRequest;
+  companionNotificationPending = true;
+  try {
+    const response = await fetch('/api/companions/notifications', { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    const data = await response.json();
+    if (!Array.isArray(data.groups)) throw new Error('Invalid companion notifications.');
+    if (profileId !== id || companionRequest !== version) return;
+    const snapshot = groups => JSON.stringify(groups.map(group => [
+      group.key, group.quantity, group.baseQuantity ?? 0, group.newCount ?? 0,
+    ]));
+    if (snapshot(data.groups) !== snapshot(profileCompanions)) {
+      await loadProfileCompanions(id, ++companionRequest);
+    }
+    $('#profileCompanionNewStatus').textContent = '';
+  } catch (error) {
+    if (profileId === id) $('#profileCompanionNewStatus').textContent = `Could not check for new companions. ${error.message}`;
+  } finally {
+    companionNotificationPending = false;
+    scheduleCompanionNotifications();
+  }
+}
+
+window.refreshProfileCompanionNotifications = refreshCompanionNotifications;
 
 function renderProfileCompanions() {
   if (!profileCompanions) return;
@@ -1089,6 +1186,7 @@ function renderProfileCompanions() {
       return (left - right) * direction;
     });
   }
+  companions.sort((a, b) => Number((b.newCount ?? 0) > 0) - Number((a.newCount ?? 0) > 0));
   const pages = Math.ceil(companions.length / profileCompanionPageSize);
   profileCompanionPage = Math.max(0, Math.min(profileCompanionPage, pages - 1));
   const page = companions.slice(profileCompanionPage * profileCompanionPageSize, (profileCompanionPage + 1) * profileCompanionPageSize);
@@ -1098,11 +1196,13 @@ function renderProfileCompanions() {
         const label = `<button type="button" class="profile-collection-name profile-companion-open"
           data-companion-group="${esc(companion.key)}" aria-label="View ${name} companions" title="${name}">${name}</button>`;
         const rarity = String(companion.rarity ?? '').toLowerCase();
-        return `<li class="profile-collection-card profile-companion-summary${companion.imageUrl ? ' has-image' : ''} rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
+        const isNew = currentUser?.id === profileId && companion.newCount > 0;
+        return `<li class="profile-collection-card profile-companion-summary${companion.imageUrl ? ' has-image' : ''} rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}${isNew ? ' companion-new' : ''}">
           ${companionPortrait(companion.imageUrl)}
           ${label}
+          ${isNew ? `<span class="companion-new-badge">${fmt(companion.newCount)} new</span>` : ''}
           <span class="profile-collection-kind" title="${esc(companion.rarity ?? 'Retired')}">${esc(companion.rarity ?? 'Retired')}</span>
-          <span class="profile-collection-count" title="${fmt(companion.quantity)} owned${companion.equipped ? ' · Equipped' : ''}">${fmt(companion.quantity)} owned${companion.equipped ? ' · Equipped' : ''}</span>
+          <span class="profile-collection-count" title="${fmt(companion.quantity)} owned${companion.equipped ? ' · Equipped' : ''}">${fmt(companion.quantity)} owned${companion.equipped ? ' · Equipped' : ''}${companion.baseQuantity ? ` · ${fmt(companion.baseQuantity)} in base` : ''}</span>
         </li>`;
       }).join('')}</ul>
         ${pages > 1 ? `<nav class="profile-companion-pagination" aria-label="Companion pages">
@@ -1147,20 +1247,29 @@ function renderProfileCompanionInstances() {
     if (!Number.isFinite(left) || !Number.isFinite(right)) return Number(Number.isFinite(right)) - Number(Number.isFinite(left));
     return (left - right) * direction;
   });
+  if (currentUser?.id === profileId) copies.sort((a, b) => Number(Boolean(b.isNew)) - Number(Boolean(a.isNew)));
   const pages = Math.max(1, Math.ceil(copies.length / profileCompanionPageSize));
   profileCompanionInstancePage = Math.max(0, Math.min(profileCompanionInstancePage, pages - 1));
   const page = copies.slice(profileCompanionInstancePage * profileCompanionPageSize, (profileCompanionInstancePage + 1) * profileCompanionPageSize);
+  if (currentUser?.id === profileId && profileTab === 'companions') {
+    for (const copy of page) {
+      if (copy.isNew) viewedNewCompanions.set(copy.id, copy.key);
+    }
+  }
   $('#profileCompanions').innerHTML = `<div class="profile-companion-detail-heading">
     <button type="button" class="btn secondary-btn" data-companion-back>Back to collection</button>
     <h4>${esc(group?.name ?? `${profileCompanionGroup} (retired)`)} · ${fmt(copies.length)} owned</h4></div>
     <ul class="profile-collection-list profile-companion-list">${page.map(copy => {
       const rarity = String(copy.rarity ?? '').toLowerCase();
       const name = copy.name ?? `${copy.key} (retired)`;
-      return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}${copy.equipped ? ' companion-equipped' : ''}${copy.teamSlot ? ' companion-on-team' : ''}">
+      const isNew = currentUser?.id === profileId && copy.isNew;
+      return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}${copy.equipped ? ' companion-equipped' : ''}${copy.teamSlot ? ' companion-on-team' : ''}${isNew ? ' companion-new' : ''}">
         ${companionPortrait(copy.imageUrl)}
         <div class="profile-companion-card-heading">
         <span class="profile-collection-name">${esc(name)} #${esc(copy.id)}</span>
-        ${copy.equipped || copy.teamSlot ? `<div class="profile-companion-badges">
+        ${copy.equipped || copy.teamSlot || isNew || copy.inBase ? `<div class="profile-companion-badges">
+          ${isNew ? '<span class="companion-new-badge">New</span>' : ''}
+          ${copy.inBase ? '<span class="companion-base-badge">In base</span>' : ''}
           ${copy.equipped ? '<span class="companion-equipped-badge">Equipped</span>' : ''}
           ${copy.teamSlot ? `<span class="companion-team-badge">Team slot ${esc(copy.teamSlot)}</span>` : ''}
         </div>` : ''}
@@ -1172,7 +1281,8 @@ function renderProfileCompanionInstances() {
           ${copy.effect ? `<p class="profile-collection-effect"><strong>When equipped:</strong> ${esc(copy.effect)}</p>` : ''}
           ${copy.speciesName ? `<a href="/companion?key=${encodeURIComponent(copy.key)}">Species guide</a>` : ''}
         </details>
-        ${currentUser?.id === profileId ? `<div class="profile-companion-actions">
+        ${currentUser?.id === profileId && copy.inBase ? '<button type="button" class="btn secondary-btn" data-companion-open-base>Open base to withdraw</button>' : ''}
+        ${currentUser?.id === profileId && !copy.inBase ? `<div class="profile-companion-actions">
           ${copy.speciesName ? equipmentControl('companion', copy.key, name, copy.equipped, copy.id) : ''}
           <button type="button" class="btn secondary-btn profile-team-button" data-team-companion="${esc(copy.key)}" data-team-instance="${esc(copy.id)}" ${copy.teamSlot ? 'disabled' : ''}>${copy.teamSlot ? 'On team' : 'Add to team'}</button>
           <button type="button" class="btn secondary-btn" data-base-companion="${esc(copy.id)}" data-base-assigned="${Boolean(copy.equipped || copy.teamSlot)}">Send to base</button>
@@ -1294,7 +1404,9 @@ async function loadProfileTeam(id) {
     if (own) {
       const inventoryResponse = await fetch(`/api/companions/player/${encodeURIComponent(id)}`, { cache: 'no-store' });
       if (!inventoryResponse.ok) throw new Error(`Could not load your companions (${inventoryResponse.status})`);
-      inventory = (await inventoryResponse.json()).companions;
+      inventory = (await inventoryResponse.json()).companions.map(companion => ({
+        ...companion, quantity: companion.quantity - (companion.baseQuantity ?? 0),
+      }));
     }
     if (profileId !== id || request !== teamRequest) return;
     const counts = new Map();
@@ -1456,17 +1568,23 @@ if (!isProfilePage) {
     const group = event.target.closest('button[data-companion-group]');
     const back = event.target.closest('button[data-companion-back]');
     if (back) {
+      void acknowledgeViewedCompanions();
       $('#profileCompanionEquipmentConfirm').replaceChildren();
       profileCompanionGroup = null;
       renderProfileCompanions();
       return;
     }
     if (group) {
+      if (profileCompanionGroup && profileCompanionGroup !== group.dataset.companionGroup) void acknowledgeViewedCompanions();
       $('#profileCompanionEquipmentConfirm').replaceChildren();
       profileCompanionGroup = group.dataset.companionGroup;
       profileCompanionInstancePage = 0;
       if (profileCompanionInstances) renderProfileCompanions();
       else void loadProfileCompanionInstances(profileId, companionRequest);
+      return;
+    }
+    if (event.target.closest('button[data-companion-open-base]')) {
+      selectProfileTab('base', false, true);
       return;
     }
     const button = event.target.closest('button[data-companion-page]');
@@ -1476,11 +1594,21 @@ if (!isProfilePage) {
     renderProfileCompanions();
   });
   $('#profileCompanionSearch').addEventListener('input', () => {
+    void acknowledgeViewedCompanions();
     profileCompanionGroup = null;
     profileCompanionPage = 0;
     profileCompanionInstancePage = 0;
     renderProfileCompanions();
   });
+  $('#refreshProfileCompanions').addEventListener('click', () => {
+    if (profileId) void loadProfileCompanions(profileId, ++companionRequest);
+  });
+  document.addEventListener('visibilitychange', () => {
+    window.clearTimeout(companionNotificationTimer);
+    companionNotificationTimer = null;
+    if (!document.hidden) void refreshCompanionNotifications();
+  });
+  window.addEventListener('pagehide', () => void acknowledgeViewedCompanions(true));
   $('#profileCompanionSort').querySelectorAll('.sort-button').forEach(button => {
     button.addEventListener('click', () => {
       const key = button.dataset.sort;
@@ -1613,43 +1741,60 @@ function renderPagination(totalPages, totalPlayers) {
 
   const firstPlayer = (currentPage - 1) * PLAYERS_PER_PAGE + 1;
   const lastPlayer = Math.min(currentPage * PLAYERS_PER_PAGE, totalPlayers);
+  const middleStart = Math.max(2, Math.min(currentPage - 1, totalPages - 3));
+  const middleEnd = Math.min(totalPages - 1, middleStart + 2);
+  const pages = [1];
+  for (let page = middleStart; page <= middleEnd; page++) pages.push(page);
+  if (totalPages > 1) pages.push(totalPages);
+  const pageButtons = pages.map((page, index) => `
+    ${index > 0 && page - pages[index - 1] > 1 ? '<span class="pagination-ellipsis" aria-hidden="true">…</span>' : ''}
+    <button type="button" class="page-button page-index" data-page="${page}"
+      aria-label="Page ${page}" ${page === currentPage ? 'aria-current="page"' : ''}>${page}</button>
+  `).join('');
 
   pagination.innerHTML = `
-    <button
-      type="button"
-      class="page-button"
-      id="previousPage"
-      ${currentPage === 1 ? 'disabled' : ''}
-    >
-      Previous
-    </button>
-
-    <span class="page-number">
-      Showing ${firstPlayer}–${lastPlayer} of ${totalPlayers}
-      <span>Page ${currentPage} of ${totalPages}</span>
-    </span>
-
-    <button
-      type="button"
-      class="page-button"
-      id="nextPage"
-      ${currentPage === totalPages ? 'disabled' : ''}
-    >
-      Next
-    </button>
+    <div class="pagination-controls">
+      <button type="button" class="page-button page-arrow" id="previousPage"
+        aria-label="Previous page" ${currentPage === 1 ? 'disabled' : ''}>‹</button>
+      ${pageButtons}
+      <button type="button" class="page-button page-arrow" id="nextPage"
+        aria-label="Next page" ${currentPage === totalPages ? 'disabled' : ''}>›</button>
+    </div>
+    <form class="page-jump" id="pageJumpForm">
+      <label for="pageJumpInput">Page</label>
+      <input id="pageJumpInput" type="number" min="1" max="${totalPages}" step="1"
+        value="${currentPage}" required>
+      <button type="submit" class="page-go">Go</button>
+    </form>
+    <span class="pagination-summary">Showing ${firstPlayer}–${lastPlayer} of ${totalPlayers}</span>
   `;
+
+  const goToPage = page => {
+    currentPage = page;
+    renderPlayers();
+    pagination.querySelector('[aria-current="page"]')?.focus();
+  };
+
+  pagination.querySelectorAll('[data-page]').forEach(button => {
+    button.addEventListener('click', () => goToPage(Number(button.dataset.page)));
+  });
 
   $('#previousPage').addEventListener('click', () => {
     if (currentPage > 1) {
-      currentPage -= 1;
-      renderPlayers();
+      goToPage(currentPage - 1);
     }
   });
 
   $('#nextPage').addEventListener('click', () => {
     if (currentPage < totalPages) {
-      currentPage += 1;
-      renderPlayers();
+      goToPage(currentPage + 1);
     }
+  });
+
+  $('#pageJumpForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const input = $('#pageJumpInput');
+    if (!input.reportValidity()) return;
+    goToPage(Number(input.value));
   });
 }

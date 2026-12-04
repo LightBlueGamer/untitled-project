@@ -299,7 +299,8 @@ export async function claimAuction(id: string, user: string) {
             await client.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,$2,$3) ON CONFLICT (player_id,item_key) DO UPDATE SET quantity=player_items.quantity+EXCLUDED.quantity", [user, asset.key, asset.quantity]);
         } else if (asset.kind === "companion") {
             const moved = await client.query(
-                `UPDATE companion_instances SET player_id=$1, auction_id=NULL
+                `UPDATE companion_instances SET player_id=$1, auction_id=NULL,
+                    is_new=is_new OR $1<>(SELECT seller_id FROM auctions WHERE id=$2)
                  WHERE auction_id=$2 AND companion_key=$3 RETURNING id`, [user, result.rows[0].auction_id, asset.key],
             );
             if (moved.rowCount !== asset.quantity) throw new Error("Companion auction claim records are inconsistent");

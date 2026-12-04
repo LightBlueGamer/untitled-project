@@ -112,11 +112,16 @@ export default class Player {
         this.data.experience = value;
     }
 
-    public addExperience(amount: number): ExperienceResult {
+    public addExperience(amount: number, skillsAlreadyApplied = false): ExperienceResult {
         this.assertPositiveAmount(amount);
+        const adjustedAmount = skillsAlreadyApplied
+            ? Math.max(1, Math.floor(amount))
+            : Math.max(1, Math.floor(this.applyPassiveExperienceSkills(
+                this.applySkills(amount, SkillEffect.Experience),
+            )));
         const previousLevel = this.data.level;
-        this.data.experience += amount;
-        this.data.totalExperience += amount;
+        this.data.experience += adjustedAmount;
+        this.data.totalExperience += adjustedAmount;
         while (this.data.experience >= this.xpForNextLevel(this.data.level)) {
             this.data.experience -= this.xpForNextLevel(this.data.level);
             this.data.level += 1;
@@ -155,16 +160,18 @@ export default class Player {
         };
     }
 
-    public addScavengeExperience(baseExperience: number): { experienceAwarded: number; progression: ExperienceResult } {
+    public addScavengeExperience(baseExperience: number, voteMultiplier = 1): { experienceAwarded: number; progression: ExperienceResult } {
+        if (!Number.isFinite(voteMultiplier) || voteMultiplier < 1) throw new Error("Invalid vote multiplier");
         this.requireSkillSnapshot = true;
+        const regularExperience = this.applySkills(
+            this.applySkills(baseExperience + this.data.prestigeExperienceFlat, SkillEffect.ScavengeExperience),
+            SkillEffect.Experience,
+        );
         const experienceAwarded = Math.max(1, Math.floor(applyCompanionBonuses(
-            this.applySkills(
-                this.applySkills(baseExperience + this.data.prestigeExperienceFlat, SkillEffect.ScavengeExperience),
-                SkillEffect.Experience,
-            ) * this.experienceMultiplier,
+            this.applyPassiveExperienceSkills(regularExperience) * this.experienceMultiplier,
             "experience", this.activeCompanions,
-        )));
-        return { experienceAwarded, progression: this.addExperience(experienceAwarded) };
+        ) * voteMultiplier));
+        return { experienceAwarded, progression: this.addExperience(experienceAwarded, true) };
     }
 
     private messageReward(base: number, reward: "experience" | "balance"): number {
@@ -263,7 +270,7 @@ export default class Player {
         }
 
         const experienceAwarded = Math.floor(experience * voteMultiplier);
-        const xpResult = this.addExperience(experienceAwarded);
+        const xpResult = this.addExperience(experienceAwarded, true);
         const balanceAwarded = Math.floor(balance * voteMultiplier);
         this.addBalance(balanceAwarded);
         this.data.skillPoints += bonusSkillPoints;
@@ -568,6 +575,13 @@ export default class Player {
             result = skill.skill(result);
         }
 
+        return result;
+    }
+
+    private applyPassiveExperienceSkills(amount: number): number {
+        let result = amount;
+        if (this.skills.includes("deep_focus")) result += amount * 0.15;
+        if (this.skills.includes("insightful_discovery")) result += amount * 0.20;
         return result;
     }
 

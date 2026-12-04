@@ -22,11 +22,26 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
     });
     afterAll(async () => { if (db) await db.disconnect(); });
 
+    test("returning a previously seen companion from cancelled escrow does not mark it new again", async () => {
+        const { obtainCompanion } = await import("../src/companionStorage.js");
+        await obtainCompanion(ids[2], "coinling");
+        const instance = (await db.pool.query("SELECT id::text FROM companion_instances WHERE player_id=$1", [ids[2]])).rows[0].id;
+        await db.pool.query("UPDATE companion_instances SET is_new=FALSE WHERE id::text=$1", [instance]);
+        const id = await trades.createTrade(ids[2], ids[1]);
+        await trades.acceptTrade(ids[1], id);
+        await trades.addTradeAsset(ids[2], id, (await trades.getTrade(ids[2], id)).revision,
+            { kind: "companion", key: instance, quantity: 1 });
+        await trades.cancelTrade(ids[2], id);
+        expect((await db.pool.query("SELECT player_id,is_new FROM companion_instances WHERE id::text=$1", [instance])).rows[0])
+            .toEqual({ player_id: ids[2], is_new: false });
+    });
+
     test("reserves assets, resets readiness on edits, completes atomically and preserves companion identity", async () => {
         const id = await trades.createTrade(ids[0], ids[1]);
         await expect(trades.acceptTrade(ids[0], id)).rejects.toThrow("invited player");
         await trades.acceptTrade(ids[1], id);
         const instance = (await db.pool.query("SELECT id::text FROM companion_instances WHERE player_id=$1", [ids[0]])).rows[0].id;
+        await db.pool.query("UPDATE companion_instances SET is_new=FALSE WHERE id::text=$1", [instance]);
         const { getCompanionCirculation } = await import("../src/companionStorage.js");
         const circulation = (await getCompanionCirculation()).find(entry => entry.key === "sootsqueak")?.quantity;
         const box = (await db.pool.query("SELECT id::text FROM player_lootboxes WHERE player_id=$1", [ids[0]])).rows[0].id;
@@ -55,6 +70,7 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
         expect((await trades.getTrade(ids[0], id)).status).toBe("completed");
         expect((await trades.listTrades(ids[0])).trades.some(trade => trade.id === id)).toBe(false);
         expect((await db.pool.query("SELECT player_id FROM companion_instances WHERE id::text=$1", [instance])).rows[0].player_id).toBe(ids[1]);
+        expect((await db.pool.query("SELECT is_new FROM companion_instances WHERE id::text=$1", [instance])).rows[0].is_new).toBe(true);
         expect((await getCompanionCirculation()).find(entry => entry.key === "sootsqueak")?.quantity).toBe(circulation);
         expect((await db.pool.query("SELECT data->>'balance' AS balance FROM players WHERE id=$1", [ids[1]])).rows[0].balance).toBe("1200");
         expect((await db.pool.query("SELECT count(*)::int AS n FROM player_lootboxes WHERE player_id=$1", [ids[1]])).rows[0].n).toBe(1);

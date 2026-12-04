@@ -34,8 +34,8 @@ export async function createCompanionInstance(
     const traits = traitsFor(key);
     const { HP, DMG, DEF, SPD, CRIT } = traits.potential;
     const row = await client.query<InstanceRow>(
-        `INSERT INTO companion_instances (companion_key, player_id, auction_id, gender, hp, dmg, def, spd, crit)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${companionInstanceColumns}`,
+        `INSERT INTO companion_instances (companion_key, player_id, auction_id, gender, hp, dmg, def, spd, crit, is_new)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE) RETURNING ${companionInstanceColumns}`,
         [key, "playerId" in location ? location.playerId : null, "auctionId" in location ? location.auctionId : null,
             traits.gender, HP, DMG, DEF, SPD, CRIT],
     );
@@ -87,21 +87,44 @@ export async function getEquippedCompanionInstance(
     return result.rows[0]?.id ?? null;
 }
 
-export async function getProfileCompanionInstances(playerId: string) {
-    const rows = await getPool().query<InstanceRow & { equipped: boolean; team_slot: number | null }>(
+export async function getProfileCompanionInstances(playerId: string, includeBase = false) {
+    const rows = await getPool().query<InstanceRow & { equipped: boolean; team_slot: number | null; is_new: boolean; in_base: boolean }>(
         `SELECT i.id::text, i.companion_key AS key, i.gender, i.hp, i.dmg, i.def, i.spd, i.crit, i.nickname,
-            t.slot AS team_slot,
-            (CASE WHEN jsonb_typeof(p.data->'equippedCompanions')='array'
+            t.slot AS team_slot, i.is_new, ${includeBase ? "COALESCE(i.base_player_id=$1,FALSE)" : "FALSE"} AS in_base,
+            i.player_id=$1 AND (CASE WHEN jsonb_typeof(p.data->'equippedCompanions')='array'
                 THEN p.data->'equippedCompanions' ELSE jsonb_build_array(p.data->>'equippedCompanion') END ? i.companion_key)
             AND i.id=(SELECT e.id FROM companion_instances e
                 WHERE e.player_id=i.player_id AND e.companion_key=i.companion_key
                 ORDER BY (e.id::text=COALESCE(p.data->'equippedCompanionInstances'->>i.companion_key,'')) DESC, e.id LIMIT 1)
             AS equipped
-         FROM companion_instances i JOIN players p ON p.id=i.player_id
+         FROM companion_instances i JOIN players p ON p.id=$1
          LEFT JOIN companion_team_instances t ON t.instance_id=i.id AND t.player_id=i.player_id
-         WHERE i.player_id=$1 ORDER BY i.companion_key,i.id`, [playerId],
+         WHERE i.player_id=$1 ${includeBase ? "OR i.base_player_id=$1" : ""} ORDER BY i.companion_key,i.id`, [playerId],
     );
-    return rows.rows.map(row => ({ ...companionInstanceFromRow(row), equipped: row.equipped, teamSlot: row.team_slot }));
+    return rows.rows.map(row => ({
+        ...companionInstanceFromRow(row), equipped: Boolean(row.equipped), teamSlot: row.team_slot,
+        ...(includeBase ? { isNew: row.is_new, inBase: row.in_base } : {}),
+    }));
+}
+
+export async function getCompanionCollectionGroups(playerId: string) {
+    const result = await getPool().query<{ key: string; quantity: number; baseQuantity: number; newCount: number }>(
+        `SELECT companion_key AS key, count(*)::int AS quantity,
+            count(*) FILTER (WHERE base_player_id=$1)::int AS "baseQuantity",
+            count(*) FILTER (WHERE is_new)::int AS "newCount"
+         FROM companion_instances WHERE player_id=$1 OR base_player_id=$1
+         GROUP BY companion_key ORDER BY companion_key`, [playerId],
+    );
+    return result.rows;
+}
+
+export async function markCompanionInstancesSeen(playerId: string, ids: readonly string[]): Promise<string[]> {
+    const result = await getPool().query<{ id: string }>(
+        `UPDATE companion_instances SET is_new=FALSE
+         WHERE id=ANY($2::bigint[]) AND (player_id=$1 OR base_player_id=$1) AND is_new RETURNING id::text`,
+        [playerId, ids],
+    );
+    return result.rows.map(row => row.id);
 }
 
 export async function renameCompanionInstance(playerId: string, id: string, nickname: string | null): Promise<boolean> {
@@ -142,6 +165,7 @@ export async function initializeCompanionInstances(): Promise<void> {
             CREATE TABLE IF NOT EXISTS companion_migrations (name TEXT PRIMARY KEY);
             ALTER TABLE companion_instances ADD COLUMN IF NOT EXISTS nickname TEXT
                 CHECK (nickname IS NULL OR char_length(nickname) BETWEEN 1 AND 32);
+            ALTER TABLE companion_instances ADD COLUMN IF NOT EXISTS is_new BOOLEAN NOT NULL DEFAULT FALSE;
         `);
         const migrated = await client.query("SELECT 1 FROM companion_migrations WHERE name='individuals-v1'");
         if (!migrated.rowCount) {

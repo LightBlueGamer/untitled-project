@@ -154,6 +154,19 @@ describe("player skill persistence", () => {
         vi.restoreAllMocks();
     });
 
+    test("applies general XP skills to direct and scavenging XP gains", () => {
+        const direct = new Player("Direct", "1", {
+            skills: ["experience_gain_1", "experience_multiplier_1", "steady_study", "deep_focus", "insightful_discovery"],
+        });
+        direct.addExperience(100);
+        expect(direct.toJSON().totalExperience).toBe(205);
+
+        const scavenging = new Player("Scavenging", "2", {
+            skills: ["experience_gain_1", "experience_multiplier_1", "steady_study", "deep_focus", "insightful_discovery"],
+        });
+        expect(scavenging.addScavengeExperience(100).experienceAwarded).toBe(205);
+    });
+
     test("prestige resets skills and points and removes their effects", () => {
         const player = new Player("Test", "1", {
             level: 10, experience: 20, balance: 100, prestige: 1, skillPoints: 5,

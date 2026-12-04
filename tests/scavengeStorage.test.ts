@@ -6,14 +6,16 @@ vi.mock("../src/database.js", () => ({
     getCache: () => ({ del: db.del }),
 }));
 
-import { scavengeForPlayer } from "../src/itemStorage.js";
+import { scavengeExperience, scavengeForPlayer } from "../src/itemStorage.js";
 import { defaultPlayerData } from "../src/classes/Player.js";
+import { items } from "../src/resources/items.js";
 
 afterEach(() => vi.resetAllMocks());
 
-function mockClient(cooldown: Date | null = null, failSave = false, used = 0, extra = false) {
+function mockClient(cooldown: Date | null = null, failSave = false, used = 0, extra = false, voteMultiplier = 1) {
     const query = vi.fn(async (sql: string, values?: unknown[]) => {
         if (sql.includes("SELECT id FROM players")) return { rowCount: 1, rows: [{ id: "1" }] };
+        if (sql.includes("SELECT boost_multiplier AS multiplier")) return { rows: [{ multiplier: voteMultiplier }] };
         if (sql.includes("SELECT p.data")) return {
             rows: [{ data: { ...defaultPlayerData, name: "Test", experience: 80 }, companions: [] }],
         };
@@ -50,6 +52,18 @@ describe("scavenge transaction", () => {
         expect(sql.some(statement => statement.includes("UPDATE player_scavenge_state SET next_scavenge_at"))).toBe(true);
         expect(sql.at(-1)).toBe("COMMIT");
         expect(db.del).toHaveBeenCalledWith("player:1");
+    });
+
+    test("applies the active chat XP bonus to scavenging XP", async () => {
+        const client = mockClient(null, false, 0, false, 1.5);
+        const result = await scavengeForPlayer("1", () => 0);
+        expect(result).toMatchObject({
+            status: "found",
+            experienceAwarded: Math.floor(scavengeExperience(items.wild_berries, 1) * 1.5),
+        });
+        expect(client.query).toHaveBeenCalledWith(
+            expect.stringContaining("SELECT boost_multiplier AS multiplier"), ["1"],
+        );
     });
 
     test("rolls back the inventory and cooldown when saving XP fails", async () => {

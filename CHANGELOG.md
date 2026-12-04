@@ -3,6 +3,31 @@
 Notable changes to Prestigious Ledger are recorded here, newest release first.
 For instructions and gameplay details, see the [feature guide](README.md).
 
+## [1.1.0] - 2026-12-04
+
+### Companions
+
+- Highlight newly acquired companions on the profile tab, species groups, and
+  individual cards, including hatchlings still stored in the base, with a compact
+  mint-green **New** tag shaped like the **Equipped** badge.
+- Use a subtle green notification dot on the Companions tab, with new-companion
+  counts in its tooltip instead of a text badge.
+- Keep new markers until their copies have been viewed and the page is left;
+  refresh notifications automatically while the profile is visible.
+
+### Desktop administration
+
+- Add a live Status page with bot uptime, server count, and unique human members.
+- Show CPU, RAM, writable-layer and mounted-data disk usage, and disk I/O for all
+  project Docker containers, with explicit unavailable states for GPU and
+  inaccessible metrics.
+
+### Progression
+
+- General XP gain skills now apply to all XP gains, including chat rewards and
+  scavenging. Passive and percentage XP perks use the XP amount being awarded,
+  while 1-in-X XP skills remain limited to rewarded chat messages.
+
 ## [1.0.0] - 2026-12-02
 
 **First official release.** This release brings together the bot's progression,

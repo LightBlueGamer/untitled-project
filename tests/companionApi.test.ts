@@ -9,13 +9,18 @@ const mocks = vi.hoisted(() => ({
     findById: vi.fn(),
     instances: vi.fn(),
     rename: vi.fn(),
+    groups: vi.fn(),
+    seen: vi.fn(),
 }));
 vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.user }));
 vi.mock("../src/classes/Player.js", () => ({ default: { findById: mocks.findById } }));
 vi.mock("../src/companionStorage.js", () => ({
     getCompanionCirculation: mocks.circulation,
 }));
-vi.mock("../src/companionInstances.js", () => ({ getProfileCompanionInstances: mocks.instances, renameCompanionInstance: mocks.rename }));
+vi.mock("../src/companionInstances.js", () => ({
+    getProfileCompanionInstances: mocks.instances, renameCompanionInstance: mocks.rename,
+    getCompanionCollectionGroups: mocks.groups, markCompanionInstancesSeen: mocks.seen,
+}));
 
 import router from "../src/api/routes/companions.js";
 import { companionSelectionWeights, companions } from "../src/resources/companions.js";
@@ -43,9 +48,49 @@ beforeEach(() => {
     mocks.circulation.mockReset();
     mocks.instances.mockReset();
     mocks.rename.mockReset();
+    mocks.groups.mockReset().mockResolvedValue([]);
+    mocks.seen.mockReset().mockResolvedValue([]);
 });
 
 describe("companion API", () => {
+    test("owner notifications and collection include newly hatched base companions without exposing them publicly", async () => {
+        mocks.player = { companions: [], equippedCompanions: [] };
+        expect((await fetch(`${url}/notifications`)).status).toBe(401);
+        mocks.user = { id: "owner" };
+        mocks.groups.mockResolvedValue([{ key: "mossprout", quantity: 1, baseQuantity: 1, newCount: 1 }]);
+        expect(await (await fetch(`${url}/notifications`)).json()).toEqual({
+            groups: [{ key: "mossprout", quantity: 1, baseQuantity: 1, newCount: 1 }],
+        });
+        const owner = await (await fetch(`${url}/player/owner`)).json();
+        expect(owner.companions[0]).toMatchObject({ key: "mossprout", quantity: 1, baseQuantity: 1, newCount: 1 });
+        mocks.instances.mockResolvedValue([{ id: "42", key: "mossprout", gender: "F", potential: { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 }, isNew: true, inBase: true }]);
+        expect((await (await fetch(`${url}/player/owner/instances`)).json()).companions[0]).toMatchObject({ isNew: true, inBase: true });
+        expect(mocks.instances).toHaveBeenLastCalledWith("owner", true);
+        mocks.user = { id: "visitor" };
+        expect(await (await fetch(`${url}/player/owner`)).json()).toEqual({ companions: [] });
+        await fetch(`${url}/player/owner/instances`);
+        expect(mocks.instances).toHaveBeenLastCalledWith("owner");
+    });
+
+    test("seen markers require the session owner and valid mutation headers and IDs", async () => {
+        const post = (ids: unknown, requestedWith = "XMLHttpRequest") => fetch(`${url}/seen`, {
+            method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": requestedWith },
+            body: JSON.stringify({ ids, playerId: "other" }),
+        });
+        expect((await post(["42"])).status).toBe(401);
+        mocks.user = { id: "owner" };
+        expect((await post(["42"], "")).status).toBe(400);
+        for (const ids of [[], [42], ["0"], ["-1"], ["9223372036854775808"], Array(501).fill("1")]) {
+            expect((await post(ids)).status).toBe(400);
+        }
+        expect(mocks.seen).not.toHaveBeenCalled();
+        mocks.seen.mockResolvedValue(["42"]);
+        const result = await post(["42", "43"]);
+        expect(result.headers.get("cache-control")).toBe("no-store");
+        expect(await result.json()).toEqual({ seenIds: ["42"] });
+        expect(mocks.seen).toHaveBeenCalledWith("owner", ["42", "43"]);
+    });
+
     test("individual inventory exposes traits and status without merging duplicates", async () => {
         mocks.player = { companions: [], equippedCompanions: [] };
         const potential = { HP: 1, DMG: 2, DEF: 3, SPD: 4, CRIT: 5 };
@@ -140,10 +185,13 @@ describe("companion API", () => {
         const response = await fetch(`${url}/player/other`);
         expect(response.status).toBe(200);
         expect(response.headers.get("cache-control")).toBe("no-store");
-        expect(await response.json()).toEqual({ companions: [
-            { key: "mossprout", name: "Mossprout", rarity: "Common", quantity: 3, equipped: true, effect: companions.mossprout.description, stats: companions.mossprout.stats },
+        const inventory = await response.json();
+        expect(inventory).toEqual({ companions: [
+            expect.objectContaining({ key: "mossprout", name: "Mossprout", rarity: "Common", quantity: 3, equipped: true, effect: companions.mossprout.description, stats: companions.mossprout.stats }),
             { key: "retired", name: null, rarity: null, quantity: 1, equipped: false, effect: null, stats: null },
         ] });
+        expect(inventory.companions[0]).not.toHaveProperty("newCount");
+        expect(inventory.companions[0]).not.toHaveProperty("baseQuantity");
         expect(mocks.findById).toHaveBeenCalledWith("other");
         mocks.player = { companions: [], equippedCompanions: [] };
         expect(await (await fetch(`${url}/player/empty`)).json()).toEqual({ companions: [] });

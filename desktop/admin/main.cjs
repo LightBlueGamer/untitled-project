@@ -6,7 +6,7 @@ let window;
 let tray;
 let quitting = false;
 
-function remoteRequest(connection, request) {
+function validateRequest(connection, request) {
     if (!connection || typeof connection !== "object" ||
         typeof connection.host !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/.test(connection.host) ||
         typeof connection.user !== "string" || !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(connection.user) ||
@@ -16,11 +16,12 @@ function remoteRequest(connection, request) {
         throw new Error("Enter a valid SSH host, user, port, and absolute server project directory.");
     }
     if (!request || typeof request !== "object" ||
-        !["tables", "browse", "update", "logs", "status"].includes(request.action)) {
+        !["tables", "browse", "update", "logs", "status", "bot-status"].includes(request.action)) {
         throw new Error("Invalid request.");
     }
-    const directory = "'" + connection.directory.replace(/'/g, "'\\''") + "'";
-    const command = `cd ${directory} && docker compose run --rm --no-deps -T --entrypoint node api dist/adminCli.js`;
+}
+
+function runSsh(connection, command, request) {
     return new Promise((resolve, reject) => {
         const ssh = spawn("ssh", [
             "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
@@ -37,16 +38,78 @@ function remoteRequest(connection, request) {
         });
         ssh.on("close", code => {
             if (code !== 0) return reject(new Error(stderr.trim() || `SSH exited with code ${code}`));
-            try {
-                const response = JSON.parse(stdout);
-                if (!response.ok) throw new Error("Unexpected server response");
-                resolve(response.result);
-            } catch (error) {
-                reject(new Error(`Invalid server response: ${error.message}`));
-            }
+            resolve(stdout);
         });
-        ssh.stdin.end(JSON.stringify(request));
+        ssh.stdin.end(request ? JSON.stringify(request) : "");
     });
+}
+
+function jsonLines(source) {
+    if (!source.trim()) return [];
+    if (source.trim().startsWith("[")) return JSON.parse(source);
+    return source.trim().split("\n").map(line => JSON.parse(line));
+}
+
+async function readProjectContainers(run) {
+    const containers = jsonLines(await run("docker compose ps --all --format json"));
+    if (!containers.length) throw new Error("No Docker Compose containers found in this project.");
+    for (const container of containers) {
+        if (typeof container.ID !== "string" || !/^[a-f0-9]{12,64}$/.test(container.ID)) throw new Error("Invalid container ID from Docker");
+    }
+    const running = containers.filter(container => container.State === "running");
+    const [stats, sizes] = await Promise.all([
+        running.length ? run(`docker stats --no-stream --format '{{json .}}' ${running.map(container => container.ID).join(" ")}`).then(jsonLines) : [],
+        run(`docker inspect --size --format '{"ID":"{{.Id}}","bytes":{{.SizeRw}},"mounts":{{json .Mounts}}}' ${containers.map(container => container.ID).join(" ")}`).then(jsonLines),
+    ]);
+    return await Promise.all(containers.map(async container => {
+        const usage = stats.find(stat => container.ID.startsWith(stat.ID));
+        const size = sizes.find(item => item.ID.startsWith(container.ID));
+        const mounts = await Promise.all((size?.mounts ?? []).filter(mount => mount.Type === "volume" || mount.Type === "bind").map(async mount => {
+            try {
+                if (container.State !== "running") throw new Error("Container is not running");
+                if (typeof mount.Destination !== "string" || !mount.Destination.startsWith("/") || /[\x00-\x1f\x7f]/.test(mount.Destination)) throw new Error("Invalid mount path");
+                const directory = "'" + mount.Destination.replace(/'/g, "'\\''") + "'";
+                const output = await run(`docker exec ${container.ID} du -sk ${directory}`);
+                const match = output.trim().match(/^(\d+)\s/);
+                if (!match || !Number.isSafeInteger(Number(match[1]) * 1024)) throw new Error("Invalid disk usage response");
+                return { destination: mount.Destination, bytes: Number(match[1]) * 1024, error: null };
+            } catch (error) {
+                return { destination: mount.Destination, bytes: null, error: error.message };
+            }
+        }));
+        return {
+            service: container.Service, name: container.Name, state: container.State,
+            cpu: usage?.CPUPerc ?? null, memory: usage?.MemUsage ?? null,
+            memoryPercent: usage?.MemPerc ?? null, diskIO: usage?.BlockIO ?? null,
+            writableBytes: size?.bytes ?? null, mounts,
+            error: container.State === "running" && !usage ? "Docker did not return resource statistics." : null,
+        };
+    }));
+}
+
+async function remoteRequest(connection, request) {
+    validateRequest(connection, request);
+    const directory = "'" + connection.directory.replace(/'/g, "'\\''") + "'";
+    const run = command => runSsh(connection, `cd ${directory} && ${command}`);
+    const read = async () => {
+        const command = request.action === "bot-status"
+            ? "docker compose exec -T bot node dist/adminCli.js"
+            : "docker compose run --rm --no-deps -T --entrypoint node api dist/adminCli.js";
+        const source = await runSsh(connection, `cd ${directory} && ${command}`, request);
+        try {
+            const response = JSON.parse(source);
+            if (!response.ok) throw new Error("Unexpected server response");
+            return response.result;
+        } catch (error) {
+            throw new Error(`Invalid server response: ${error.message}`);
+        }
+    };
+    if (request.action !== "bot-status") return read();
+    const [summary, containers] = await Promise.all([
+        read().then(value => ({ value, error: null }), error => ({ value: null, error: error.message })),
+        readProjectContainers(run),
+    ]);
+    return { summary, containers, sampledAt: new Date().toISOString() };
 }
 
 function showWindow() {

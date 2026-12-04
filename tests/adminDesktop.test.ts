@@ -205,7 +205,12 @@ describe("live desktop logs", () => {
             listeners: Record<string, () => void> = {};
             addEventListener(event: string, handler: () => void) { this.listeners[event] = handler; }
             fire(event: string) { this.listeners[event]?.(); }
-            append(node: { textContent: string }) { this.textContent += node.textContent; }
+            append(node: { textContent: string }) {
+                if (node instanceof Element) this.children.push(node);
+                else this.textContent += node.textContent;
+            }
+            children: Element[] = [];
+            replaceChildren(...children: Element[]) { this.children = children; this.textContent = ""; }
             setAttribute() {}
         }
         const elements = new Map<string, Element>();
@@ -219,12 +224,14 @@ describe("live desktop logs", () => {
         element("directory").value = "/app";
         element("live").checked = true;
         element("database").hidden = true;
+        element("monitor").hidden = true;
         const listeners: Record<string, () => void> = {};
         const document = {
             hidden: false,
             getElementById: element,
             querySelectorAll: () => [],
             createTextNode: (text: string) => ({ textContent: text }),
+            createElement: () => new Element(),
             addEventListener: (event: string, handler: () => void) => { listeners[event] = handler; },
         };
         const request = vi.fn();
@@ -233,9 +240,9 @@ describe("live desktop logs", () => {
             setTimeout, clearTimeout, confirm: () => true,
         };
         const code = readFileSync(path.resolve("desktop/admin/renderer.js"), "utf8");
-        const api = runInNewContext(`${code}\n({ setConnectionStatus, loadLogs })`, {
+        const api = runInNewContext(`${code}\n({ setConnectionStatus, loadLogs, loadStatus })`, {
             document, window, localStorage: { getItem: () => null }, Option: class {},
-        }) as { setConnectionStatus: (active: boolean, message: string) => void; loadLogs: (reset: boolean, tail?: boolean) => Promise<void> };
+        }) as { setConnectionStatus: (active: boolean, message: string) => void; loadLogs: (reset: boolean, tail?: boolean) => Promise<void>; loadStatus: () => Promise<void> };
         api.setConnectionStatus(true, "Connected");
         return { api, document, element, listeners, request };
     }
@@ -299,6 +306,106 @@ describe("live desktop logs", () => {
         expect(element("live").checked).toBe(false);
         await vi.advanceTimersByTimeAsync(10000);
         expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    test("renders bot statistics and per-container usage, polling only while visible", async () => {
+        const { api, document, element, listeners, request } = setup();
+        element("monitor").hidden = false;
+        element("logs").hidden = true;
+        request.mockResolvedValue({
+            summary: { value: { bot: { uptimeSeconds: 90061, ready: true, guildCount: 2 }, members: { value: 3, error: null, updatedAt: "2026-12-03T19:00:00Z" } }, error: null },
+            containers: [
+                { service: "bot", name: "project-bot-1", state: "running", cpu: "2.50%", memory: "20MiB / 1GiB", memoryPercent: "2%", writableBytes: 1024, diskIO: "1MB / 2MB", mounts: [{ destination: "/logs", bytes: 2048, error: null }] },
+                { service: "redis", name: "project-redis-1", state: "exited", cpu: null, memory: null, writableBytes: 0, diskIO: null, mounts: [] },
+            ],
+            sampledAt: "2026-12-03T19:00:00Z",
+        });
+        await api.loadStatus();
+        expect(element("bot-uptime").textContent).toBe("1d 1h 1m 1s");
+        expect(element("bot-guilds").textContent).toBe("2");
+        expect(element("bot-humans").textContent).toBe("3");
+        const rows = element("container-rows").children;
+        expect(rows).toHaveLength(2);
+        expect(rows[0].children[2].textContent).toBe("2.50%");
+        expect(rows[0].children[5].textContent).toContain("/logs: 2.0 KiB");
+        expect(rows[1].children[2].textContent).toBe("Unavailable");
+        await vi.advanceTimersByTimeAsync(15000);
+        expect(request).toHaveBeenCalledTimes(2);
+        document.hidden = true;
+        listeners.visibilitychange();
+        await vi.advanceTimersByTimeAsync(30000);
+        expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    test("discards stale status responses and clears old numbers after a failed refresh", async () => {
+        const { api, element, request } = setup();
+        let finish: (value: unknown) => void = () => {};
+        request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const pending = api.loadStatus();
+        api.setConnectionStatus(false, "Disconnected");
+        finish({ invalid: true });
+        await pending;
+        expect(element("bot-uptime").textContent).toBe("Unavailable");
+        api.setConnectionStatus(true, "Connected");
+        element("bot-guilds").textContent = "old";
+        request.mockRejectedValueOnce(new Error("SSH unavailable"));
+        await api.loadStatus();
+        expect(element("bot-guilds").textContent).toBe("Unavailable");
+        expect(element("monitor-message").textContent).toContain("SSH unavailable");
+        await vi.advanceTimersByTimeAsync(30000);
+        expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    test("a failed manual refresh cancels the previously scheduled automatic refresh", async () => {
+        const { api, element, request } = setup();
+        element("monitor").hidden = false;
+        request.mockResolvedValueOnce({ summary: { value: null, error: "Bot offline" }, containers: [], sampledAt: "2026-12-03T19:00:00Z" })
+            .mockRejectedValueOnce(new Error("Connection lost"));
+        await api.loadStatus();
+        await api.loadStatus();
+        expect(element("monitor-message").textContent).toContain("Automatic updates stopped");
+        await vi.advanceTimersByTimeAsync(30000);
+        expect(request).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("Compose container monitoring", () => {
+    const code = readFileSync(path.resolve("desktop/admin/main.cjs"), "utf8");
+    const { readProjectContainers } = runInNewContext(
+        `${code.slice(code.indexOf("function jsonLines"), code.indexOf("async function remoteRequest"))}\n({ readProjectContainers })`,
+    ) as { readProjectContainers: (run: (command: string) => Promise<string>) => Promise<Array<{ service: string; cpu: string | null; writableBytes: number; mounts: Array<{ bytes: number | null; error: string | null }> }>> };
+
+    test("scopes Docker stats to project IDs and measures database and shared mounts", async () => {
+        const bot = "a".repeat(64);
+        const postgres = "b".repeat(64);
+        const stopped = "c".repeat(64);
+        const run = vi.fn(async (command: string) => {
+            if (command.startsWith("docker compose ps")) return JSON.stringify([
+                { ID: bot, Service: "bot", Name: "bot", State: "running" },
+                { ID: postgres, Service: "postgres", Name: "postgres", State: "running" },
+                { ID: stopped, Service: "api", Name: "api", State: "exited" },
+            ]);
+            if (command.startsWith("docker stats")) return [bot, postgres].map(ID => JSON.stringify({ ID: ID.slice(0, 12), CPUPerc: "1%", MemUsage: "10MiB / 1GiB", MemPerc: "1%", BlockIO: "0B / 0B" })).join("\n");
+            if (command.startsWith("docker inspect")) return [bot, postgres, stopped].map(ID => JSON.stringify({ ID, bytes: 123, mounts: [{ Type: "volume", Destination: ID === postgres ? "/var/lib/postgresql" : "/var/log/prestigious" }] })).join("\n");
+            if (command.includes(postgres)) throw new Error("Permission denied");
+            return "12\t/var/log/prestigious\n";
+        });
+        const result = await readProjectContainers(run);
+        const statsCommand = run.mock.calls.find(([command]) => command.startsWith("docker stats"))![0];
+        expect(statsCommand).toContain(bot);
+        expect(statsCommand).toContain(postgres);
+        expect(statsCommand).not.toContain(stopped);
+        expect(result[0].mounts[0].bytes).toBe(12288);
+        expect(result[1].mounts[0].error).toBe("Permission denied");
+        expect(result[2].cpu).toBeNull();
+        expect(result[2].mounts[0].error).toContain("not running");
+        expect(result[0].writableBytes).toBe(123);
+    });
+
+    test("rejects unexpected container IDs before constructing Docker commands", async () => {
+        const run = vi.fn().mockResolvedValue('{"ID":"$(bad-command)","State":"running"}');
+        await expect(readProjectContainers(run)).rejects.toThrow("Invalid container ID");
+        expect(run).toHaveBeenCalledOnce();
     });
 });
 

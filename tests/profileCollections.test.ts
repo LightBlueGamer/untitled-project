@@ -62,6 +62,142 @@ function saleSelection(item: string, quantity: string, maximum: string, price: n
 }
 
 describe("profile collections", () => {
+    test("leaderboard pagination offers bounded page links, arrows, and a validated jump", () => {
+        const { context, getNode } = createPage(vi.fn().mockResolvedValue(response([])), null, undefined, "leaderboard");
+        const pageButton = { dataset: { page: "4" }, addEventListener: vi.fn() };
+        getNode("#pagination").querySelectorAll.mockReturnValue([pageButton]);
+        const input = Object.assign(getNode("#pageJumpInput"), { reportValidity: vi.fn(() => true) });
+        runInContext("renderPlayers = () => {}; currentPage = 1; renderPagination(10, 100)", context);
+        const html = getNode("#pagination").innerHTML;
+        expect(html).toContain('aria-label="Page 1" aria-current="page"');
+        expect(html).toContain('data-page="4"');
+        expect(html).toContain('data-page="10"');
+        expect(html).toContain("pagination-ellipsis");
+        expect(html).toMatch(/id="previousPage"\s+aria-label="Previous page" disabled/);
+        expect(html).toContain("Showing 1–10 of 100");
+
+        pageButton.addEventListener.mock.calls[0][1]();
+        expect(runInContext("currentPage", context)).toBe(4);
+        getNode("#nextPage").addEventListener.mock.calls[0][1]();
+        expect(runInContext("currentPage", context)).toBe(5);
+
+        const submit = getNode("#pageJumpForm").addEventListener.mock.calls[0][1];
+        input.value = "10";
+        submit({ preventDefault: vi.fn() });
+        expect(runInContext("currentPage", context)).toBe(10);
+        input.reportValidity.mockReturnValue(false);
+        input.value = "11";
+        submit({ preventDefault: vi.fn() });
+        expect(runInContext("currentPage", context)).toBe(10);
+
+        runInContext("renderPagination(10, 100)", context);
+        const lastPageHtml = getNode("#pagination").innerHTML;
+        expect(lastPageHtml).toContain('aria-label="Page 10" aria-current="page"');
+        expect(lastPageHtml).toMatch(/id="nextPage"\s+aria-label="Next page" disabled/);
+        runInContext("renderPagination(1, 10)", context);
+        expect(getNode("#pagination").innerHTML).toBe("");
+    });
+
+    test("new companions and base hatchlings remain highlighted while viewed and clear only on leaving", async () => {
+        const copies = [
+            { id: "1", key: "mossprout", name: "Mossprout", gender: "M", stats: {}, potential: {}, equipped: true, isNew: false },
+            { id: "2", key: "mossprout", name: "Mossprout", gender: "F", stats: {}, potential: {}, inBase: true, isNew: true },
+            { id: "3", key: "coinling", name: "Coinling", gender: "M", stats: {}, potential: {}, isNew: true },
+        ];
+        const fetch = vi.fn(async (url: string, options?: { body?: string }) => {
+            if (url.endsWith("/instances")) return response({ companions: copies });
+            if (url === "/api/companions/seen") return response({ seenIds: JSON.parse(options!.body!).ids });
+            return response([]);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        runInContext(`profileId = 'me'; profileCompanions = [
+            { key: 'mossprout', name: 'Mossprout', quantity: 2, baseQuantity: 1, newCount: 1 },
+            { key: 'coinling', name: 'Coinling', quantity: 1, newCount: 1 }
+        ]; updateCompanionNewBadge(); selectProfileTab('companions')`, context);
+        expect(getNode("#profileCompanionNewBadge").textContent).toBe("");
+        expect(getNode("#profileTab-companions").setAttribute).toHaveBeenCalledWith("title", "2 new companions");
+        expect(getNode("#profileCompanions").innerHTML).toContain("companion-new");
+        await runInContext("profileCompanionGroup = 'mossprout'; loadProfileCompanionInstances(profileId, companionRequest)", context);
+        const html = getNode("#profileCompanions").innerHTML;
+        expect(html.indexOf("Mossprout #2")).toBeLessThan(html.indexOf("Mossprout #1"));
+        expect(html).toContain('companion-new-badge">New');
+        expect(html).toContain('companion-base-badge">In base');
+        expect(html).toContain("Open base to withdraw");
+        expect(html).not.toContain('data-base-companion="2"');
+        expect(fetch.mock.calls.filter(([url]) => url === "/api/companions/seen")).toHaveLength(0);
+        runInContext("selectProfileTab('overview')", context);
+        await vi.waitFor(() => expect(getNode("#profileTab-companions").setAttribute).toHaveBeenCalledWith("title", "1 new companion"));
+        expect(fetch).toHaveBeenCalledWith("/api/companions/seen", expect.objectContaining({ body: '{"ids":["2"]}' }));
+        expect(runInContext("profileCompanionInstances.find(copy => copy.id === '3').isNew", context)).toBe(true);
+        runInContext("selectProfileTab('companions')", context);
+        expect(getNode("#profileCompanions").innerHTML).not.toContain('companion-new-badge">New');
+    });
+
+    test("live notifications detect a newly hatched base-only group and ignore hidden or stale profile responses", async () => {
+        let finish: (value: ReturnType<typeof response>) => void = () => {};
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/companions/notifications") return response({ groups: [{ key: "mossprout", quantity: 1, baseQuantity: 1, newCount: 1 }] });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [{ key: "mossprout", name: "Mossprout", quantity: 1, baseQuantity: 1, newCount: 1 }] });
+            return response([]);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        runInContext("profileId = 'me'; profileCompanions = []", context);
+        await runInContext("refreshCompanionNotifications()", context);
+        expect(getNode("#profileCompanionNewBadge").textContent).toBe("");
+        expect(getNode("#profileTab-companions").setAttribute).toHaveBeenCalledWith("aria-label", "Companions, 1 new");
+        expect(getNode("#profileCompanions").innerHTML).toContain("1 in base");
+        runInContext("document.hidden = true", context);
+        const count = fetch.mock.calls.length;
+        await runInContext("refreshCompanionNotifications()", context);
+        expect(fetch).toHaveBeenCalledTimes(count);
+        runInContext("document.hidden = false", context);
+        fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const pending = runInContext("refreshCompanionNotifications()", context);
+        runInContext("profileId = 'other'; profileCompanions = []", context);
+        finish(response({ groups: [{ key: "coinling", quantity: 1, newCount: 1 }] }));
+        await pending;
+        expect(runInContext("profileCompanions.length", context)).toBe(0);
+    });
+
+    test("failed acknowledgements preserve markers, and visitors cannot acknowledge other collections", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            const fetch = vi.fn().mockResolvedValue(response({ error: "Unavailable" }, false, 503));
+            const { context, getNode } = createPage(fetch, { id: "me" });
+            await runInContext("initializeAuth()", context);
+            runInContext("profileId = 'me'; profileCompanions = [{key:'mossprout',newCount:1}]; viewedNewCompanions.set('42','mossprout')", context);
+            await runInContext("acknowledgeViewedCompanions()", context);
+            expect(getNode("#profileCompanionNewStatus").textContent).toContain("Unavailable");
+            expect(runInContext("profileCompanions[0].newCount", context)).toBe(1);
+            expect(runInContext("viewedNewCompanions.size", context)).toBe(1);
+            runInContext("profileId = 'other'", context);
+            const count = fetch.mock.calls.length;
+            await runInContext("acknowledgeViewedCompanions()", context);
+            expect(fetch).toHaveBeenCalledTimes(count);
+        } finally {
+            error.mockRestore();
+        }
+    });
+
+    test("base-only companions are not offered for adding to a team", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/teams/me") return response({ members: [], capacity: 5 });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [
+                { key: "mossprout", name: "Mossprout", quantity: 1, baseQuantity: 1 },
+                { key: "coinling", name: "Coinling", quantity: 2, baseQuantity: 1 },
+            ] });
+            return response([]);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        runInContext("profileId = 'me'", context);
+        await runInContext("loadProfileTeam('me')", context);
+        expect(getNode("#profileTeamContent").innerHTML).not.toContain('value="mossprout"');
+        expect(getNode("#profileTeamContent").innerHTML).toContain('Coinling (1 available)');
+    });
+
     test("tab keyboard order matches the visible progression and inventory grouping", async () => {
         const html = readFileSync("public/profile.html", "utf8");
         const tabBar = html.slice(html.indexOf('<div class="profile-tabs"'), html.indexOf('<section id="profilePanel-overview"'));

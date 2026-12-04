@@ -113,8 +113,8 @@ export async function processBreeding(client: PoolClient, user: string, now: num
         cursor = eventTime;
         if (hatch && hatchTime === eventTime) {
             await client.query(
-                `INSERT INTO companion_instances (companion_key,base_player_id,gender,hp,dmg,def,spd,crit)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+                `INSERT INTO companion_instances (companion_key,base_player_id,gender,hp,dmg,def,spd,crit,is_new)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE)`,
                 [hatch.key, user, hatch.gender, hatch.hp, hatch.dmg, hatch.def, hatch.spd, hatch.crit],
             );
             await client.query("DELETE FROM base_eggs WHERE id::text=$1 AND player_id=$2", [hatch.id, user]);
