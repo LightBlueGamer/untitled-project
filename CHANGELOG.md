@@ -17,7 +17,7 @@ For instructions and gameplay details, see the [feature guide](README.md).
 
 ### Desktop administration
 
-- Add a live Status page with bot uptime, server count, and unique human members.
+- Add a live Status page with bot uptime, server count, and unique members.
 - Show CPU, RAM, writable-layer and mounted-data disk usage, and disk I/O for all
   project Docker containers, with explicit unavailable states for GPU and
   inaccessible metrics.
