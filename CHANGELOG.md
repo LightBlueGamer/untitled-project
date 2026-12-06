@@ -3,8 +3,6 @@
 Notable changes to Prestigious are recorded here, newest release first.
 For instructions and gameplay details, see the [feature guide](README.md).
 
-## [Unreleased]
-
 ## [1.2.0] - 2026-12-06
 
 ### Base
