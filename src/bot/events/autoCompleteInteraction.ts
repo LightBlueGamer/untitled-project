@@ -1,12 +1,15 @@
 import type { AutocompleteInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
 import { getCompanion } from "../../resources/companions.js";
-import { getPlayerItems, getPlayerScavengeState } from "../../itemStorage.js";
+import { getItemCirculation, getPlayerItems, getPlayerScavengeState } from "../../game/items/itemStorage.js";
+import { itemPrices } from "../../game/items/itemPricing.js";
 import { CraftableItem, items, tools } from "../../resources/items.js";
-import { getLootboxInventory } from "../../lootboxStorage.js";
+import { getLootboxInventory } from "../../game/items/lootboxStorage.js";
 import { describeLootboxBoost } from "../../resources/lootboxes.js";
-import { getCompanionTeam } from "../../teamStorage.js";
+import { getCompanionTeam } from "../../game/companions/teamStorage.js";
 import { compendiumChoice, searchCompendium } from "../compendium.js";
+import { getProfileCompanionInstances } from "../../game/companions/companionInstances.js";
+import { companionInstanceLabel } from "../commands/companion.js";
 import { tradeChoices } from "../commands/trade.js";
 
 export default {
@@ -56,6 +59,15 @@ export default {
             }
             if (interaction.commandName === "companion") {
                 const subcommand = interaction.options.getSubcommand();
+                if (subcommand === "view") {
+                    const owned = await getProfileCompanionInstances(interaction.user.id, true);
+                    await interaction.respond(owned.flatMap(copy => {
+                        const label = companionInstanceLabel(copy);
+                        const species = getCompanion(copy.key)?.name ?? copy.key;
+                        return `${label} ${species}`.toLowerCase().includes(search) ? [{ name: label.slice(0, 100), value: copy.id }] : [];
+                    }).slice(0, 25));
+                    return;
+                }
                 if (subcommand !== "equip" && subcommand !== "unequip") return;
                 const player = await Player.findById(interaction.user.id);
                 const choices = (player?.companions ?? []).flatMap(({ key }) => {
@@ -87,18 +99,19 @@ export default {
                 const owned = await getPlayerItems(interaction.user.id);
                 const choices = owned.flatMap(({ key }) => {
                     const item = items[key];
-                    if (!item?.consumableBonus || !`${item.name} ${key}`.toLowerCase().includes(search)) return [];
+                    if ((!item?.consumableBonus && !item?.experienceConsumable) || !`${item.name} ${key}`.toLowerCase().includes(search)) return [];
                     return [{ name: item.name, value: key }];
                 }).slice(0, 25);
                 await interaction.respond(choices);
                 return;
             }
             if (interaction.commandName === "sell") {
-                const owned = await getPlayerItems(interaction.user.id);
+                const [owned, circulation] = await Promise.all([getPlayerItems(interaction.user.id), getItemCirculation()]);
+                const prices = itemPrices(circulation);
                 const choices = owned.flatMap(({ key, quantity }) => {
                     const item = items[key];
                     if (!item || item.price <= 0 || !`${item.name} ${key}`.toLowerCase().includes(search)) return [];
-                    return [{ name: `${item.name} — ${quantity} owned, $${item.price} each`.slice(0, 100), value: key }];
+                    return [{ name: `${item.name} — ${quantity} owned, $${prices.get(key)} each`.slice(0, 100), value: key }];
                 }).slice(0, 25);
                 await interaction.respond(choices);
                 return;

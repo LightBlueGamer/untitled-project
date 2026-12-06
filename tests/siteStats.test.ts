@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
     set: vi.fn(),
     fetch: vi.fn(),
 }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getCache: () => ({ set: mocks.set }),
 }));
 

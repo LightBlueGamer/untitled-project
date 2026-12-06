@@ -48,7 +48,7 @@ test("uses pregnant artwork only when available and keeps variant render caches 
 
 import { companionAnimationData, companionImage, companionImageData, companionImageUrl, renderCompanionVariant } from "../src/resources/companionImages.js";
 import { companionImageEmbeds, companionImageFiles } from "../src/bot/companionImages.js";
-import { companionBattleView, newCompanionDuel } from "../src/companionBattle.js";
+import { companionBattleView, newCompanionDuel } from "../src/game/companions/companionBattle.js";
 
 function gifFrames(data: Buffer) {
     let offset = 13;
@@ -114,9 +114,7 @@ describe("companion images", () => {
             { key: "sootsqueak", name: "Male", gender: "M" },
             { key: "sootsqueak", name: "Female", gender: "F" },
         ]);
-        expect(teamImages.files.map(file => file.attachment)).toEqual([
-            expect.stringMatching(/\/Sootsqueak_Male\.png$/), expect.stringMatching(/\/Sootsqueak\.png$/),
-        ]);
+        expect(teamImages.files.map(file => file.name)).toEqual(["companions.png"]);
     });
 
     test("attaches artwork for every pictured Discord list entry", async () => {
@@ -126,10 +124,11 @@ describe("companion images", () => {
             { key: "sootsqueak", name: "Sootsqueak" },
             { key: "sootsqueak~gold", name: "Gold Sootsqueak" },
         ]);
-        expect(result.files.map(file => file.name)).toEqual(["companion-0.png", "companion-1.avif"]);
-        expect(result.embeds[0].data.thumbnail?.url).toBe("attachment://companion-0.png");
-        expect(result.embeds[1].data.thumbnail?.url).toBe("attachment://companion-1.avif");
-        expect(result.embeds[1].data.title).toBe("Gold Sootsqueak");
+        expect(result.files.map(file => file.name)).toEqual(["companions.png"]);
+        expect(result.embeds).toHaveLength(1);
+        expect(result.embeds[0].data.image?.url).toBe("attachment://companions.png");
+        const single = await companionImageEmbeds(new EmbedBuilder(), [{ key: "sootsqueak", name: "Sootsqueak" }]);
+        expect(single.embeds[0].data.thumbnail?.url).toMatch(/^attachment:\/\/companion-0\./);
         expect(await companionImageFiles("mossprout")).toEqual([]);
     });
 

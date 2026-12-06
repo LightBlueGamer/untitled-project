@@ -1,6 +1,6 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
-import { craftPlayerItem } from "../../itemStorage.js";
+import { craftPlayerItem } from "../../game/items/itemStorage.js";
 import { BackpackUpgrade, CraftableItem, ItemCategory } from "../../resources/items.js";
 
 export default {

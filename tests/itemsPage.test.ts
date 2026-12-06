@@ -39,7 +39,7 @@ describe("item pages", () => {
                 items: [
                     { key: "iron_ore", name: "Iron Ore", category: "Material", rarity: "Uncommon", price: 18, odds: 123.4, circulation: "450", canScavenge: true, source: "Scavengable" },
                     { key: "iron_pick", name: "Iron Pick", category: "Tool", rarity: "Rare", price: 100, odds: null, circulation: "2", canScavenge: false, source: "Crafted" },
-                    { key: "small_pouch", name: "Small Pouch", category: "Backpack", rarity: "Common", price: 0, odds: null, circulation: "3", source: "Starter" },
+                    { key: "small_pouch", name: "Small Pouch", category: "Backpack", rarity: "Common", price: 0, odds: null, circulation: null, source: "Starter" },
                 ],
             }),
         });
@@ -58,9 +58,12 @@ describe("item pages", () => {
         expect(nodes.itemBody.children[0].children[5].textContent).toBe("2");
         expect(nodes.itemBody.children[0].children[4].textContent).toBe("—");
         expect(nodes.itemBody.children[2].children[6].textContent).toBe("Starter");
+        expect(nodes.itemBody.children[2].children[5].textContent).toBe("Not tracked");
         buttons[5].listeners.click();
         expect(nodes.itemBody.children[0].children[0].children[0].textContent).toBe("Iron Ore");
         expect(nodes.itemBody.children[0].children[4].textContent).toBe("1 in 123");
+        buttons[5].listeners.click();
+        expect(nodes.itemBody.children[2].children[5].textContent).toBe("Not tracked");
         nodes.itemSearch.value = "iron ore";
         nodes.itemSearch.listeners.input();
         expect(nodes.itemBody.children).toHaveLength(1);
@@ -169,7 +172,7 @@ describe("item pages", () => {
             name: "Ore", rarity: "Common", category: "Material", description: "", price: 10,
             circulation: "10", canScavenge: true, recipe: [], usedIn: [], toolsWithBonus: [], blacklistTools: [],
             rawDetails: {
-                key: "ore", baseWeight: 100, adjustedWeight: 90, totalWeight: 900,
+                key: "ore", basePrice: 18, baseWeight: 100, recentDropScore: 12.5, adjustedWeight: 90, totalWeight: 900,
                 probabilityPercent: 10, baseScavengeExperience: 20,
                 toolBonus: { type: "categoryWeightMultiplier", category: "Material", multiplier: 1.8 },
                 consumableBonus: null,
@@ -182,31 +185,37 @@ describe("item pages", () => {
         runInContext(readFileSync("public/scripts/detailed-overview.js", "utf8"), context);
         context.window.detailedOverviewEnabled = vi.fn().mockResolvedValue(true);
         runInContext(readFileSync("public/scripts/item.js", "utf8"), context);
-        await vi.waitFor(() => expect(nodes.itemRawDetails.children).toHaveLength(6));
+        await vi.waitFor(() => expect(nodes.itemRawDetails.children).toHaveLength(8));
         const values = Object.fromEntries(nodes.itemRawDetails.children.map(row => [row.children[0].textContent, row.children[1].textContent]));
         expect(values).toMatchObject({
-            "Item ID": "ore", "Base weight": "100", "Adjusted weight": "90",
+            "Item ID": "ore", "Base price": "$18", "Base weight": "100", "Recent-drop score": "12.5", "Adjusted weight": "90",
             "Total selection weight": "900", "Chance per selection": "10%", "Base XP per item": "20 XP",
         });
+        expect(nodes.itemPrice.textContent).toBe("$10");
         expect(nodes.itemEffectDetails.children.map(row => row.children.map(child => child.textContent))).toEqual([
             ["Tool affects", "Material items"], ["Tool weight multiplier", "1.8×"],
         ]);
         expect(nodes.itemEffectDetailsSection.classList.toggle).toHaveBeenCalledWith("hidden", false);
         expect(runInContext('itemEffectDetails({ toolBonus: null, consumableBonus: { type: "extraFindChance", multiplier: 0.05, durationMinutes: 30 } })', context))
             .toEqual([["Extra item chance added", "5%"], ["Effect duration", "30 minutes"]]);
+        expect(runInContext('itemEffectDetails({ experienceConsumable: { type: "required", amount: 3 } })', context))
+            .toEqual([["Required level XP granted", "3% (minimum 1 base XP)"]]);
         expect(nodes.itemRawSection.classList.remove).toHaveBeenCalledWith("hidden");
         expect(fetch).toHaveBeenCalledWith("/api/items/ore?details=1", { cache: "no-store" });
 
         fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({
-            name: "Crafted", rarity: "Rare", category: "Tool", description: "", price: 10,
-            circulation: "0", canScavenge: false, recipe: [], usedIn: [], toolsWithBonus: [], blacklistTools: [],
+            name: "Small Pouch", rarity: "Common", category: "Backpack", description: "", price: 0,
+            circulation: null, canScavenge: false, recipe: [], usedIn: [], toolsWithBonus: [], blacklistTools: [],
             rawDetails: {
-                key: "crafted", baseWeight: 0, adjustedWeight: 0, totalWeight: 900,
+                key: "crafted", basePrice: 0, baseWeight: 0, recentDropScore: null, adjustedWeight: 0, totalWeight: 900,
                 probabilityPercent: 0, baseScavengeExperience: null, toolBonus: null, consumableBonus: null,
             },
         }) });
         await runInContext("loadItem()", context);
         const craftedValues = Object.fromEntries(nodes.itemRawDetails.children.map(row => [row.children[0].textContent, row.children[1].textContent]));
+        expect(craftedValues["Base price"]).toBe("$0");
+        expect(craftedValues["Recent-drop score"]).toBe("Not scavengable");
+        expect(nodes.itemCirculation.textContent).toBe("Not tracked");
         expect(craftedValues["Base XP per item"]).toBe("Not scavengable");
         expect(craftedValues["Chance per selection"]).toBe("0%");
         expect(nodes.itemEffectDetails.children).toHaveLength(0);

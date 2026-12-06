@@ -7,7 +7,10 @@ function createPage(fetch: ReturnType<typeof vi.fn>, user: { id: string } | null
     page: "profile" | "leaderboard" = "profile", search = "", initialize = false,
     sessionStorage: Pick<Storage, "getItem" | "setItem"> = {
         getItem: () => null, setItem: () => {},
-    }) {
+    },
+    protectionFetch: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue({
+        ok: true, json: async () => ({ items: [], categories: [], rarities: [], catalog: [], availableCategories: [], availableRarities: [] }),
+    })) {
     const nodes = new Map<string, {
         innerHTML: string; textContent: string; href: string; value: string; checked: boolean; disabled: boolean;
         src: string; contentWindow: object; style: { width: string; height: string }; setAttribute: ReturnType<typeof vi.fn>;
@@ -23,6 +26,7 @@ function createPage(fetch: ReturnType<typeof vi.fn>, user: { id: string } | null
             addEventListener: vi.fn(), querySelector: vi.fn(() => null), querySelectorAll: vi.fn(() => []),
             replaceChildren: vi.fn(function (this: { innerHTML: string }) { this.innerHTML = ""; }),
         });
+
         return nodes.get(selector)!;
     };
     const companionSortButtons = ["HP", "DMG", "DEF", "SPD", "CRIT"].map(stat => {
@@ -36,18 +40,79 @@ function createPage(fetch: ReturnType<typeof vi.fn>, user: { id: string } | null
         document: { querySelector: (selector: string) => (selector === "#profileView" && page === "leaderboard") ||
             (initialize && selector.startsWith("#") && selector !== "#current-player-row" && !pageIds.has(selector)) ? null : getNode(selector),
         querySelectorAll: () => [], addEventListener: vi.fn() },
-        window: { addEventListener: vi.fn(), scrollTo: vi.fn(), innerHeight: 800, setTimeout: vi.fn(), clearTimeout: vi.fn(), sessionStorage },
+        window: { addEventListener: vi.fn(), scrollTo: vi.fn(), innerHeight: 800, setTimeout: vi.fn().mockReturnValue(1), clearTimeout: vi.fn(), sessionStorage },
         location: { search, origin: "https://ledger.example" }, URLSearchParams, encodeURIComponent,
         localStorage: { getItem: () => null, setItem: vi.fn() },
         authReady: Promise.resolve({ user }), setNavCurrent: vi.fn(),
-        fetch: (...args: [string, object?]) => args[0] === "/api/items/pins" ? pinFetch(...args) : fetch(...args), console,
+        fetch: (...args: [string, object?]) => args[0] === "/api/items/pins" ? pinFetch(...args)
+            : args[0] === "/api/items/sale-protections" ? protectionFetch(...args) : fetch(...args), console,
     });
     const script = readFileSync("public/scripts/main.js", "utf8");
     runInContext(initialize ? script : script.replace("void initializePage();", "void initializeAuth().then(() => loadPlayers());"), context);
     return { context, getNode };
 }
 
-const response = (data: object, ok = true, status = 200) => ({ ok, status, json: async () => data });
+test("profile artwork previews a selected file and ignores a stale preview", async () => {
+    const form = { addEventListener: vi.fn(), querySelector: vi.fn() };
+    const first = { size: 10, type: "image/png" };
+    const second = { size: 20, type: "image/jpeg" };
+    const file = { files: [first], addEventListener: vi.fn() };
+    const preview = { src: "", classList: { remove: vi.fn() }, addEventListener: vi.fn() };
+    const previewStatus = { textContent: "" };
+    const nodes: Record<string, object> = {
+        "#profileCardArtForm": form, "#profileCardArtFile": file,
+        "#profileCardArtReset": { addEventListener: vi.fn() }, "#profileCardArtStatus": {},
+        "#profileCardArtReview": {}, "#profileCardArtPreview": preview, "#profileCardPreviewStatus": previewStatus,
+    };
+    let resolveFirst!: (response: object) => void;
+    const firstResponse = new Promise<object>(resolve => { resolveFirst = resolve; });
+    const blob = { name: "latest" };
+    const fetch = vi.fn().mockReturnValueOnce(firstResponse).mockResolvedValueOnce({ ok: true, blob: async () => blob });
+    const urls = { createObjectURL: vi.fn(() => "blob:latest"), revokeObjectURL: vi.fn() };
+    const context = createContext({ document: { querySelector: (selector: string) => nodes[selector] }, fetch, window: {}, URL: urls, AbortController });
+    runInContext(readFileSync("public/scripts/profile-card-art.js", "utf8"), context);
+    const change = file.addEventListener.mock.calls[0][1] as () => Promise<void>;
+    const pending = change();
+    file.files = [second];
+    await change();
+    resolveFirst({ ok: true, blob: async () => ({ name: "stale" }) });
+    await pending;
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1][1]).toMatchObject({ method: "POST", body: second, headers: { "Content-Type": "image/jpeg" } });
+    expect(urls.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(urls.createObjectURL).toHaveBeenCalledWith(blob);
+    expect(preview.src).toBe("blob:latest");
+    expect(previewStatus.textContent).toContain("Preview only");
+});
+
+test("profile artwork accepts files up to 10 MB and rejects larger files before uploading", async () => {
+    const button = { disabled: false };
+    const form = { addEventListener: vi.fn(), querySelector: vi.fn(() => button) };
+    const file = { files: [{ size: 10 * 1024 * 1024, type: "image/jpeg" }], value: "", addEventListener: vi.fn() };
+    const reset = { addEventListener: vi.fn(), disabled: false };
+    const status = { textContent: "" };
+    const nodes: Record<string, object> = {
+        "#profileCardArtForm": form, "#profileCardArtFile": file, "#profileCardArtReset": reset,
+        "#profileCardArtStatus": status, "#profileCardArtReview": {}, "#profileCardArtPreview": { addEventListener: vi.fn() },
+        "#profileCardPreviewStatus": { textContent: "" },
+    };
+    const fetch = vi.fn().mockResolvedValue({ status: 413 });
+    const context = createContext({ document: { querySelector: (selector: string) => nodes[selector] }, fetch, window: {} });
+    runInContext(readFileSync("public/scripts/profile-card-art.js", "utf8"), context);
+    const submit = form.addEventListener.mock.calls[0][1] as (event: { preventDefault: () => void }) => Promise<void>;
+    await submit({ preventDefault() {} });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0][1].headers["Content-Type"]).toBe("image/jpeg");
+    expect(status.textContent).toContain("10 MB");
+    file.files[0].size++;
+    await submit({ preventDefault() {} });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(status.textContent).toContain("10 MB");
+});
+
+const response = (data: object, ok = true, status = 200) => ({
+    ok, status, json: async () => "nextScavengeAt" in data && !("serverTime" in data) ? { ...data, serverTime: Date.now() } : data,
+});
 
 function saleSelection(item: string, quantity: string, maximum: string, price: number, selected = true) {
     let pressed = selected;
@@ -62,6 +127,309 @@ function saleSelection(item: string, quantity: string, maximum: string, price: n
 }
 
 describe("profile collections", () => {
+    test("scavenges only on the owner's profile and synchronizes the cooldown", async () => {
+        const next = new Date(Date.now() + 120_000).toISOString();
+        const fetch = vi.fn(async (_url: string, options?: { method?: string }) => {
+            if (options?.method === "POST") return response({
+                status: "found", finds: [{ item: { name: "Wild Berries", rarity: "Common", category: "Consumable" },
+                    quantity: 2, price: 4, odds: 20, pinnedIngredient: true, autoSale: { status: "sold", proceeds: 8 } },
+                    { item: { name: "Iron Ore", rarity: "Uncommon", category: "Material" },
+                        quantity: 1, price: 18, odds: 200, pinnedIngredient: false, autoSale: { status: "protected" } }],
+                experienceAwarded: 32, levelsGained: 1, skillPointsGained: 1, nextScavengeAt: next,
+            });
+            return response({ nextScavengeAt: next });
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        runInContext("profileId = 'other'; selectProfileTab('items')", context);
+        expect(getNode("#profileScavenge").classList.toggle).toHaveBeenLastCalledWith("hidden", true);
+        expect(fetch.mock.calls.filter(call => call[0] === "/api/items/scavenge")).toHaveLength(0);
+        runInContext("profileId = 'me'; selectProfileTab('items')", context);
+        await vi.waitFor(() => expect(getNode("#profileScavengeCooldown").textContent).toContain("Ready in"));
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+        expect(getNode("#profileScavengeCooldown").textContent).toContain("Shared with /scavenge");
+        await runInContext("scavengeFromProfile()", context);
+        expect(fetch.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(0);
+
+        runInContext("scavengeNextAt = 0; loadProfile = async () => {}", context);
+        await runInContext("scavengeFromProfile()", context);
+        expect(fetch).toHaveBeenCalledWith("/api/items/scavenge", expect.objectContaining({
+            method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+        }));
+        expect(getNode("#profileScavengeResult").textContent).toContain("Wild Berries ×2");
+        expect(getNode("#profileScavengeResult").textContent).toContain("Auto-sold for $8");
+        expect(getNode("#profileScavengeResult").textContent).toContain("Iron Ore ×1");
+        expect(getNode("#profileScavengeResult").textContent).toContain("item protected");
+        expect(getNode("#profileScavengeResult").textContent).toContain("Gained 1 level");
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+        expect(fetch.mock.calls.filter(call => call[0] === "/api/items/scavenge" && !call[1]?.method)).toHaveLength(1);
+    });
+
+    test("handles command cooldowns, full backpacks, and uncertain failures", async () => {
+        const next = new Date(Date.now() + 60_000).toISOString();
+        const fetch = vi.fn().mockResolvedValue(response([]));
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        fetch.mockReset()
+            .mockResolvedValueOnce(response({ status: "cooldown", nextScavengeAt: next }, false, 409))
+            .mockResolvedValueOnce(response({ status: "full", used: 10, capacity: 10 }, false, 409))
+            .mockRejectedValueOnce(new Error("offline"));
+        runInContext("profileId = 'me'; profileTab = 'items'; scavengeStateKnown = true; scavengeNextAt = 0; loadProfileItems = async () => {}", context);
+        await runInContext("scavengeFromProfile()", context);
+        expect(getNode("#profileScavengeResult").textContent).toContain("still recovering");
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+        runInContext("scavengeNextAt = 0", context);
+        await runInContext("scavengeFromProfile()", context);
+        expect(getNode("#profileScavengeResult").textContent).toContain("backpack is full (10/10");
+        await runInContext("scavengeFromProfile()", context);
+        expect(getNode("#profileScavengeResult").textContent).toContain("could not be confirmed");
+    });
+
+    test("ignores an older cooldown response after a scavenging attempt", async () => {
+        const fetch = vi.fn().mockResolvedValue(response([]));
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        const next = new Date(Date.now() + 120_000).toISOString();
+        let resolveOld!: (value: object) => void;
+        const old = new Promise<object>(resolve => { resolveOld = resolve; });
+        fetch.mockReset()
+            .mockReturnValueOnce(old)
+            .mockResolvedValueOnce(response({
+                status: "found", finds: [{ item: { name: "Wild Berries", rarity: "Common", category: "Consumable" },
+                    quantity: 1, price: 4, odds: 20, pinnedIngredient: false }],
+                experienceAwarded: 20, levelsGained: 0, nextScavengeAt: next,
+            }));
+        runInContext("profileId = 'me'; profileTab = 'items'; scavengeStateKnown = true; scavengeNextAt = 0; loadProfile = async () => {}", context);
+        const pending = runInContext("refreshScavengeCooldown()", context);
+        await runInContext("scavengeFromProfile()", context);
+        resolveOld(response({ nextScavengeAt: null }));
+        await pending;
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+        expect(getNode("#profileScavengeCooldown").textContent).toContain("Ready in");
+    });
+
+    test("counts down using server time and rechecks when the timer expires", async () => {
+        const fetch = vi.fn().mockResolvedValue(response([]));
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        let now = Date.now();
+        context.Date = { now: () => now, parse: Date.parse };
+        const serverStart = now - 60_000;
+        fetch.mockReset().mockImplementation(async () => response({
+            nextScavengeAt: new Date(serverStart + 2_000).toISOString(),
+            serverTime: serverStart + (now - (serverStart + 60_000)),
+        }));
+        runInContext("profileId = 'me'; selectProfileTab('items')", context);
+        await vi.waitFor(() => expect(getNode("#profileScavengeCooldown").textContent).toContain("0m 02s"));
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+
+        const timers = context.window.setTimeout as ReturnType<typeof vi.fn>;
+        const tick = () => timers.mock.calls.filter(call => call[1] === 1000).at(-1)![0]();
+        now += 1_000;
+        tick();
+        expect(getNode("#profileScavengeCooldown").textContent).toContain("0m 01s");
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+        now += 1_000;
+        tick();
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+        await vi.waitFor(() => expect(getNode("#profileScavengeButton").disabled).toBe(false));
+        expect(fetch).toHaveBeenCalledTimes(2);
+
+        fetch.mockImplementation(async () => response({ nextScavengeAt: new Date(now + 60_000).toISOString(), serverTime: now }));
+        runInContext("selectProfileTab('overview'); selectProfileTab('items')", context);
+        await vi.waitFor(() => expect(getNode("#profileScavengeButton").disabled).toBe(true));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+        const focus = context.window.addEventListener.mock.calls.find((call: unknown[]) => call[0] === "focus")[1];
+        focus();
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    });
+
+    test("refreshes a ready timer when scavenging was used elsewhere", async () => {
+        const fetch = vi.fn().mockResolvedValue(response([]));
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        const now = Date.now();
+        fetch.mockReset().mockResolvedValueOnce(response({ nextScavengeAt: null, serverTime: now }))
+            .mockResolvedValueOnce(response({ nextScavengeAt: new Date(now + 60_000).toISOString(), serverTime: now }));
+        runInContext("profileId = 'me'; selectProfileTab('items')", context);
+        await vi.waitFor(() => expect(getNode("#profileScavengeButton").disabled).toBe(false));
+        const timers = context.window.setTimeout as ReturnType<typeof vi.fn>;
+        timers.mock.calls.filter(call => call[1] === 30_000).at(-1)![0]();
+        await vi.waitFor(() => expect(getNode("#profileScavengeCooldown").textContent).toContain("Ready in"));
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+    });
+
+    test("uses server time for a cooldown returned by a scavenging attempt", async () => {
+        const fetch = vi.fn().mockResolvedValue(response([]));
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        const serverTime = Date.now() - 60_000;
+        fetch.mockReset().mockResolvedValue(response({
+            status: "cooldown", nextScavengeAt: new Date(serverTime + 10_000).toISOString(), serverTime,
+        }, false, 409));
+        runInContext("profileId = 'me'; profileTab = 'items'; scavengeStateKnown = true; scavengeNextAt = 0", context);
+        await runInContext("scavengeFromProfile()", context);
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+        expect(getNode("#profileScavengeCooldown").textContent).toContain("0m 10s");
+    });
+
+    test("leaves scavenging disabled on cooldown fetch errors until the user returns", async () => {
+        const fetch = vi.fn().mockResolvedValue(response([]));
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        fetch.mockReset().mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce(response({ nextScavengeAt: null }));
+        runInContext("profileId = 'me'; selectProfileTab('items')", context);
+        await vi.waitFor(() => expect(getNode("#profileScavengeCooldown").textContent).toContain("offline"));
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        runInContext("selectProfileTab('overview'); selectProfileTab('items')", context);
+        await vi.waitFor(() => expect(getNode("#profileScavengeButton").disabled).toBe(false));
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    test("refreshes on return even if a scavenging request is still in flight", async () => {
+        const fetch = vi.fn().mockResolvedValue(response([]));
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        let resolvePost!: (value: object) => void;
+        const pendingPost = new Promise<object>(resolve => { resolvePost = resolve; });
+        const next = new Date(Date.now() + 60_000).toISOString();
+        fetch.mockReset().mockReturnValueOnce(pendingPost).mockResolvedValueOnce(response({ nextScavengeAt: next }));
+        runInContext("profileId = 'me'; profileTab = 'items'; scavengeStateKnown = true; scavengeNextAt = 0; loadProfileItems = async () => {}", context);
+        const action = runInContext("scavengeFromProfile()", context);
+        runInContext("selectProfileTab('overview'); selectProfileTab('items')", context);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        resolvePost(response({ status: "full", used: 10, capacity: 10 }, false, 409));
+        await action;
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(getNode("#profileScavengeCooldown").textContent).toContain("Ready in"));
+        expect(getNode("#profileScavengeButton").disabled).toBe(true);
+    });
+
+    test("manages item, category and rarity sale protections in settings", async () => {
+        const data = {
+            items: ["wild_berries"], categories: ["Material"], rarities: ["Rare"],
+            availableCategories: ["Material", "Consumable"], availableRarities: ["Common", "Rare"],
+            catalog: [
+                { key: "wild_berries", name: "Wild Berries", category: "Consumable", rarity: "Common" },
+                { key: "iron_ore", name: "Iron Ore", category: "Material", rarity: "Uncommon" },
+            ],
+        };
+        const protectionFetch = vi.fn().mockResolvedValue(response(data));
+        const { context, getNode } = createPage(vi.fn().mockResolvedValue(response([])), { id: "me" },
+            undefined, "profile", "", false, undefined, protectionFetch);
+        await runInContext("initializeAuth()", context);
+        runInContext("profileId = 'me'", context);
+        await runInContext("loadSaleProtectionSettings('me')", context);
+        expect(getNode("#saleProtectionFields").disabled).toBe(false);
+        expect(getNode("#saleProtectionCategories").innerHTML).toContain('value="Material" checked');
+        expect(getNode("#saleProtectionRarities").innerHTML).toContain('value="Rare" checked');
+        expect(getNode("#saleProtectionItems").innerHTML).toContain("Wild Berries");
+        protectionFetch.mockResolvedValueOnce(response({ items: ["wild_berries"], categories: ["Material", "Consumable"], rarities: ["Rare"] }));
+        const categoryChange = getNode("#saleProtectionCategories").addEventListener.mock.calls.find(call => call[0] === "change")![1];
+        categoryChange({ target: { closest: () => ({ dataset: { saleProtection: "category" }, value: "Consumable", checked: true }) } });
+        await vi.waitFor(() => expect(protectionFetch).toHaveBeenLastCalledWith("/api/items/sale-protections", expect.objectContaining({
+            body: '{"kind":"category","value":"Consumable","enabled":true}',
+        })));
+        await vi.waitFor(() => expect(getNode("#saleProtectionFields").disabled).toBe(false));
+        expect(getNode("#saleProtectionCategories").innerHTML).toContain('value="Consumable" checked');
+        getNode("#saleProtectionSearch").value = "iron";
+        runInContext("renderSaleProtectionSettings()", context);
+        expect(getNode("#saleProtectionItem").innerHTML).toContain("Iron Ore");
+        expect(getNode("#saleProtectionItem").innerHTML).not.toContain("Wild Berries");
+        protectionFetch.mockResolvedValueOnce(response({ items: ["wild_berries", "iron_ore"], categories: ["Material", "Consumable"], rarities: ["Rare"] }));
+        getNode("#saleProtectionItem").value = "iron_ore";
+        getNode("#saleProtectionAdd").addEventListener.mock.calls.find(call => call[0] === "click")![1]();
+        await vi.waitFor(() => expect(protectionFetch).toHaveBeenLastCalledWith("/api/items/sale-protections", expect.objectContaining({
+            method: "PUT", body: '{"kind":"item","value":"iron_ore","enabled":true}',
+        })));
+        await vi.waitFor(() => expect(getNode("#saleProtectionFields").disabled).toBe(false));
+        expect(getNode("#saleProtectionItems").innerHTML).toContain("Iron Ore");
+        protectionFetch.mockRejectedValueOnce(new Error("offline"));
+        await runInContext("updateSaleProtection('rarity', 'Rare', false)", context);
+        expect(getNode("#saleProtectionFields").disabled).toBe(true);
+        expect(getNode("#saleProtectionStatus").textContent).toContain("offline");
+        runInContext("profileId = 'other'", context);
+        const count = protectionFetch.mock.calls.length;
+        await runInContext("updateSaleProtection('item', 'iron_ore', false)", context);
+        expect(protectionFetch).toHaveBeenCalledTimes(count);
+    });
+
+    test("hides sale controls for matching item, category and rarity protections", async () => {
+        const inventory = { backpack: { name: "Pouch", used: 4, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            equippedTools: [], toolSlots: 1, items: [
+                { key: "wild_berries", name: "Wild Berries", rarity: "Common", category: "Consumable", quantity: 1, price: 4 },
+                { key: "iron_ore", name: "Iron Ore", rarity: "Uncommon", category: "Material", quantity: 1, price: 18 },
+                { key: "amber_shard", name: "Amber Shard", rarity: "Rare", category: "Component", quantity: 1, price: 55 },
+                { key: "glass_shard", name: "Glass Shard", rarity: "Epic", category: "Component", quantity: 1, price: 48 },
+            ] };
+        const protectionFetch = vi.fn().mockResolvedValue(response({
+            items: ["wild_berries"], categories: ["Material"], rarities: ["Rare"],
+            catalog: [], availableCategories: [], availableRarities: [],
+        }));
+        const { context, getNode } = createPage(vi.fn().mockResolvedValue(response(inventory)), { id: "me" },
+            undefined, "profile", "", false, undefined, protectionFetch);
+        await runInContext("initializeAuth()", context);
+        runInContext("profileId = 'me'", context);
+        await runInContext("loadProfileItems('me')", context);
+        const html = getNode("#profileItems").innerHTML;
+        expect(html).not.toContain("Select Wild Berries for sale");
+        expect(html).not.toContain("Select Iron Ore for sale");
+        expect(html).not.toContain("Select Amber Shard for sale");
+        expect(html).toContain("Select Glass Shard for sale");
+        expect(html.match(/Protected from sale/g)).toHaveLength(3);
+        protectionFetch.mockRejectedValueOnce(new Error("offline"));
+        await runInContext("loadProfileItems('me')", context);
+        expect(getNode("#profileItems").innerHTML).not.toContain("profile-sell-form");
+        expect(getNode("#profileSaleStatus").textContent).toContain("Selling is unavailable");
+    });
+
+    test("loads and saves auto-sell only for the owner, and shows unlock and error states", async () => {
+        const fetch = vi.fn().mockResolvedValue(response([]));
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        runInContext("profileId = 'me'", context);
+        fetch.mockResolvedValueOnce(response({ unlocked: false, enabled: false }));
+        await runInContext("loadAutoSellSetting('me')", context);
+        expect(getNode("#autoSell").disabled).toBe(true);
+        expect(getNode("#autoSellHint").textContent).toContain("Unlock Auto-Sell");
+        fetch.mockResolvedValueOnce(response({ unlocked: true, enabled: false }));
+        await runInContext("loadAutoSellSetting('me')", context);
+        expect(getNode("#autoSell").disabled).toBe(false);
+        getNode("#autoSell").checked = true;
+        fetch.mockResolvedValueOnce(response({ unlocked: true, enabled: true }));
+        await runInContext("saveAutoSellSetting()", context);
+        expect(fetch).toHaveBeenLastCalledWith("/api/items/auto-sell", expect.objectContaining({ method: "PUT", body: '{"enabled":true}' }));
+        expect(getNode("#autoSell").checked).toBe(true);
+        expect(getNode("#autoSellStatus").textContent).toBe("Setting saved.");
+        getNode("#autoSell").checked = false;
+        fetch.mockResolvedValueOnce(response({ error: "Unavailable" }, false, 503));
+        await runInContext("saveAutoSellSetting()", context);
+        expect(getNode("#autoSell").disabled).toBe(true);
+        expect(getNode("#autoSellStatus").textContent).toContain("Unavailable");
+        runInContext("profileId = 'other'", context);
+        const count = fetch.mock.calls.length;
+        await runInContext("saveAutoSellSetting()", context);
+        expect(fetch).toHaveBeenCalledTimes(count);
+    });
+
+    test("ignores an auto-sell response for a profile that is no longer open", async () => {
+        let finish: (value: ReturnType<typeof response>) => void = () => {};
+        const fetch = vi.fn().mockResolvedValue(response([]));
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext("initializeAuth()", context);
+        runInContext("profileId = 'me'", context);
+        fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const pending = runInContext("loadAutoSellSetting('me')", context);
+        runInContext("profileId = 'other'", context);
+        finish(response({ unlocked: true, enabled: true }));
+        await pending;
+        expect(getNode("#autoSell").checked).toBe(false);
+        expect(getNode("#autoSell").disabled).toBe(true);
+    });
+
     test("leaderboard pagination offers bounded page links, arrows, and a validated jump", () => {
         const { context, getNode } = createPage(vi.fn().mockResolvedValue(response([])), null, undefined, "leaderboard");
         const pageButton = { dataset: { page: "4" }, addEventListener: vi.fn() };
@@ -1072,6 +1440,8 @@ describe("profile collections", () => {
         expect(getNode("#profileUsername").textContent).toBe("@discorduser");
         expect(getNode("#profileAvatar").src).toBe("https://cdn.discordapp.com/avatar.png");
         expect(getNode("#profileProgressFill").style.width).toBe("25%");
+        expect(getNode("#profileProgressText").textContent).toBe("25 / 100 XP · 25.0%");
+        expect(getNode("#profileProgress").setAttribute).toHaveBeenCalledWith("aria-valuenow", "25.0");
         expect(getNode("#profileProgressLevel").textContent).toBe("Prestige 0 · Level 1");
         expect(getNode("#profileNameForm").classList.remove).toHaveBeenCalledWith("hidden");
         getNode("#profileNameInput").value = "New name";
@@ -1088,7 +1458,7 @@ describe("profile collections", () => {
             if (url === "/api/players/me") return response({
                 id: "me", name: "Player", balance: 1234, skillPoints: 7, companionSlots: 2, toolSlots: 3,
                 experienceMultiplier: 1.5, balanceMultiplier: 2, prestigeExperienceFlat: 9, prestigeBalanceFlat: 10,
-                profileBonuses: { messageRewards: { experience: { multiplier: 1.75, additiveBonus: { min: 29, max: 30 } }, balance: { multiplier: 2.5, additiveBonus: { min: 80, max: 80 } } } },
+                profileBonuses: { messageRewards: { experience: { multiplier: 1.96875, reward: { min: 78, max: 127 } }, balance: { multiplier: 1.96875, reward: { min: 344, max: 541 } } } },
                 prestigeCompanionSpawnMultiplier: 1.2, prestigeCompanionRarityMultiplier: 1.3,
                 scavengeWeightMultiplier: 1.4, scavengeRarityMultiplier: 1.6, scavengeExtraFindChance: 0.17,
             });
@@ -1104,28 +1474,33 @@ describe("profile collections", () => {
         const html = getNode("#statGrid").innerHTML;
         const expected = [
             ["Balance", "$1,234"], ["Skill points", "7"], ["Companion slots", "2"], ["Tool slots", "3"],
-            ["Experience multiplier", "1.75× base"], ["Money multiplier", "2.5× base"],
-            ["Bonus XP", "+29–+30"], ["Bonus money", "+$80"],
+            ["Experience multiplier", "1.97× base"], ["Money multiplier", "1.97× base"],
+            ["Regular XP / message", "78–127"], ["Regular money / message", "$344–$541"],
             ["Prestige appearance multiplier", "1.2×"], ["Prestige rarity multiplier", "1.3×"],
             ["Scavenge item bonus", "1.4×"], ["Rare-find bonus", "1.6×"], ["Extra item chance", "17%"],
         ];
         for (const [label, value] of expected) expect(html).toContain(`${label}</dt><dd>${value}</dd>`);
+        expect(runInContext("formatProfileMultiplier(1.234)", context)).toBe("1.23");
+        expect(runInContext("formatProfileMultiplier(1)", context)).toBe("1.00");
+        expect(runInContext("formatProfileRange({ min: 80, max: 80 }, '$')", context)).toBe("$80");
         expect(html.match(/class="overview-group"/g)).toHaveLength(4);
         expect(html.match(/class="overview-stat-icon"/g)).toHaveLength(13);
     });
 
     test("shows each active temporary effect accurately and removes it on expiry", async () => {
         const now = Date.now();
+        const vote = { boost: { multiplier: 1.12, expiresAt: new Date(now + 60000).toISOString() },
+            streak: 0, totalVotes: 0, streakRewards: [], milestones: [], milestoneReward: {} };
         const types = ["scavengeRarity", "extraFindChance", "lootboxDrop", "lootboxRarity", "lootboxReward", "lootboxFind"];
-        const bonuses = types.map(type => ({ type, multiplier: type === "extraFindChance" ? 0.1 : 1.5, expiresAt: new Date(now + 60000).toISOString() }));
+        const bonuses = types.map(type => ({ type, multiplier: type === "extraFindChance" ? 0.03 : 1.5, expiresAt: new Date(now + 60000).toISOString() }));
         const fetch = vi.fn(async (url: string) => {
             if (url === "/api/players") return response([]);
-            if (url === "/api/players/me") return response({ id: "me", name: "Me", profileBonuses: {
+            if (url === "/api/players/me") return response({ id: "me", name: "Me", votes: vote, profileBonuses: {
                 prestige: [{ name: "Prestige XP", description: "Adds 3 XP" }],
                 skills: [{ name: "Experience Gain I", description: "Adds 10 XP" }],
                 companions: [{ name: "Sparkit", description: "Adds 4 XP" }],
-                messageRewards: { experience: { multiplier: 1, additiveBonus: { min: 17, max: 17 } },
-                    balance: { multiplier: 1, additiveBonus: { min: 0, max: 0 } } },
+                messageRewards: { experience: { multiplier: 1, reward: { min: 32, max: 57 } },
+                    balance: { multiplier: 1, reward: { min: 50, max: 150 } } },
             } });
             if (url === "/api/companions/player/me") return response({ companions: [] });
             if (url === "/api/items/player/me") return response({
@@ -1139,17 +1514,107 @@ describe("profile collections", () => {
         runInContext('selectProfileTab("boosts")', context);
         await vi.waitFor(() => expect(getNode("#profileBoosts").innerHTML).toContain("Treasure recovery"));
         const html = getNode("#profileBoosts").innerHTML;
-        for (const text of ["Rare-or-better", "10 percentage points", "capped at 75%", "drop chance",
+        for (const text of ["Rare-or-better", "Adds 3% to the extra-item chance", "drop chance",
             "higher-rarity weighting per tier for lootboxes", "higher-rarity weighting per tier for lootbox items and companions",
-            "relative to boosts", "Expires"]) expect(html).toContain(text);
+            "relative to boosts", "Vote boost", "1.12× XP and money rewards.", "Expires in"]) expect(html).toContain(text);
         for (const text of ["Prestige XP", "Experience Gain I", "Sparkit", "Iron Pick", "Material items"]) expect(html).toContain(text);
-        expect(html.match(/class="boost-card"/g)).toHaveLength(10);
+        expect(html.match(/class="boost-card"/g)).toHaveLength(11);
         expect(getNode("#profileItemBonuses").textContent).toContain("Boosts tab");
         const expiryCallback = context.window.setTimeout.mock.calls.at(-1)[0];
         runInContext(`Date.now = () => ${now + 61000}`, context);
         expiryCallback();
         expect(getNode("#profileBoosts").innerHTML).toContain("No temporary boosts are active");
+        expect(getNode("#profileBoosts").innerHTML).not.toContain("Vote boost");
         expect(getNode("#profileBoosts").innerHTML).toContain("Experience Gain I");
+    });
+
+    test("refreshes message rewards when the vote boost expires", async () => {
+        const now = 1_800_000_000_000;
+        let expired = false;
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url === "/api/players/me") return response({
+                id: "me", name: "Me",
+                votes: { boost: expired ? null : { multiplier: 1.5, expiresAt: new Date(now + 1000).toISOString() },
+                    streak: 0, totalVotes: 0, streakRewards: [], milestones: [], milestoneReward: {} },
+                profileBonuses: { messageRewards: {
+                    experience: { multiplier: expired ? 1 : 1.5, reward: expired ? { min: 15, max: 40 } : { min: 22, max: 60 } },
+                    balance: { multiplier: expired ? 1 : 1.5, reward: expired ? { min: 50, max: 150 } : { min: 75, max: 225 } },
+                } },
+            });
+            if (url === "/api/companions/player/me") return response({ companions: [] });
+            if (url === "/api/items/player/me") return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], bonuses: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        runInContext(`Date.now = () => ${now}`, context);
+        await runInContext('loadProfile("me")', context);
+        expect(getNode("#statGrid").innerHTML).toContain("22–60");
+        const expiry = context.window.setTimeout.mock.calls.find(call => call[1] === 1000)?.[0];
+        expect(expiry).toBeDefined();
+        expired = true;
+        runInContext(`Date.now = () => ${now + 1000}`, context);
+        await expiry();
+        expect(getNode("#statGrid").innerHTML).toContain("15–40");
+        expect(getNode("#statGrid").innerHTML).toContain("$50–$150");
+        expect(getNode("#statGrid").innerHTML).toContain("1.00× base");
+    });
+
+    test("reports unavailable vote status instead of claiming boosted rewards", () => {
+        const { context, getNode } = createPage(vi.fn().mockResolvedValue(response([])), null);
+        runInContext("renderProfileOverview({ profileBonuses: { messageRewards: null }, votes: null })", context);
+        expect(getNode("#statGrid").innerHTML).toContain("Message rewards (vote status unavailable)");
+        expect(getNode("#statGrid").innerHTML).toContain("Regular XP / message</dt><dd>Unavailable</dd>");
+        runInContext("renderProfileBoosts([], { prestige: [], skills: [], companions: [], tools: [], voteStatusKnown: false })", context);
+        expect(getNode("#profileBoosts").innerHTML).toContain("Vote boost status unavailable.");
+    });
+
+    test("counts down live, handles long durations, and removes only expired boosts", () => {
+        const now = 1_800_000_000_000;
+        const { context, getNode } = createPage(vi.fn().mockResolvedValue(response([])), null);
+        runInContext(`Date.now = () => ${now}; renderProfileBoosts([
+            { type: 'scavengeRarity', multiplier: 2, expiresAt: '${new Date(now + 2500).toISOString()}' },
+            { type: 'lootboxDrop', multiplier: 2, expiresAt: '${new Date(now + 90061000).toISOString()}' }
+        ])`, context);
+        const html = getNode("#profileBoosts").innerHTML;
+        expect(html).toContain("Expires in 3s");
+        expect(html).toContain("Expires in 1d 1h 1m 1s");
+        expect(html).toContain('aria-live="off"');
+        expect(context.window.setTimeout.mock.calls.at(-1)[1]).toBe(1000);
+        const short = { dataset: { boostExpires: String(now + 2500) }, textContent: "" };
+        const long = { dataset: { boostExpires: String(now + 90061000) }, textContent: "" };
+        getNode("#profileBoosts").querySelectorAll.mockReturnValue([short, long]);
+        const tick = context.window.setTimeout.mock.calls.at(-1)[0];
+        runInContext(`Date.now = () => ${now + 1000}`, context);
+        tick();
+        expect(short.textContent).toBe("Expires in 2s");
+        expect(long.textContent).toBe("Expires in 1d 1h 1m 0s");
+        const nextTick = context.window.setTimeout.mock.calls.at(-1)[0];
+        runInContext(`Date.now = () => ${now + 2500}`, context);
+        nextTick();
+        expect(getNode("#profileBoosts").innerHTML).not.toContain("Rare finds");
+        expect(getNode("#profileBoosts").innerHTML).toContain("Lootbox hunter");
+    });
+
+    test("stops countdowns and ignores an in-flight boost refresh when leaving the tab", async () => {
+        let finish!: (value: ReturnType<typeof response>) => void;
+        const pendingItems = new Promise<ReturnType<typeof response>>(resolve => { finish = resolve; });
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/items/player/me") return pendingItems;
+            if (url === "/api/players/me") return response({ profileBonuses: { prestige: [], skills: [], companions: [] } });
+            return response([]);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        runInContext("profileId = 'me'; profileTab = 'boosts'", context);
+        const pending = runInContext("loadProfileBoosts('me')", context) as Promise<void>;
+        runInContext("selectProfileTab('overview')", context);
+        expect(context.window.clearTimeout).toHaveBeenCalled();
+        finish(response({ bonuses: [{ type: "lootboxDrop", multiplier: 2, expiresAt: new Date(Date.now() + 60000).toISOString() }], equippedTools: [] }));
+        await pending;
+        expect(getNode("#profileBoosts").innerHTML).not.toContain("Lootbox hunter");
     });
 
     test("boost refresh reports errors and ignores responses for another profile", async () => {
@@ -1190,6 +1655,31 @@ describe("profile collections", () => {
         expect(getNode("#profileBoosts").innerHTML).toContain("Expiry unavailable");
     });
 
+    test("shows bounded XP percentages when the requirement is zero or progress exceeds it", async () => {
+        let experience = 10;
+        let requiredXP = 0;
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player", experience, requiredXP });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], bonuses: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await runInContext('loadProfile("me")', context);
+        expect(getNode("#profileProgressText").textContent).toBe("10 / 0 XP · 0.0%");
+        expect(getNode("#profileProgressFill").style.width).toBe("0%");
+        experience = 150;
+        requiredXP = 100;
+        await runInContext('loadProfile("me")', context);
+        expect(getNode("#profileProgressText").textContent).toBe("150 / 100 XP · 100.0%");
+        expect(getNode("#profileProgress").setAttribute).toHaveBeenLastCalledWith("aria-valuenow", "100.0");
+    });
+
     test("switches tabs, embeds the correct skill tree, and hides settings for other profiles", async () => {
         const fetch = vi.fn(async (url: string) => {
             if (url === "/api/players") return response([]);
@@ -1207,11 +1697,11 @@ describe("profile collections", () => {
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
         await runInContext('loadProfile("me")', context);
         expect(getNode("#profileProgressLevel").textContent).toBe("Prestige 2 · Level 13");
-        expect(getNode("#profileProgressText").textContent).toBe("395 / 974 XP");
+        expect(getNode("#profileProgressText").textContent).toBe("395 / 974 XP · 40.6%");
         const overview = getNode("#statGrid").innerHTML;
         for (const label of [
             "Resources", "Message rewards", "Companion bonuses", "Scavenging bonuses", "Balance", "Skill points",
-            "Experience multiplier", "Money multiplier", "Bonus XP", "Bonus money",
+            "Experience multiplier", "Money multiplier", "Regular XP / message", "Regular money / message",
             "Prestige appearance multiplier", "Prestige rarity multiplier", "Companion slots", "Tool slots",
             "Scavenge item bonus", "Rare-find bonus", "Extra item chance",
         ]) expect(overview).toContain(label);
@@ -1292,7 +1782,7 @@ describe("profile collections", () => {
         await runInContext('loadProfile("other")', context);
         expect(getNode("#openSkillTree").href).toBe("/skills?player=other");
         expect(getNode("#openSkillTree").textContent).toBe("View skill tree");
-        expect(getNode("#profileProgressText").textContent).toBe("1,234 / 5,678 XP");
+        expect(getNode("#profileProgressText").textContent).toBe("1,234 / 5,678 XP · 21.7%");
         expect(getNode("#statGrid").innerHTML).not.toContain("1,234/5,678 XP");
         expect(getNode("#profileCompanions").innerHTML).toContain('data-companion-group="mossprout"');
         expect(getNode("#profileCompanions").innerHTML).toContain('profile-companion-summary has-image rarity-common');
@@ -1426,7 +1916,7 @@ describe("profile collections", () => {
             }
             if (url === "/api/items/sell-batch") {
                 expect(JSON.parse(options!.body!)).toEqual({ items: [
-                    { item: "wild_berries", quantity: 1 }, { item: "iron_pick", quantity: 1 },
+                    { item: "wild_berries", quantity: 1, expectedPrice: 4 }, { item: "iron_pick", quantity: 1, expectedPrice: 100 },
                 ] });
                 return response({ proceeds: 104, items: [
                     { item: "Wild Berries", quantity: 1, unequipped: false },
@@ -1454,6 +1944,29 @@ describe("profile collections", () => {
         await runInContext('loadProfile("other")', context);
         expect(getNode("#profileItems").innerHTML).not.toContain('data-use-item=');
         expect(getNode("#profileItems").innerHTML).not.toContain("bulk sale");
+    });
+
+    test("reports XP and level-ups after using an XP consumable", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/players") return response([]);
+            if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
+            if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
+            if (url.startsWith("/api/items/player/")) return response({
+                items: [{ key: "flat_xp_tome_common", name: "Common XP Tome", category: "Consumable", quantity: 1, price: 12, usable: true }],
+                equippedTools: [], bonuses: [], toolSlots: 1,
+                backpack: { name: "Pouch", used: 1, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 },
+            });
+            if (url === "/api/items/use") return response({
+                item: "Common XP Tome", experienceAwarded: 125, level: 2, levelsGained: 1, skillPointsGained: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me" });
+        await runInContext('loadProfile("me")', context);
+        expect(getNode("#profileItems").innerHTML).toContain('data-use-item="flat_xp_tome_common"');
+        context.useEvent = { target: { closest: () => ({ dataset: { useItem: "flat_xp_tome_common" }, disabled: false }) } };
+        await runInContext("useProfileItem(useEvent)", context);
+        expect(getNode("#profileUseStatus").textContent).toBe("Used Common XP Tome: gained 125 XP. Reached level 2 and gained 1 skill point.");
     });
 
     test("bulk sale rejects invalid selections, suppresses duplicates, and reports stale inventory", async () => {
@@ -1645,7 +2158,7 @@ describe("profile collections", () => {
                 lootboxes: { boxes: 0, boosts: 0 },
             });
             if (url === "/api/items/sell" && options?.method === "POST") {
-                expect(JSON.parse(options.body!)).toEqual({ item: "iron_ore", quantity: 1 });
+                expect(JSON.parse(options.body!)).toEqual({ item: "iron_ore", quantity: 1, expectedPrice: 18 });
                 sold = true;
                 return response({ item: "Iron Ore", quantity: 1, proceeds: 18, unequipped: false });
             }
@@ -1660,7 +2173,7 @@ describe("profile collections", () => {
         const event = {
             preventDefault: vi.fn(),
             target: { matches: () => true, elements: { quantity: { value: "1", max: "2" } },
-                dataset: { item: "iron_ore" }, querySelector: () => button },
+                dataset: { item: "iron_ore", price: "18" }, querySelector: () => button },
         };
         context.saleEvent = event;
         await runInContext("sellProfileItem(saleEvent)", context);

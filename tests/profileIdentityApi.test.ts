@@ -3,13 +3,13 @@ import express from "express";
 import type { Server } from "node:http";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn(), query: vi.fn(), del: vi.fn(), discord: vi.fn(), updateLobby: vi.fn() }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ query: mocks.query }),
     getCache: () => ({ del: mocks.del }),
 }));
-vi.mock("../src/auth.js", () => ({ loadSession: mocks.session }));
-vi.mock("../src/discordProfile.js", () => ({ getDiscordProfile: mocks.discord }));
-vi.mock("../src/profileNameEvents.js", () => ({ profileNameEvents: { emit: mocks.updateLobby } }));
+vi.mock("../src/web/auth.js", () => ({ loadSession: mocks.session }));
+vi.mock("../src/web/discordProfile.js", () => ({ getDiscordProfile: mocks.discord }));
+vi.mock("../src/web/profileNameEvents.js", () => ({ profileNameEvents: { emit: mocks.updateLobby } }));
 import Player from "../src/classes/Player.js";
 import router from "../src/api/routes/player.js";
 

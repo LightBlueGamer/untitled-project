@@ -72,6 +72,13 @@ describe("shared navigation", () => {
         expect(fetch).toHaveBeenCalledTimes(1);
     });
 
+    test.each(["/credits", "/credits.html"])("shows Credits to guests and marks it current on %s", async pathname => {
+        const { header, nodes, context } = setup({ enabled: true, user: null, isDeveloper: false }, pathname);
+        await runInContext("authReady", context);
+        expect(header.innerHTML).toContain('id="creditsTab" class="nav-link" href="/credits"');
+        expect(nodes.get("#creditsTab")!.setAttribute).toHaveBeenCalledWith("aria-current", "page");
+    });
+
     test.each(["/admin", "/admin/123"])("marks Admin current on %s", async pathname => {
         const { header, nodes, context } = setup({ enabled: true, user: { displayName: "Adventurer" }, isDeveloper: false }, pathname);
         await runInContext("authReady", context);

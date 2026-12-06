@@ -1,5 +1,5 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
-import { getVoteStatus } from "../../voteStorage.js";
+import { getVoteStatus } from "../../game/players/voteStorage.js";
 import { currentVoteStreak } from "../../resources/votes.js";
 import { websiteUrl } from "../website.js";
 

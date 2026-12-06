@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ButtonInteraction } from "discord.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-vi.mock("../src/companionStorage.js", () => ({ equipCompanion: vi.fn() }));
-vi.mock("../src/itemStorage.js", () => ({ equipPlayerTool: vi.fn(), getPlayerScavengeState: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/companions/companionStorage.js", () => ({ equipCompanion: vi.fn() }));
+vi.mock("../src/game/items/itemStorage.js", () => ({ equipPlayerTool: vi.fn(), getPlayerScavengeState: vi.fn() }));
 
 import Player from "../src/classes/Player.js";
-import { equipCompanion } from "../src/companionStorage.js";
-import { equipPlayerTool, getPlayerScavengeState } from "../src/itemStorage.js";
+import { equipCompanion } from "../src/game/companions/companionStorage.js";
+import { equipPlayerTool, getPlayerScavengeState } from "../src/game/items/itemStorage.js";
 import { handleEquipmentReplacement, replacementPrompt } from "../src/bot/equipmentInteractions.js";
 
 afterEach(() => vi.restoreAllMocks());

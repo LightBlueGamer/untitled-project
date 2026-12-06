@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { HouseError, houseStatus, moveHouseGame, startHouseGame } from "../houseLearnsStorage.js";
+import { HouseError, houseStatus, moveHouseGame, startHouseGame } from "../game/casino/houseLearnsStorage.js";
 
 const router = Router();
 

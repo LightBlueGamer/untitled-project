@@ -3,17 +3,17 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
     query: vi.fn(), lPush: vi.fn(), lTrim: vi.fn(), exec: vi.fn(), lRange: vi.fn(),
 }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ query: mocks.query }),
     getCache: () => ({
         lRange: mocks.lRange,
         multi: () => ({ lPush: mocks.lPush, lTrim: mocks.lTrim, exec: mocks.exec }),
     }),
 }));
-vi.mock("../src/auth.js", () => ({ loadSession: vi.fn() }));
+vi.mock("../src/web/auth.js", () => ({ loadSession: vi.fn() }));
 vi.mock("../src/api/lobbies.js", () => ({ default: vi.fn() }));
 
-import { debugLog, getDebugLogs, isDebugEnabled, setDebugSetting } from "../src/debugSettings.js";
+import { debugLog, getDebugLogs, isDebugEnabled, setDebugSetting } from "../src/web/debugSettings.js";
 import { recordBets } from "../src/api/casino.js";
 
 beforeEach(() => {

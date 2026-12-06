@@ -4,19 +4,19 @@ import type { Data } from "../src/classes/Player.js";
 
 const databaseUrl = process.env.BASE_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("breeding progression on PostgreSQL", () => {
-    let db: typeof import("../src/database.js");
-    let base: typeof import("../src/baseStorage.js");
+    let db: typeof import("../src/core/database.js");
+    let base: typeof import("../src/game/base/baseStorage.js");
     const users: string[] = [];
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
         process.env.REDIS_URL = "redis://127.0.0.1:19865";
-        db = await import("../src/database.js");
-        base = await import("../src/baseStorage.js");
+        db = await import("../src/core/database.js");
+        base = await import("../src/game/base/baseStorage.js");
         await db.initDatabase();
     });
     afterAll(async () => {
         if (db) {
-            for (const table of ["base_breeding_pairs", "base_eggs", "base_buildings", "player_items", "player_scavenge_state"]) {
+            for (const table of ["base_eggs", "base_buildings", "player_items", "player_scavenge_state"]) {
                 await db.pool.query(`DELETE FROM ${table} WHERE player_id=ANY($1::text[])`, [users]);
             }
             await db.pool.query("DELETE FROM companion_instances WHERE base_player_id=ANY($1::text[])", [users]);
@@ -49,32 +49,21 @@ describe.skipIf(!databaseUrl)("breeding progression on PostgreSQL", () => {
         await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,$2,$3)", [user, key, quantity]);
     }
 
-    test("skills and prestige improve newly scheduled breeding and incubation without rewriting existing eggs", async () => {
+    test("skills and prestige improve breeding chance and incubation without rewriting existing eggs", async () => {
         const normal = await player();
         const boosted = await player({
-            skills: ["egg_luck", "warm_nest", "selective_breeding"],
+            skills: ["egg_luck", "selective_breeding", "warm_nest"],
             prestigeBreedingChance: 0.05, prestigeHatchDurationMultiplier: 0.9,
         });
-        const random = vi.spyOn(Math, "random").mockReturnValue(0.28);
+        for (const fixture of [normal, boosted]) {
+            await db.pool.query("INSERT INTO player_bases (player_id,money,feed) VALUES ($1,0,10) ON CONFLICT (player_id) DO UPDATE SET feed=10", [fixture.user]);
+        }
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.58);
         try {
-            for (const fixture of [normal, boosted]) {
-                await base.changeBaseBreeding(fixture.user, "assign", fixture.male, fixture.female);
-            }
-            const schedules = (await db.pool.query<{ player_id: string; delay: number }>(
-                `SELECT player_id,EXTRACT(EPOCH FROM (next_egg_at-processed_at))::int AS delay
-                 FROM base_breeding_pairs WHERE player_id=ANY($1::text[])`, [[normal.user, boosted.user]],
-            )).rows;
-            expect(schedules.find(row => row.player_id === normal.user)?.delay).toBe(3600);
-            expect(schedules.find(row => row.player_id === boosted.user)?.delay).toBe(1800);
-            const due = (await db.pool.query<{ next_egg_at: Date }>(
-                `UPDATE base_breeding_pairs SET processed_at=date_trunc('milliseconds',clock_timestamp())-interval '2 seconds',
-                 next_egg_at=date_trunc('milliseconds',clock_timestamp())-interval '1 second'
-                 WHERE player_id=$1 RETURNING next_egg_at`, [boosted.user],
-            )).rows[0].next_egg_at;
+            expect(await base.breedBaseCompanions(normal.user, normal.male, normal.female)).toEqual({ success: false });
+            expect(await base.breedBaseCompanions(boosted.user, boosted.male, boosted.female)).toEqual({ success: true });
             random.mockReturnValue(0.5);
-            const state = await base.getBase(boosted.user);
-            expect(state.breeding.eggs).toHaveLength(1);
-            expect(Date.parse(state.breeding.eggs[0].readyAt) - due.getTime()).toBe(Math.round(85 * 3600000 * 0.81));
+            await db.pool.query("DELETE FROM base_eggs WHERE player_id=$1", [boosted.user]);
             const existing = await egg(normal.user, 10);
             await db.pool.query("UPDATE players SET data=$2 WHERE id=$1",
                 [normal.user, JSON.stringify({ skills: ["warm_nest"], prestigeHatchDurationMultiplier: 0.9 })]);
@@ -123,7 +112,7 @@ describe.skipIf(!databaseUrl)("breeding progression on PostgreSQL", () => {
 
     test("upgrading crystals consumes the preceding tier and its additional material", async () => {
         const { user } = await player();
-        const { craftPlayerItem } = await import("../src/itemStorage.js");
+        const { craftPlayerItem } = await import("../src/game/items/itemStorage.js");
         await give(user, "hatch_crystal_common", 2);
         await give(user, "moonleaf", 2);
         expect((await craftPlayerItem(user, "hatch_crystal_uncommon")).status).toBe("crafted");

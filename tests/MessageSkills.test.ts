@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: vi.fn(),
     getCache: vi.fn(),
 }));
@@ -18,7 +18,7 @@ describe("message skill effects", () => {
         ["lucky_find", 1 / 20],
         ["compound_interest", 1 / 25],
         ["inspiration", 1 / 15],
-        ["discovery", 1 / 200],
+        ["discovery", 1 / 2000],
     ])("%s uses the specified probability boundary", (key, chance) => {
         const skill = getSkill(key);
         if (!skill || skill.operation !== EffectOperation.Message) throw new Error("Missing message skill");
@@ -71,10 +71,10 @@ describe("message skill effects", () => {
         expect(result.specialRewards.map(reward => reward.name)).toEqual(["Lucky Find", "Inspiration", "Momentum"]);
     });
 
-    test("interest uses the balance before rewards and is capped at 1000", () => {
+    test("interest uses the balance before rewards without a cap", () => {
         const player = new Player("Test", "1", { balance: 200000, skills: ["compound_interest"] });
         player.assignRandomExperienceAndBalance(randomFor({ baseExperience: 0, baseBalance: 0, compound_interest: 0 }));
-        expect(player.balance).toBe(201050);
+        expect(player.balance).toBe(202050);
         const small = new Player("Test", "2", { balance: 1250, skills: ["compound_interest"] });
         small.assignRandomExperienceAndBalance(randomFor({ baseExperience: 0, baseBalance: 0, compound_interest: 0 }));
         expect(small.balance).toBe(1312);

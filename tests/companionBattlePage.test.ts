@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
     BATTLE_RULES, companionBattleView, companionDuelView, newCompanionBattle, newCompanionDuel,
     playCompanionDuelRound, playCompanionRound,
-} from "../src/companionBattle.js";
+} from "../src/game/companions/companionBattle.js";
 
 class Element {
     children: Element[] = [];

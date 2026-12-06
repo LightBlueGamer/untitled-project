@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 const db = vi.hoisted(() => ({ query: vi.fn(), connect: vi.fn() }));
-vi.mock("../src/database.js", () => ({ getPool: () => db, getCache: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: () => db, getCache: vi.fn() }));
 
 import Player from "../src/classes/Player.js";
-import { defaultLevelFormula, defaultMessageFormula, evaluateGuildFormula, legacyDefaultLevelFormula, validateGuildFormula } from "../src/guildFormula.js";
-import { advanceGuildLevel, awardGuildMessageXp, getGuildLevelSettings, type GuildLevelSettings } from "../src/guildLevelStorage.js";
-import { crossedReward } from "../src/guildRewardStorage.js";
+import { defaultLevelFormula, defaultMessageFormula, evaluateGuildFormula, legacyDefaultLevelFormula, validateGuildFormula } from "../src/game/guilds/guildFormula.js";
+import { advanceGuildLevel, awardGuildMessageXp, getGuildLevelSettings, type GuildLevelSettings } from "../src/game/guilds/guildLevelStorage.js";
+import { crossedReward } from "../src/game/guilds/guildRewardStorage.js";
 
 const settings: GuildLevelSettings = { enabled: true, channelId: null, levelFormula: defaultLevelFormula, messageFormula: defaultMessageFormula };
 const player = { userId: "1", level: 1, prestige: 0, experience: 0 };

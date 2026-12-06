@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readLogs } from "../src/adminLogs.js";
+import { readLogs } from "../src/admin/adminLogs.js";
 
 const directories: string[] = [];
 async function logDirectory(contents: string) {

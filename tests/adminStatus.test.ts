@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { readBotHeartbeat } from "../src/adminStatus.js";
+import { readBotHeartbeat } from "../src/admin/adminStatus.js";
 
 describe("bot heartbeat", () => {
     const now = Date.parse("2026-12-03T19:00:00Z");

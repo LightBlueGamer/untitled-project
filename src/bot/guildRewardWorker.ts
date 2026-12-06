@@ -1,5 +1,5 @@
 import type { Client } from "discord.js";
-import { getPool } from "../database.js";
+import { getPool } from "../core/database.js";
 
 export async function processGuildReward(client: Client): Promise<boolean> {
     const connection = await getPool().connect();

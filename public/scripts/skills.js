@@ -67,10 +67,13 @@ const branchStyles = {
   scavengeRarity: { label: 'Rare finds', icon: '◇' },
   scavengeFind: { label: 'Extra finds', icon: '✚' },
   scavengeExperience: { label: 'Scavenging XP', icon: '✦' },
+  autoSell: { label: 'Auto-sell', icon: '$' },
   lootboxDrop: { label: 'Lootbox chance', icon: '✦' },
   lootboxRarity: { label: 'Lootbox rarity', icon: '◇' },
   lootboxReward: { label: 'Lootbox rewards', icon: '✧' },
   lootboxFind: { label: 'Lootbox treasure', icon: '◆' },
+  boostDuration: { label: 'Boost duration', icon: '⌛' },
+  boostPower: { label: 'Boost power', icon: '✦' },
   breedingChance: { label: 'Breeding chance', icon: '+' },
   hatchDuration: { label: 'Hatching', icon: '>' },
   breedingPotential: { label: 'Offspring Potential', icon: '*' },
@@ -83,8 +86,9 @@ const balanceCategories = [
   { label: 'Skill points', effects: ['skill'] },
   { label: 'Companions', effects: ['companionSpawn', 'companionRarity'] },
   { label: 'Casino', effects: ['casino'] },
-  { label: 'Scavenging', effects: ['scavenge', 'scavengeCooldown', 'scavengeRarity', 'scavengeFind', 'scavengeExperience', 'toolSlots'] },
+  { label: 'Scavenging', effects: ['scavenge', 'scavengeCooldown', 'scavengeRarity', 'scavengeFind', 'scavengeExperience', 'autoSell', 'toolSlots'] },
   { label: 'Lootboxes', effects: ['lootboxDrop', 'lootboxRarity', 'lootboxReward', 'lootboxFind'] },
+  { label: 'Boosts', effects: ['boostDuration', 'boostPower'] },
   { label: 'Breeding', effects: ['breedingChance', 'hatchDuration', 'breedingPotential'] }
 ];
 
@@ -146,10 +150,12 @@ const skillLayout = {
   inspiration: [6, 16], insightful_discovery: [8, 16],
   steady_study: [6, 18], deep_focus: [8, 18],
   house_edge_1: [2, 0], house_edge_2: [0, 2],
-  scavenging_efficiency: [0, 10], rare_finder: [2, 12],
+  scavenging_efficiency: [0, 10], auto_sell: [4, 14], rare_finder: [2, 12],
   extra_find: [0, 14], tool_mastery: [2, 16], scavenging_experience: [0, 18],
   scavenging_experience_2: [0, 20],
   box_hunter: [0, 8], box_fortune: [0, 6], box_treasures: [0, 4], box_recovery: [-2, 4],
+  boost_duration_1: [-4, 4], boost_duration_2: [-6, 4], boost_duration_3: [-6, 6], boost_duration_4: [-6, 8],
+  boost_power_1: [-4, 2], boost_power_2: [-6, 2], boost_power_3: [-8, 2], boost_power_4: [-8, 4],
   egg_luck: [-2, 10], warm_nest: [-4, 12], selective_breeding: [-4, 8]
 };
 

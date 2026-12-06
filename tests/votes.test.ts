@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 const db = vi.hoisted(() => ({ connect: vi.fn(), query: vi.fn() }));
-vi.mock("../src/database.js", () => ({ getPool: () => db }));
+vi.mock("../src/core/database.js", () => ({ getPool: () => db }));
 
 import Player from "../src/classes/Player.js";
 import { lootboxRewardRarityWeights } from "../src/resources/lootboxes.js";
 import { Rarity } from "../src/resources/rarities.js";
 import { voteBoost, voteCrateRarityBonus, voteStreakRewards } from "../src/resources/votes.js";
-import { recordVote } from "../src/voteStorage.js";
+import { recordVote } from "../src/game/players/voteStorage.js";
 
 afterEach(() => vi.clearAllMocks());
 

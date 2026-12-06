@@ -98,7 +98,7 @@ const catalog: Record<string, Companion> = {
     },
     sparkit: {
         name: "Sparkit",
-        description: "A restless ember with a knack for inspiring its trainer. Adds 4 XP to rewards.",
+        description: "A restless spark with a knack for inspiring its trainer. Adds 4 XP to rewards.",
         stats: { HP: 42, DMG: 24, DEF: 10, SPD: 28, CRIT: 7 },
         bonus: { type: "experienceFlat", amount: 4 },
         rarity: Rarity.Uncommon,

@@ -5,12 +5,12 @@ import {
 import {
     acceptDuelChallenge, cancelDuelChallenge, getDiscordDuelMessages, getDiscordDuelViews, getDuel, getDuelStatus,
     removeDiscordDuelMessage, trackDiscordDuelMessage, updateDuel,
-} from "../companionDuelStorage.js";
-import { BattleError, type BattleAction, type BattleEvent, type Battler } from "../companionBattle.js";
+} from "../game/companions/companionDuelStorage.js";
+import { BattleError, type BattleAction, type BattleEvent, type Battler } from "../game/companions/companionBattle.js";
 import {
     BattleRequestError, getBattle, getDiscordPracticeMessages, removeDiscordPracticeMessage,
     trackDiscordPracticeMessage, updateBattle,
-} from "../companionBattleStorage.js";
+} from "../game/companions/companionBattleStorage.js";
 import { companionBattleImage, type BattleBoard, type BattleBoardSide } from "./companionBattleImage.js";
 
 type Duel = Awaited<ReturnType<typeof getDuel>>;

@@ -4,7 +4,7 @@ import {
 } from "discord.js";
 import Player from "../../classes/Player.js";
 import { availableSkills, getSkill } from "../../resources/skills.js";
-import { unlockSkill } from "../../skillStorage.js";
+import { unlockSkill } from "../../game/players/skillStorage.js";
 
 const pageSize = 5;
 

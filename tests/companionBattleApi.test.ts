@@ -8,8 +8,8 @@ const mocks = vi.hoisted(() => ({
     start: vi.fn(),
     update: vi.fn(),
 }));
-vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.user }));
-vi.mock("../src/companionBattleStorage.js", () => ({
+vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.user }));
+vi.mock("../src/game/companions/companionBattleStorage.js", () => ({
     getBattle: mocks.get,
     startBattle: mocks.start,
     updateBattle: mocks.update,
@@ -19,7 +19,7 @@ vi.mock("../src/companionBattleStorage.js", () => ({
 }));
 
 import router from "../src/api/routes/battles.js";
-import { BattleRequestError } from "../src/companionBattleStorage.js";
+import { BattleRequestError } from "../src/game/companions/companionBattleStorage.js";
 
 let server: Server;
 let url: string;

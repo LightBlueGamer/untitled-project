@@ -1,9 +1,11 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import { getCompanion } from "../../resources/companions.js";
-import { Backpack, BackpackUpgrade, CraftableItem, describeConsumableBonus, describeToolBonus, items, Tool } from "../../resources/items.js";
+import { Backpack, BackpackUpgrade, CraftableItem, describeConsumableBonus, describeExperienceConsumable, describeToolBonus, items, Tool } from "../../resources/items.js";
 import { compendiumChoice, searchCompendium, selectedCompendiumEntry, type CompendiumEntry } from "../compendium.js";
 import { companionImageEmbeds } from "../companionImages.js";
 import { websiteUrl } from "../website.js";
+import { getItemCirculation } from "../../game/items/itemStorage.js";
+import { itemPrices } from "../../game/items/itemPricing.js";
 
 function entryLink(entry: CompendiumEntry): string {
     return websiteUrl(`/${entry.kind === "companion" ? "companion" : "item"}?key=${encodeURIComponent(entry.key)}`);
@@ -46,10 +48,11 @@ export default {
         }
         const item = items[entry.key];
         if (!item) throw new Error(`Unknown compendium item: ${entry.key}`);
+        const price = itemPrices(await getItemCirculation()).get(entry.key)!;
         embed.setDescription(item.description).addFields(
             { name: "Rarity", value: item.rarity, inline: true },
             { name: "Category", value: item.category, inline: true },
-            { name: "Sell price", value: `$${item.price.toLocaleString()}`, inline: true },
+            { name: "Sell price", value: `$${price.toLocaleString()}`, inline: true },
             { name: "Source", value: item instanceof Backpack ? "Starter" : item.canScavenge ? "Scavenging" : "Crafting", inline: true },
         );
         if (item instanceof Backpack || item instanceof BackpackUpgrade) {
@@ -58,6 +61,7 @@ export default {
         if (item instanceof Tool) embed.addFields({ name: "Tool bonus", value: describeToolBonus(item) });
         const effect = describeConsumableBonus(item);
         if (effect && item.consumableBonus) embed.addFields({ name: "Consumable effect", value: `${effect} for ${item.consumableBonus.durationMinutes} minutes.` });
+        if (item.experienceConsumable) embed.addFields({ name: "Consumable effect", value: `${describeExperienceConsumable(item.experienceConsumable)}. Normal XP bonuses apply.` });
         if (item instanceof CraftableItem) {
             embed.addFields({ name: "Recipe", value: [...item.recipe].map(([ingredient, quantity]) => `${ingredient.name} ×${quantity}`).join("\n") || "None" });
         }

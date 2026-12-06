@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import express from "express";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
-import { websiteAssets } from "../src/websiteAssets.js";
+import { websiteAssets } from "../src/web/websiteAssets.js";
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -24,6 +24,7 @@ describe("website update versions", () => {
             expect(await site.version()).toBe(initial);
             const app = express();
             app.get("/", async (_request, response) => { await site.sendPage(response, page); });
+            app.use(express.static(join(root, "public")));
             const server = app.listen(0);
             try {
                 await new Promise<void>(resolve => server.once("listening", resolve));
@@ -32,10 +33,13 @@ describe("website update versions", () => {
                 const response = await fetch(`http://127.0.0.1:${address.port}/`);
                 expect(response.headers.get("cache-control")).toBe("no-store");
                 expect(await response.text()).toContain(`data-website-version="${initial}"`);
+                expect(await (await fetch(`http://127.0.0.1:${address.port}/scripts/app.js`)).text()).toBe("old");
+                await writeFile(`${script}.new`, "new");
+                await rename(`${script}.new`, script);
+                expect(await (await fetch(`http://127.0.0.1:${address.port}/scripts/app.js`)).text()).toBe("new");
             } finally {
                 await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
             }
-            await writeFile(script, "new");
             vi.useFakeTimers({ toFake: ["Date"] });
             vi.setSystemTime(Date.now() + 5_001);
             const updated = await site.version();

@@ -20,15 +20,6 @@ describe('Player', () => {
   test('initializes a player with default data when no data is provided', () => {
     const player = new Player('Steve', '123456789')
 
-    expect(getPlayerData(player)).toEqual({
-      balance: 0,
-      experience: 0,
-      level: 1,
-      prestige: 0,
-      experienceMultiplier: 1.0,
-      balanceMultiplier: 1.0,
-    })
-    
     expect(getPlayerData(player)).toEqual(defaultPlayerData)
   })
 
@@ -46,14 +37,7 @@ describe('Player', () => {
 
     expect(player.name).toBe('Steve')
     expect(player.id).toBe('123456789')
-    expect(getPlayerData(player)).toEqual({
-      balance: 500,
-      experience: 250,
-      level: 4,
-      prestige: 0,
-      experienceMultiplier: 1.5,
-      balanceMultiplier: 1.2,
-    })
+    expect(getPlayerData(player)).toMatchObject(savedData)
   })
 
   test('Tests for experience and balance randomized assignment', () => {

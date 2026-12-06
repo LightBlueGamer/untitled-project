@@ -48,11 +48,14 @@ export enum SkillEffect {
     ScavengeRarity = "scavengeRarity",
     ScavengeFind = "scavengeFind",
     ScavengeExperience = "scavengeExperience",
+    AutoSell = "autoSell",
     ToolSlots = "toolSlots",
     LootboxDrop = "lootboxDrop",
     LootboxRarity = "lootboxRarity",
     LootboxReward = "lootboxReward",
     LootboxFind = "lootboxFind",
+    BoostDuration = "boostDuration",
+    BoostPower = "boostPower",
     BreedingChance = "breedingChance",
     HatchDuration = "hatchDuration",
     BreedingPotential = "breedingPotential",
@@ -427,6 +430,17 @@ const scavenging_efficiency: Skill = {
     skill: amount => amount * 0.85,
 };
 
+const auto_sell: Skill = {
+    id: 44,
+    name: "Auto-Sell",
+    description: "Unlocks an optional setting to automatically sell unprotected scavenged items.",
+    prerequisites: [experience_gain_2],
+    cost: 1,
+    effect: SkillEffect.AutoSell,
+    operation: EffectOperation.Add,
+    skill: amount => amount + 1,
+};
+
 const rare_finder: Skill = {
     id: 32,
     name: "Rare Finder",
@@ -507,6 +521,55 @@ const box_recovery: Skill = {
     operation: EffectOperation.Multiply, skill: amount => amount * 1.3,
 };
 
+const boost_duration_1: Skill = {
+    id: 45, name: "Lasting Boost I",
+    description: "New consumable and lootbox boosts last 25% longer. Stacks multiplicatively with other Lasting Boost skills.",
+    prerequisites: [box_recovery], cost: 3, effect: SkillEffect.BoostDuration,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.25,
+};
+const boost_duration_2: Skill = {
+    id: 46, name: "Lasting Boost II",
+    description: "New consumable and lootbox boosts last another 25% longer. Stacks multiplicatively with other Lasting Boost skills.",
+    prerequisites: [boost_duration_1], cost: 5, effect: SkillEffect.BoostDuration,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.25,
+};
+const boost_duration_3: Skill = {
+    id: 47, name: "Lasting Boost III",
+    description: "New consumable and lootbox boosts last another 25% longer. Stacks multiplicatively with other Lasting Boost skills.",
+    prerequisites: [boost_duration_2], cost: 8, effect: SkillEffect.BoostDuration,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.25,
+};
+const boost_duration_4: Skill = {
+    id: 48, name: "Lasting Boost IV",
+    description: "New consumable and lootbox boosts last another 25% longer. Stacks multiplicatively with other Lasting Boost skills.",
+    prerequisites: [boost_duration_3], cost: 12, effect: SkillEffect.BoostDuration,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.25,
+};
+const boost_power_1: Skill = {
+    id: 49, name: "Potent Boost I",
+    description: "Increases the bonus from newly activated consumable and lootbox boosts by 20%. Stacks multiplicatively with other Potent Boost skills.",
+    prerequisites: [box_recovery], cost: 3, effect: SkillEffect.BoostPower,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.2,
+};
+const boost_power_2: Skill = {
+    id: 50, name: "Potent Boost II",
+    description: "Increases the bonus from newly activated consumable and lootbox boosts by another 20%. Stacks multiplicatively with other Potent Boost skills.",
+    prerequisites: [boost_power_1], cost: 5, effect: SkillEffect.BoostPower,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.2,
+};
+const boost_power_3: Skill = {
+    id: 51, name: "Potent Boost III",
+    description: "Increases the bonus from newly activated consumable and lootbox boosts by another 20%. Stacks multiplicatively with other Potent Boost skills.",
+    prerequisites: [boost_power_2], cost: 8, effect: SkillEffect.BoostPower,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.2,
+};
+const boost_power_4: Skill = {
+    id: 52, name: "Potent Boost IV",
+    description: "Increases the bonus from newly activated consumable and lootbox boosts by another 20%. Stacks multiplicatively with other Potent Boost skills.",
+    prerequisites: [boost_power_3], cost: 12, effect: SkillEffect.BoostPower,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.2,
+};
+
 const egg_luck: Skill = {
     id: 41, name: "Egg Luck",
     description: "Adds 5 percentage points to egg chance per 30-minute attempt for newly scheduled breeding.",
@@ -521,7 +584,7 @@ const warm_nest: Skill = {
 };
 const selective_breeding: Skill = {
     id: 43, name: "Selective Breeding",
-    description: "Rolls each of the two non-inherited Potential stats twice, keeping the higher result. Inherited stats are unchanged.",
+    description: "Rolls each of the two non-inherited Potential stats twice, choosing a parent each time and keeping the higher result. Inherited stats are unchanged.",
     prerequisites: [egg_luck], cost: 5, effect: SkillEffect.BreedingPotential,
     operation: EffectOperation.Add, skill: amount => amount + 1,
 };
@@ -559,6 +622,7 @@ export const skills = {
     house_edge_1,
     house_edge_2,
     scavenging_efficiency,
+    auto_sell,
     rare_finder,
     extra_find,
     tool_mastery,
@@ -568,6 +632,14 @@ export const skills = {
     box_fortune,
     box_treasures,
     box_recovery,
+    boost_duration_1,
+    boost_duration_2,
+    boost_duration_3,
+    boost_duration_4,
+    boost_power_1,
+    boost_power_2,
+    boost_power_3,
+    boost_power_4,
     egg_luck,
     warm_nest,
     selective_breeding,

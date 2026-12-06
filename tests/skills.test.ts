@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
     findById: vi.fn(),
 }));
 
-vi.mock("../src/auth.js", () => ({
+vi.mock("../src/web/auth.js", () => ({
     loadSession: async () => mocks.session,
 }));
 vi.mock("../src/classes/Player.js", () => ({
@@ -19,7 +19,7 @@ vi.mock("../src/classes/Player.js", () => ({
         invalidate: mocks.invalidate,
     },
 }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ query: mocks.query }),
 }));
 
@@ -136,6 +136,26 @@ describe("skill tree API", () => {
         expect((await buy("experience_gain_1")).status).toBe(409);
         expect(mocks.invalidate).toHaveBeenCalledTimes(2);
         expect(mocks.query.mock.calls[0][1]).toEqual(["player-1", "experience_gain_1", 1, [], null]);
+    });
+
+    test("unlocks the one-point auto-sell skill after the early experience path", async () => {
+        expect((await buy("auto_sell")).status).toBe(409);
+        mocks.player!.skillPoints = 4;
+        expect((await buy("experience_gain_1")).status).toBe(200);
+        expect((await buy("experience_gain_2")).status).toBe(200);
+        const result = await buy("auto_sell");
+        expect(result.status).toBe(200);
+        expect(await result.json()).toMatchObject({ unlocked: ["experience_gain_1", "experience_gain_2", "auto_sell"], skillPoints: 0 });
+    });
+
+    test("boost skill tiers require their preceding tier and deduct points", async () => {
+        mocks.player = { skills: ["box_recovery"], skillPoints: 31 };
+        expect((await buy("boost_duration_2")).status).toBe(409);
+        for (const tier of [1, 2, 3, 4]) expect((await buy(`boost_duration_${tier}`)).status).toBe(200);
+        expect(mocks.player.skillPoints).toBe(3);
+        expect((await buy("boost_power_1")).status).toBe(200);
+        expect(mocks.player.skillPoints).toBe(0);
+        expect((await buy("boost_power_2")).status).toBe(409);
     });
 
     test("only one simultaneous purchase of the same skill succeeds", async () => {

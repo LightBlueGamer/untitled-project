@@ -9,11 +9,11 @@ const mocks = vi.hoisted(() => ({
     cache: { get: vi.fn(), set: vi.fn(), del: vi.fn() },
 }));
 
-vi.mock("../src/auth.js", () => ({
+vi.mock("../src/web/auth.js", () => ({
     loadSession: async () => ({ id: "player-1" }),
     isDeveloper: () => false,
 }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ query: mocks.query }),
     getCache: () => mocks.cache,
 }));

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Store | Prestigious Ledger</title>
+    <title>Store | Prestigious</title>
     <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
     <script src="/scripts/theme.js"></script><link rel="stylesheet" href="/styles/main.css">
   </head>
@@ -11,6 +11,7 @@
     <div class="profile-tabs" role="tablist" aria-label="Store sections">
       <button id="auctionTab" role="tab" aria-selected="true" aria-controls="auctionPanel" type="button">Auction House</button>
       <button id="botShopTab" role="tab" aria-selected="false" aria-controls="botShopPanel" tabindex="-1" type="button">Bot Shop</button>
+      <button id="mallTab" role="tab" aria-selected="false" aria-controls="mallPanel" tabindex="-1" type="button">The Mall</button>
     </div>
     <section id="auctionPanel" role="tabpanel" aria-labelledby="auctionTab">
       <div class="panel market-section">
@@ -53,14 +54,16 @@
         <label>Item type <select id="shopType" class="search"><option value="">All types</option><option>Material</option><option>Component</option><option>Consumable</option><option>Treasure</option><option>Tool</option></select></label>
       </div>
       <div id="botShopListings" class="market-grid"></div>
-      <section class="shop-history" aria-labelledby="shopHistoryTitle">
-        <div class="shop-history-header"><div><div class="eyebrow">The merchant's ledger</div>
-          <h3 id="shopHistoryTitle">Recent purchases</h3><p>Community purchases from the last 30 days.</p></div>
-          <span class="shop-history-emblem" aria-hidden="true">✦</span></div>
-        <p id="shopHistoryStatus" class="status" role="status"></p>
-        <ol id="shopHistoryPurchases" class="shop-history-list"></ol>
-        <div class="market-pagination"><button id="shopHistoryPrevious" class="btn secondary-btn" type="button" disabled>Previous</button><span id="shopHistoryPage">Page 1</span><button id="shopHistoryNext" class="btn secondary-btn" type="button" disabled>Next</button></div>
-      </section>
+    </section>
+    <section id="mallPanel" class="panel market-section hidden" role="tabpanel" aria-labelledby="mallTab">
+      <div class="hero"><div><div class="eyebrow">The merchant's collection</div><h2>The Mall</h2></div></div>
+      <p id="mallStatus" class="status" role="status" aria-live="polite">Loading shop…</p>
+      <div class="market-form shop-filters" aria-label="Filter The Mall items">
+        <label>Search items <input id="mallSearch" class="search" type="search" placeholder="Search by name"></label>
+        <label>Rarity <select id="mallRarity" class="search"><option value="">All rarities</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Epic</option><option>Legendary</option><option>Mythic</option><option>Eternal</option></select></label>
+        <label>Item type <select id="mallType" class="search"><option value="">All types</option><option>Material</option><option>Component</option><option>Consumable</option><option>Treasure</option><option>Tool</option></select></label>
+      </div>
+      <div id="botShopResaleListings" class="market-grid"></div>
     </section>
   </main></div><script src="/scripts/nav.js"></script><script src="/scripts/store.js"></script></body>
 </html>

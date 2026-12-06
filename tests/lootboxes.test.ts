@@ -36,6 +36,20 @@ describe("lootbox odds", () => {
         expect(rollLootboxReward(item.rarity, 1, 1, () => rolls.shift()!)).toEqual({ type: "item", key });
     });
 
+    test("each XP tome can be awarded by a lootbox", () => {
+        for (const [key, item] of Object.entries(items).filter(([, candidate]) => candidate.experienceConsumable)) {
+            const weights = lootboxRewardRarityWeights(item.rarity, 1);
+            const index = lootboxRarities.indexOf(item.rarity);
+            const rarityRoll = (weights.slice(0, index).reduce((a, b) => a + b, 0) + weights[index] / 2)
+                / weights.reduce((a, b) => a + b, 0);
+            const eligible = Object.entries(items).filter(([, candidate]) =>
+                candidate.category !== ItemCategory.Backpack && candidate.rarity === item.rarity);
+            const itemRoll = (eligible.findIndex(([candidate]) => candidate === key) + 0.5) / eligible.length;
+            const rolls = [0, rarityRoll, itemRoll];
+            expect(rollLootboxReward(item.rarity, 1, 1, () => rolls.shift()!)).toEqual({ type: "item", key });
+        }
+    });
+
     test("matching rarity receives a twentyfold weight boost and higher-tier bonuses shift odds", () => {
         const base = lootboxRewardRarityWeights(Rarity.Common, 1);
         const epic = lootboxRewardRarityWeights(Rarity.Epic, 1);

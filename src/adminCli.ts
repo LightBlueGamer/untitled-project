@@ -1,9 +1,9 @@
 import { Pool } from "pg";
-import { browseTable, listTables, updateRow } from "./adminDatabase.js";
-import { readLogs } from "./adminLogs.js";
+import { browseTable, listTables, updateRow } from "./admin/adminDatabase.js";
+import { readLogs } from "./admin/adminLogs.js";
 import { createClient } from "redis";
-import { botHeartbeatKey, readBotHeartbeat } from "./adminStatus.js";
-import { websiteDiscordStatsKey } from "./websiteStats.js";
+import { botHeartbeatKey, readBotHeartbeat } from "./admin/adminStatus.js";
+import { websiteDiscordStatsKey } from "./web/websiteStats.js";
 
 interface Request {
     action: "tables" | "browse" | "update" | "logs" | "status" | "bot-status";

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
     BATTLE_RULES, BattleError, companionBattleView, companionDuelView, newCompanionBattle,
     newCompanionDuel, playCompanionDuelRound, playCompanionRound, validateCompanionAction,
-} from "../src/companionBattle.js";
+} from "../src/game/companions/companionBattle.js";
 import { companions, getCompanion } from "../src/resources/companions.js";
 import { companionSpecials } from "../src/resources/companionSpecials.js";
 

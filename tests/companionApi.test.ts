@@ -12,19 +12,21 @@ const mocks = vi.hoisted(() => ({
     groups: vi.fn(),
     seen: vi.fn(),
 }));
-vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.user }));
+vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.user }));
 vi.mock("../src/classes/Player.js", () => ({ default: { findById: mocks.findById } }));
-vi.mock("../src/companionStorage.js", () => ({
+vi.mock("../src/game/companions/companionStorage.js", () => ({
     getCompanionCirculation: mocks.circulation,
 }));
-vi.mock("../src/companionInstances.js", () => ({
+vi.mock("../src/game/companions/companionInstances.js", () => ({
     getProfileCompanionInstances: mocks.instances, renameCompanionInstance: mocks.rename,
     getCompanionCollectionGroups: mocks.groups, markCompanionInstancesSeen: mocks.seen,
 }));
+vi.mock("../src/game/players/assetHighlights.js", () => ({ getAssetHighlights: vi.fn() }));
 
 import router from "../src/api/routes/companions.js";
 import { companionSelectionWeights, companions } from "../src/resources/companions.js";
 import { rarityWeights } from "../src/resources/rarities.js";
+import { getAssetHighlights } from "../src/game/players/assetHighlights.js";
 
 let server: Server;
 let url: string;
@@ -53,6 +55,15 @@ beforeEach(() => {
 });
 
 describe("companion API", () => {
+    test("serves ownership highlights for valid companion variants", async () => {
+        const highlights = { recent: null, top: { id: "1", name: "Player", quantity: "3" } };
+        vi.mocked(getAssetHighlights).mockResolvedValueOnce(highlights);
+        const response = await fetch(`${url}/wiki/mossprout~gold/highlights`);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual(highlights);
+        expect(getAssetHighlights).toHaveBeenCalledWith("companion", "mossprout~gold");
+        expect((await fetch(`${url}/wiki/missing/highlights`)).status).toBe(404);
+    });
     test("owner notifications and collection include newly hatched base companions without exposing them publicly", async () => {
         mocks.player = { companions: [], equippedCompanions: [] };
         expect((await fetch(`${url}/notifications`)).status).toBe(401);

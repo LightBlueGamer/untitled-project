@@ -5,7 +5,7 @@ export type CompanionSpecial = readonly [name: string, power: number, effect: Sp
 export const companionSpecials: Readonly<Record<string, CompanionSpecial>> = {
     mossprout: ["Root Renewal", 112, "heal", 12],
     coinling: ["Lucky Swipe", 135, "energize", 9],
-    sparkit: ["Ember Dash", 145, "haste", 25],
+    sparkit: ["Static Dash", 145, "haste", 25],
     burrowbuck: ["Burrow Bash", 130, "shield", 35],
     glimmerfox: ["Glimmer Feint", 140, "weaken", 16],
     runowl: ["Runic Insight", 125, "energize", 15],

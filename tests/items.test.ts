@@ -16,7 +16,7 @@ import { Rarity } from "../src/resources/rarities.js";
 describe("item catalog", () => {
     test("includes categorized scavengable items across rarities with varied weights and prices", () => {
         const scavengable = Object.values(items).filter(item => item.canScavenge);
-        expect(scavengable).toHaveLength(158);
+        expect(scavengable).toHaveLength(179);
         const expectedRarityCounts: Record<Rarity, number> = {
             [Rarity.Common]: 18,
             [Rarity.Uncommon]: 17,
@@ -27,12 +27,12 @@ describe("item catalog", () => {
             [Rarity.Eternal]: 5,
         };
         for (const [rarity, expectedCount] of Object.entries(expectedRarityCounts)) {
-            expect(scavengable.filter(item => item.rarity === rarity)).toHaveLength(expectedCount + 11);
+            expect(scavengable.filter(item => item.rarity === rarity)).toHaveLength(expectedCount + 14);
         }
         const categoryCounts: Record<ItemCategory, number> = {
             [ItemCategory.Material]: 36,
             [ItemCategory.Component]: 36,
-            [ItemCategory.Consumable]: 46,
+            [ItemCategory.Consumable]: 67,
             [ItemCategory.Treasure]: 40,
             [ItemCategory.Tool]: 0,
             [ItemCategory.Backpack]: 0,
@@ -99,17 +99,36 @@ describe("item catalog", () => {
         }
     });
 
-    test("every consumable has a timed scavenging or egg hatching effect", () => {
+    test("every consumable has a timed scavenging, XP, or egg hatching effect", () => {
         const consumables = Object.values(items).filter(item => item.category === ItemCategory.Consumable);
         expect(consumables.length).toBeGreaterThan(0);
-        expect(consumables.every(item => item.consumableBonus || item.hatchHours)).toBe(true);
+        expect(consumables.every(item => item.consumableBonus || item.experienceConsumable || item.hatchHours)).toBe(true);
         for (const item of consumables) {
-            if (item.hatchHours) continue;
+            if (item.hatchHours || item.experienceConsumable) continue;
             expect(["scavengeRarity", "extraFindChance"]).toContain(item.consumableBonus?.type);
             expect(item.consumableBonus?.multiplier).toBeGreaterThan(
                 item.consumableBonus?.type === "extraFindChance" ? 0 : 1,
             );
             expect(item.consumableBonus?.durationMinutes).toBeGreaterThan(0);
+        }
+    });
+
+    test("provides each XP consumable type at every rarity", () => {
+        const values = {
+            flat: [25, 100, 500, 2000, 10000, 50000, 250000],
+            current: [5, 10, 15, 20, 30, 40, 50],
+            required: [1, 2, 3, 5, 8, 12, 20],
+        };
+        const rewards = Object.values(items).filter(item => item.experienceConsumable);
+        expect(rewards).toHaveLength(21);
+        for (const [index, rarity] of Object.values(Rarity).entries()) {
+            for (const [type, amounts] of Object.entries(values)) {
+                const item = items[`${type}_xp_tome_${rarity.toLowerCase()}`];
+                expect(item).toMatchObject({
+                    rarity, category: ItemCategory.Consumable, canScavenge: true,
+                    experienceConsumable: { type, amount: amounts[index] },
+                });
+            }
         }
     });
 

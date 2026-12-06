@@ -3,10 +3,10 @@ import express from "express";
 import type { Server } from "node:http";
 import { resolve } from "node:path";
 
-vi.mock("../src/auth.js", () => ({ loadSession: vi.fn() }));
+vi.mock("../src/web/auth.js", () => ({ loadSession: vi.fn() }));
 vi.mock("../src/classes/Player.js", () => ({ default: { findById: vi.fn() } }));
-vi.mock("../src/companionStorage.js", () => ({ getCompanionCirculation: vi.fn().mockResolvedValue([]) }));
-vi.mock("../src/companionInstances.js", () => ({ getProfileCompanionInstances: vi.fn(), renameCompanionInstance: vi.fn() }));
+vi.mock("../src/game/companions/companionStorage.js", () => ({ getCompanionCirculation: vi.fn().mockResolvedValue([]) }));
+vi.mock("../src/game/companions/companionInstances.js", () => ({ getProfileCompanionInstances: vi.fn(), renameCompanionInstance: vi.fn() }));
 vi.mock("../src/resources/companionImages.js", () => ({
     companionAnimationData: (key: string, format: string, gender?: string, pregnant?: boolean) => {
         if (key === "sootsqueak~gold" && format === "avif") throw new Error("encoder unavailable");
@@ -22,7 +22,7 @@ vi.mock("../src/resources/companionImages.js", () => ({
 
 import router from "../src/api/routes/companions.js";
 import Player from "../src/classes/Player.js";
-import { getProfileCompanionInstances } from "../src/companionInstances.js";
+import { getProfileCompanionInstances } from "../src/game/companions/companionInstances.js";
 
 let server: Server;
 let url: string;

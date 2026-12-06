@@ -2,7 +2,7 @@ import {
     InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder,
     type ChatInputCommandInteraction,
 } from "discord.js";
-import { debugTopics, isDebugEnabled, setDebugSetting } from "../../debugSettings.js";
+import { debugTopics, isDebugEnabled, setDebugSetting } from "../../web/debugSettings.js";
 
 export default {
     devMode: true,

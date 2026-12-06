@@ -1,7 +1,110 @@
 # Changelog
 
-Notable changes to Prestigious Ledger are recorded here, newest release first.
+Notable changes to Prestigious are recorded here, newest release first.
 For instructions and gameplay details, see the [feature guide](README.md).
+
+## [Unreleased]
+
+## [1.2.0] - 2026-12-06
+
+### Base
+
+- Sort hatchery parent selections by combined potential, highest first.
+- Add the Farm building: buy rarity-based seeds that grow into Companion Feed
+  (1 feed from Common up to 4-7 from Eternal).
+- Set the base egg chance per breeding attempt to 50%.
+- Raise base building plots from two to three.
+- Replace auto-breeding with manual attempts that cost 2 Companion Feed and put
+  both parents on a 5-minute rest.
+- Successful breeding makes the female pregnant, with her pregnant image, until
+  the egg hatches; eggs are named after the species and list their parents.
+- New eggs hatch after any whole number of minutes between 30 minutes and 24
+  hours.
+- Offspring inherit three Potential stats and roll the other two evenly within
+  five points of a randomly chosen parent, limited to 1-31. Selective Breeding
+  keeps the better of two rolls for each of those stats.
+- Add a family tree page, opened from a companion's Family button, showing
+  each companion once with connections to their children and expected eggs.
+  Father and mother connections are blue and pink, with compact lines that
+  favor fewer bends and can share branches from the same parent.
+
+### Website deployment
+
+- Serve website files from read-only Compose mounts so frontend updates do not
+  require rebuilding the image.
+
+### Maintenance
+
+- Organize backend source modules by domain while preserving entry points.
+
+### Profiles
+
+- Include active vote boosts in regular message reward ranges and multipliers,
+  and show the boost and its remaining duration on the Boosts tab.
+- Round displayed message reward multipliers to two decimals and show regular
+  XP and money earned per message instead of only the added bonuses.
+- Compare two or more companions side by side, with the best stats highlighted.
+- Show live countdowns for temporary boosts instead of expiry timestamps.
+- Simplify the extra-find boost description to show a percentage.
+- Animate the website XP bar and add a subtle shimmer to the Discord profile.
+  The website respects reduced-motion preferences.
+- Simplify the Discord profile card and show equipped companions with their
+  artwork when available, with balance alongside prestige and level.
+- Show XP progress as a percentage on website and Discord profiles, and add a
+  subtle border to the Discord card.
+
+### Catalogs
+
+- Update Sparkit's description and special move to reflect its electric theme.
+- Show the latest recorded acquisition and largest owner on item and companion
+  detail pages. Companion ownership combines all variants; acquisition tracking
+  begins with new activity.
+
+### Scavenging
+
+- Roll extra finds independently and remove the extra-find bonus cap: each
+  100% guarantees another item, with the remainder as a chance for one more.
+- Scavenge from your profile's Items tab, sharing the Discord command's cooldown
+  and rewards.
+- Synchronize the website scavenging countdown with server time and refresh the
+  shared cooldown while the Items tab is open and when the countdown ends.
+- Use the higher of circulation and a seven-day half-life recent-drop score for
+  item selection, and show that score in detailed item views. Prices still use
+  actual circulation.
+- Show Discord scavenging cooldowns as live relative timestamps.
+- Increase rarity-based scavenging XP bonuses, especially for rarer items.
+- Add XP, Insight, and Ascension Tomes at every rarity, granting fixed XP or a
+  percentage of current-level progress or the next-level requirement.
+
+### Skills
+
+- Add four duration and four power skills for newly activated consumable and
+  lootbox boosts.
+
+### Bot Shop
+
+- Add an optional Auto-Sell skill and profile setting for scavenged items,
+  respecting pinned-recipe sale protection and sending sales to The Mall.
+- Allow players to protect specific items, categories, and rarities from manual
+  and automatic sales to the bot.
+- Add The Mall, a persistent player-sold item tab at sell value. Its stock
+  remains across restocks and counts toward item circulation except backpacks.
+- Remove recent purchases from the Bot Shop page.
+- Adjust sell values, shop prices, and scavenging XP using item circulation.
+  Zero and one copy have the same value when other circulation is unchanged.
+- Show the unadjusted base price in the detailed item overview.
+- Chart sampled bot sell-value and circulation trends on item pages with
+  selectable time ranges, clickable legend controls, and hover details.
+  Earlier circulation is estimated.
+- Exclude backpacks from item circulation.
+
+### Discord
+
+- Send `/companion list` and `/companion view` as public messages containing only
+  a custom image (no embed), with each portrait on the left of its name, stats,
+  and description. Team lists show all artwork in a single image.
+- Add `/companion view` with search to look up one of your individual companions
+  with its correct male, female, or pregnant artwork.
 
 ## [1.1.0] - 2026-12-04
 

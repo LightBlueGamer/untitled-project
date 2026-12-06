@@ -14,8 +14,22 @@ let skillFrameProfile = null;
 const profileTabs = ['overview', 'companions', 'team', 'skills', 'items', 'boosts', 'base', 'settings'];
 let boostRequest = 0;
 let boostExpiryTimer = null;
+let voteExpiryTimer = null;
 let detailSettingsRequest = 0;
 let detailSettingsSaving = false;
+let autoSellRequest = 0;
+let autoSellSaving = false;
+let saleProtectionRequest = 0;
+let saleProtectionSaving = false;
+let saleProtectionData = null;
+let profileItemsRequest = 0;
+let scavengeRequest = 0;
+let scavengePending = false;
+let scavengeNextAt = null;
+let scavengeStateKnown = false;
+let scavengeCountdownTimer = null;
+let scavengeSyncTimer = null;
+let scavengeRefreshAfterPending = false;
 let teamRequest = 0;
 let teamPending = false;
 let profileCompanions = null;
@@ -26,6 +40,9 @@ const profileCompanionPageSize = 12;
 let profileCompanionGroup = null;
 let profileCompanionInstances = null;
 let profileCompanionInstancePage = 0;
+const profileCompanionCompare = new Set();
+const companionCompareLimit = 6;
+const companionCompareStats = ['HP', 'DMG', 'DEF', 'SPD', 'CRIT'];
 let companionRenamePending = false;
 let companionBasePending = false;
 let companionNotificationTimer = null;
@@ -300,6 +317,54 @@ function statGroup(title, icon, stats) {
   </section>`;
 }
 
+function renderProfileOverview(p) {
+  const rewards = p.profileBonuses?.messageRewards;
+  const voteKnown = p.votes && 'boost' in p.votes;
+  $('#statGrid').innerHTML = [
+    statGroup('Resources', '◆', [
+      ['Balance', `$${Number(p.balance ?? 0).toLocaleString()}`, '◈'],
+      ['Skill points', p.skillPoints ?? 0, '✦'],
+      ['Companion slots', p.companionSlots ?? 1, '♧'],
+      ['Tool slots', p.toolSlots ?? 1, '⚒']
+    ]),
+    statGroup(voteKnown ? 'Message rewards' : 'Message rewards (vote status unavailable)', '✦', [
+      ['Experience multiplier', rewards ? `${formatProfileMultiplier(rewards.experience.multiplier)}× base` : 'Unavailable', '✦'],
+      ['Money multiplier', rewards ? `${formatProfileMultiplier(rewards.balance.multiplier)}× base` : 'Unavailable', '◈'],
+      ['Regular XP / message', rewards ? formatProfileRange(rewards.experience.reward) : 'Unavailable', '✧'],
+      ['Regular money / message', rewards ? formatProfileRange(rewards.balance.reward, '$') : 'Unavailable', '♛']
+    ]),
+    statGroup('Companion bonuses', '✧', [
+      ['Prestige appearance multiplier', `${Number(p.prestigeCompanionSpawnMultiplier ?? 1).toLocaleString()}×`, '♧'],
+      ['Prestige rarity multiplier', `${Number(p.prestigeCompanionRarityMultiplier ?? 1).toLocaleString()}×`, '◇']
+    ]),
+    statGroup('Scavenging bonuses', '⌕', [
+      ['Scavenge item bonus', `${Number(p.scavengeWeightMultiplier ?? 1).toLocaleString()}×`, '⌕'],
+      ['Rare-find bonus', `${Number(p.scavengeRarityMultiplier ?? 1).toLocaleString()}×`, '◇'],
+      ['Extra item chance', `${Math.round(Number(p.scavengeExtraFindChance ?? 0) * 100)}%`, '✚']
+    ])
+  ].join('');
+}
+
+function scheduleVoteExpiry(id, player, version) {
+  window.clearTimeout(voteExpiryTimer);
+  const expires = Date.parse(player.votes?.boost?.expiresAt);
+  if (!Number.isFinite(expires)) return;
+  voteExpiryTimer = window.setTimeout(async () => {
+    try {
+      const response = await fetch(`${API_BASE}/${encodeURIComponent(id)}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      const updated = await response.json();
+      if (profileId !== id || companionRequest !== version) return;
+      renderProfileOverview(updated);
+      scheduleVoteExpiry(id, updated, version);
+    } catch (error) {
+      if (profileId !== id || companionRequest !== version) return;
+      console.error('Could not refresh expired vote boost:', error);
+      renderProfileOverview({ ...player, profileBonuses: null, votes: null });
+    }
+  }, Math.max(1000, Math.min(2147483647, expires - Date.now())));
+}
+
 function formatVoteMinutes(minutes) {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -348,7 +413,12 @@ function renderProfileVotes(votes) {
 function selectProfileTab(tab, focus = false, remember = false) {
   if (!profileTabs.includes(tab) || (tab === 'settings' && currentUser?.id !== profileId)) return;
   const previous = profileTab;
+  if (previous === 'items' && tab !== 'items') stopScavengeTimers();
   if (previous === 'companions' && tab !== 'companions') void acknowledgeViewedCompanions();
+  if (previous === 'boosts' && tab !== 'boosts') {
+    boostRequest++;
+    window.clearTimeout(boostExpiryTimer);
+  }
   profileTab = tab;
   if (remember && profileId) {
     try {
@@ -368,10 +438,28 @@ function selectProfileTab(tab, focus = false, remember = false) {
   if (tab === 'companions') renderProfileCompanions();
   if (tab === 'boosts' && profileId) void loadProfileBoosts(profileId);
   if (tab === 'team' && profileId) void loadProfileTeam(profileId);
+  if (tab === 'items') {
+    const ownProfile = currentUser?.id === profileId && Boolean(profileId);
+    $('#profileScavenge').classList.toggle('hidden', !ownProfile);
+    if (ownProfile) {
+      if (previous !== 'items') {
+        scavengeStateKnown = false;
+        renderScavengeCooldown();
+        $('#profileScavengeCooldown').textContent = 'Checking shared scavenging cooldown…';
+      }
+      void refreshScavengeCooldown();
+    }
+  }
   if (tab === 'base' && profileId && currentUser?.id === profileId) {
     void window.loadProfileBase?.();
   }
-  if (tab === 'settings' && profileId) void loadDetailedOverviewSetting(profileId);
+  if (tab === 'settings' && profileId) {
+    void window.loadProfileCardArt?.();
+    void loadDetailedOverviewSetting(profileId);
+    void loadAutoSellSetting(profileId);
+    void loadSaleProtectionSettings(profileId);
+  }
+  if (previous === 'settings' && tab === 'items' && profileId) void loadProfileItems(profileId);
   if (tab === 'skills' && skillFrameProfile !== profileId) {
     const tree = currentUser?.id === profileId
       ? '/skills?embed=1'
@@ -386,9 +474,14 @@ function selectProfileTab(tab, focus = false, remember = false) {
 
 async function loadProfile(id, fresh = false) {
   const companionLoad = ++companionRequest;
+  window.clearTimeout(voteExpiryTimer);
   profileCompanions = null;
   profileCompanionInstances = null;
   if (profileId !== id) {
+    stopScavengeTimers();
+    scavengeStateKnown = false;
+    $('#profileScavenge').classList.add('hidden');
+    $('#profileScavengeResult').textContent = '';
     void acknowledgeViewedCompanions();
     viewedNewCompanions.clear();
     window.clearTimeout(companionNotificationTimer);
@@ -417,6 +510,7 @@ async function loadProfile(id, fresh = false) {
     profileCompanionPage = 0;
     profileCompanionGroup = null;
     profileCompanionInstancePage = 0;
+    profileCompanionCompare.clear();
     updateProfileCompanionSortIndicators();
     $('#profileToolEquipmentStatus').textContent = '';
     selectProfileTab('overview');
@@ -463,9 +557,9 @@ async function loadProfile(id, fresh = false) {
     const experience = Number(p.experience) || 0;
     const progress = requiredXP > 0 ? Math.min(100, Math.max(0, experience / requiredXP * 100)) : 0;
     $('#profileProgressLevel').textContent = `Prestige ${Number(p.prestige ?? 0).toLocaleString()} · Level ${Number(p.level ?? 1).toLocaleString()}`;
-    $('#profileProgressText').textContent = `${experience.toLocaleString()} / ${requiredXP.toLocaleString()} XP`;
+    $('#profileProgressText').textContent = `${experience.toLocaleString()} / ${requiredXP.toLocaleString()} XP · ${progress.toFixed(1)}%`;
     $('#profileProgressFill').style.width = `${progress}%`;
-    $('#profileProgress').setAttribute('aria-valuenow', String(Math.round(progress)));
+    $('#profileProgress').setAttribute('aria-valuenow', progress.toFixed(1));
     const globalRank = [...allPlayers]
       .sort(compareGlobalRank)
       .findIndex(player => String(player.id) === String(p.id)) + 1;
@@ -474,29 +568,8 @@ async function loadProfile(id, fresh = false) {
       ? `Leaderboard rank #${globalRank}`
       : 'Unranked';
     if (profileId !== id) return;
-    $('#statGrid').innerHTML = [
-      statGroup('Resources', '◆', [
-        ['Balance', `$${Number(p.balance ?? 0).toLocaleString()}`, '◈'],
-        ['Skill points', p.skillPoints ?? 0, '✦'],
-        ['Companion slots', p.companionSlots ?? 1, '♧'],
-        ['Tool slots', p.toolSlots ?? 1, '⚒']
-      ]),
-      statGroup('Message rewards', '✦', [
-        ['Experience multiplier', p.profileBonuses ? `${formatProfileMultiplier(p.profileBonuses.messageRewards.experience.multiplier)}× base` : 'Unavailable', '✦'],
-        ['Money multiplier', p.profileBonuses ? `${formatProfileMultiplier(p.profileBonuses.messageRewards.balance.multiplier)}× base` : 'Unavailable', '◈'],
-        ['Bonus XP', p.profileBonuses ? formatProfileRange(p.profileBonuses.messageRewards.experience.additiveBonus, '+') : 'Unavailable', '✧'],
-        ['Bonus money', p.profileBonuses ? formatProfileRange(p.profileBonuses.messageRewards.balance.additiveBonus, '+$') : 'Unavailable', '♛']
-      ]),
-      statGroup('Companion bonuses', '✧', [
-        ['Prestige appearance multiplier', `${Number(p.prestigeCompanionSpawnMultiplier ?? 1).toLocaleString()}×`, '♧'],
-        ['Prestige rarity multiplier', `${Number(p.prestigeCompanionRarityMultiplier ?? 1).toLocaleString()}×`, '◇']
-      ]),
-      statGroup('Scavenging bonuses', '⌕', [
-        ['Scavenge item bonus', `${Number(p.scavengeWeightMultiplier ?? 1).toLocaleString()}×`, '⌕'],
-        ['Rare-find bonus', `${Number(p.scavengeRarityMultiplier ?? 1).toLocaleString()}×`, '◇'],
-        ['Extra item chance', `${Math.round(Number(p.scavengeExtraFindChance ?? 0) * 100)}%`, '✚']
-      ])
-    ].join('');
+    renderProfileOverview(p);
+    scheduleVoteExpiry(id, p, companionLoad);
     renderProfileVotes(p.votes);
     const ownProfile = currentUser?.id === p.id;
     $('#profileBaseControls').classList.toggle('hidden', !ownProfile);
@@ -577,6 +650,156 @@ async function saveDetailedOverviewSetting() {
   }
 }
 
+function showAutoSellSetting(data) {
+  if (typeof data.unlocked !== 'boolean' || typeof data.enabled !== 'boolean') throw new Error('Invalid setting data.');
+  const input = $('#autoSell');
+  input.checked = data.enabled;
+  input.disabled = !data.unlocked;
+  $('#autoSellHint').textContent = data.unlocked
+    ? 'Automatically sell newly scavenged items. Protected items are kept; a full backpack still blocks scavenging.'
+    : 'Unlock Auto-Sell in the skill tree to enable this. Protected items are kept.';
+}
+
+async function loadAutoSellSetting(id) {
+  if (autoSellSaving) return;
+  const request = ++autoSellRequest;
+  const input = $('#autoSell');
+  input.disabled = true;
+  $('#autoSellStatus').textContent = 'Loading setting…';
+  try {
+    const response = await fetch('/api/items/auto-sell', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    if (profileId !== id || currentUser?.id !== id || request !== autoSellRequest) return;
+    showAutoSellSetting(data);
+    $('#autoSellStatus').textContent = '';
+  } catch (error) {
+    if (profileId === id && currentUser?.id === id && request === autoSellRequest) {
+      $('#autoSellStatus').textContent = `Could not load auto-sell. ${error.message}`;
+    }
+  }
+}
+
+async function saveAutoSellSetting() {
+  if (!currentUser || profileId !== currentUser.id || autoSellSaving) return;
+  const id = profileId;
+  const request = ++autoSellRequest;
+  const input = $('#autoSell');
+  const enabled = input.checked;
+  autoSellSaving = true;
+  input.disabled = true;
+  $('#autoSellStatus').textContent = 'Saving…';
+  try {
+    const response = await fetch('/api/items/auto-sell', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ enabled }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    if (profileId !== id || currentUser?.id !== id || request !== autoSellRequest) return;
+    showAutoSellSetting(data);
+    $('#autoSellStatus').textContent = 'Setting saved.';
+  } catch (error) {
+    if (profileId === id && currentUser?.id === id && request === autoSellRequest) {
+      $('#autoSellStatus').textContent = `Could not confirm auto-sell. Reopen Settings to refresh. ${error.message}`;
+    }
+  } finally {
+    autoSellSaving = false;
+  }
+}
+
+async function fetchSaleProtections() {
+  const response = await fetch('/api/items/sale-protections', { cache: 'no-store' });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  if (!['items', 'categories', 'rarities', 'availableCategories', 'availableRarities'].every(key =>
+    Array.isArray(data[key]) && data[key].every(value => typeof value === 'string'))
+    || !Array.isArray(data.catalog) || data.catalog.some(item =>
+      !item || typeof item.key !== 'string' || typeof item.name !== 'string'
+        || typeof item.category !== 'string' || typeof item.rarity !== 'string')) throw new Error('Invalid sale protection data.');
+  return data;
+}
+
+function renderSaleProtectionSettings() {
+  const data = saleProtectionData;
+  for (const [kind, field, target] of [
+    ['category', 'categories', '#saleProtectionCategories'],
+    ['rarity', 'rarities', '#saleProtectionRarities'],
+  ]) {
+    const choices = [...new Set([...(kind === 'category' ? data.availableCategories : data.availableRarities), ...data[field]])];
+    $(target).innerHTML = choices.map(value => `<label><input type="checkbox" data-sale-protection="${kind}" value="${esc(value)}"${data[field].includes(value) ? ' checked' : ''}> ${esc(value)}</label>`).join('');
+  }
+  const search = $('#saleProtectionSearch').value.trim().toLowerCase();
+  const available = data.catalog.filter(item => !data.items.includes(item.key) && item.name.toLowerCase().includes(search))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  $('#saleProtectionItem').innerHTML = '<option value="">Choose an item</option>' + available.map(item =>
+    `<option value="${esc(item.key)}">${esc(item.name)} (${esc(item.rarity)}, ${esc(item.category)})</option>`).join('');
+  $('#saleProtectionItems').innerHTML = data.items.length
+    ? `<div class="sale-protection-items">${data.items.map(key => {
+      const name = data.catalog.find(item => item.key === key)?.name ?? key;
+      return `<button type="button" class="btn secondary-btn" data-unprotect-item="${esc(key)}" aria-label="Remove sale protection for ${esc(name)}">${esc(name)} ×</button>`;
+    }).join('')}</div>`
+    : '<p class="profile-settings-hint">No individual items protected.</p>';
+}
+
+async function loadSaleProtectionSettings(id) {
+  if (saleProtectionSaving) return;
+  const request = ++saleProtectionRequest;
+  $('#saleProtectionFields').disabled = true;
+  $('#saleProtectionStatus').textContent = 'Loading sale protections…';
+  try {
+    const data = await fetchSaleProtections();
+    if (profileId !== id || currentUser?.id !== id || request !== saleProtectionRequest) return;
+    saleProtectionData = data;
+    renderSaleProtectionSettings();
+    $('#saleProtectionFields').disabled = false;
+    $('#saleProtectionStatus').textContent = '';
+  } catch (error) {
+    if (profileId === id && currentUser?.id === id && request === saleProtectionRequest) {
+      $('#saleProtectionStatus').textContent = `Could not load sale protections. ${error.message}`;
+    }
+  }
+}
+
+async function updateSaleProtection(kind, value, enabled) {
+  if (!currentUser || currentUser.id !== profileId || saleProtectionSaving || !saleProtectionData) return;
+  const id = profileId;
+  const request = ++saleProtectionRequest;
+  saleProtectionSaving = true;
+  $('#saleProtectionFields').disabled = true;
+  $('#saleProtectionStatus').textContent = 'Saving…';
+  try {
+    const response = await fetch('/api/items/sale-protections', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ kind, value, enabled }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    if (!['items', 'categories', 'rarities'].every(key =>
+      Array.isArray(data[key]) && data[key].every(entry => typeof entry === 'string'))) throw new Error('Invalid sale protection data.');
+    if (profileId !== id || currentUser?.id !== id || request !== saleProtectionRequest) return;
+    Object.assign(saleProtectionData, data);
+    renderSaleProtectionSettings();
+    $('#saleProtectionFields').disabled = false;
+    if (kind === 'category' || kind === 'rarity') {
+      const container = kind === 'category' ? '#saleProtectionCategories' : '#saleProtectionRarities';
+      [...$(container).querySelectorAll('input')].find(input => input.value === value)?.focus();
+    } else {
+      $('#saleProtectionSearch').focus();
+    }
+    $('#saleProtectionStatus').textContent = 'Sale protection saved.';
+    if (profileTab === 'items') void loadProfileItems(id);
+  } catch (error) {
+    if (profileId === id && currentUser?.id === id && request === saleProtectionRequest) {
+      $('#saleProtectionStatus').textContent = `Could not confirm sale protection. Reopen Settings to refresh. ${error.message}`;
+    }
+  } finally {
+    saleProtectionSaving = false;
+  }
+}
+
 async function loadProfileAuctionNotifications(id) {
   try {
     const response = await fetch('/api/auctions/account', { cache: 'no-store' });
@@ -626,14 +849,140 @@ async function saveProfileName(event) {
   }
 }
 
+function stopScavengeTimers() {
+  scavengeRequest++;
+  window.clearTimeout(scavengeCountdownTimer);
+  window.clearTimeout(scavengeSyncTimer);
+  scavengeSyncTimer = null;
+}
+
+function updateScavengeDeadline(data) {
+  const next = data.nextScavengeAt === null ? 0 : Date.parse(data.nextScavengeAt);
+  if (!Number.isFinite(next) || !Number.isFinite(data.serverTime)) throw new Error('Invalid cooldown data.');
+  scavengeNextAt = next ? Date.now() + Math.max(0, next - data.serverTime) : 0;
+  scavengeStateKnown = true;
+}
+
+function renderScavengeCooldown() {
+  window.clearTimeout(scavengeCountdownTimer);
+  const button = $('#profileScavengeButton');
+  if (!scavengeStateKnown) {
+    button.disabled = true;
+    return;
+  }
+  const remaining = Math.max(0, Math.ceil((scavengeNextAt - Date.now()) / 1000));
+  button.disabled = scavengePending || remaining > 0;
+  $('#profileScavengeCooldown').textContent = remaining
+    ? `Ready in ${Math.floor(remaining / 60)}m ${String(remaining % 60).padStart(2, '0')}s · Shared with /scavenge`
+    : 'Ready to scavenge · Shared with /scavenge';
+  if (!scavengePending && scavengeSyncTimer === null && profileTab === 'items' && currentUser?.id === profileId) {
+    scavengeSyncTimer = window.setTimeout(() => {
+      scavengeSyncTimer = null;
+      void refreshScavengeCooldown();
+    }, 30_000);
+  }
+  if (remaining && profileTab === 'items' && currentUser?.id === profileId) {
+    scavengeCountdownTimer = window.setTimeout(() => {
+      if (scavengeNextAt > Date.now()) renderScavengeCooldown();
+      else {
+        scavengeStateKnown = false;
+        renderScavengeCooldown();
+        $('#profileScavengeCooldown').textContent = 'Checking shared scavenging cooldown…';
+        void refreshScavengeCooldown();
+      }
+    }, 1000);
+  }
+}
+
+async function refreshScavengeCooldown() {
+  const id = profileId;
+  if (!id || currentUser?.id !== id || profileTab !== 'items') return;
+  if (scavengePending) {
+    scavengeRefreshAfterPending = true;
+    return;
+  }
+  const request = ++scavengeRequest;
+  try {
+    const response = await fetch('/api/items/scavenge', { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    const data = await response.json();
+    if (profileId !== id || profileTab !== 'items' || request !== scavengeRequest) return;
+    updateScavengeDeadline(data);
+    renderScavengeCooldown();
+  } catch (error) {
+    if (profileId !== id || profileTab !== 'items' || request !== scavengeRequest) return;
+    scavengeStateKnown = false;
+    renderScavengeCooldown();
+    $('#profileScavengeCooldown').textContent = `Could not load scavenging cooldown. Return to the Items tab or refresh the page to retry. ${error.message}`;
+  }
+}
+
+async function scavengeFromProfile() {
+  const id = profileId;
+  if (!id || currentUser?.id !== id || profileTab !== 'items' || scavengePending
+      || !scavengeStateKnown || scavengeNextAt > Date.now()) return;
+  scavengePending = true;
+  stopScavengeTimers();
+  renderScavengeCooldown();
+  $('#profileScavengeResult').textContent = 'Searching…';
+  try {
+    const response = await fetch('/api/items/scavenge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: '{}',
+    });
+    const result = await response.json();
+    if (profileId !== id || currentUser?.id !== id) return;
+    if (result.status === 'cooldown') {
+      updateScavengeDeadline(result);
+      $('#profileScavengeResult').textContent = 'You are still recovering from your last search.';
+    } else if (result.status === 'full') {
+      $('#profileScavengeResult').textContent = `Your backpack is full (${result.used}/${result.capacity} slots). Sell or use items to make space.`;
+      await loadProfileItems(id);
+    } else if (response.ok && result.status === 'found') {
+      updateScavengeDeadline(result);
+      const finds = result.finds.map(find => {
+        const sale = find.autoSale?.status === 'sold'
+          ? ` Auto-sold for $${Number(find.autoSale.proceeds).toLocaleString()}.`
+          : find.autoSale?.status === 'protected' ? ' Auto-sell skipped: item protected.'
+          : find.autoSale?.status === 'protection-unavailable' ? ' Auto-sell skipped: a pinned recipe is unavailable.' : '';
+        const value = find.autoSale?.status === 'sold' ? find.autoSale.proceeds / find.quantity : find.price;
+        return `${find.item.name} ×${find.quantity} (${find.item.rarity} ${find.item.category}). Value: $${Number(value).toLocaleString()} each · Chance: 1 in ${Math.round(find.odds).toLocaleString()} per roll.${find.pinnedIngredient ? ' Needed for a pinned recipe.' : ''}${sale}`;
+      });
+      const level = result.levelsGained ? ` Gained ${result.levelsGained} level${result.levelsGained === 1 ? '' : 's'} and ${result.skillPointsGained} skill point${result.skillPointsGained === 1 ? '' : 's'}.` : '';
+      $('#profileScavengeResult').textContent = `Found: ${finds.join(' ')} Earned ${Number(result.experienceAwarded).toLocaleString()} XP.${level}`;
+      await loadProfile(id, true);
+    } else {
+      throw new Error(result.error || `Request failed (${response.status})`);
+    }
+  } catch (error) {
+    if (profileId === id && currentUser?.id === id) {
+      scavengeStateKnown = false;
+      $('#profileScavengeCooldown').textContent = 'Return to the Items tab or refresh the page to check your cooldown.';
+      $('#profileScavengeResult').textContent = `Scavenging could not be confirmed. Check your inventory before trying again. ${error.message}`;
+      await loadProfileItems(id);
+    }
+  } finally {
+    scavengePending = false;
+    const refreshAfterPending = scavengeRefreshAfterPending;
+    scavengeRefreshAfterPending = false;
+    if (profileId === id && currentUser?.id === id && profileTab === 'items') {
+      renderScavengeCooldown();
+      if (refreshAfterPending) void refreshScavengeCooldown();
+    }
+  }
+}
+
 async function loadProfileItems(id) {
+  const request = ++profileItemsRequest;
   try {
     const response = await fetch(`/api/items/player/${encodeURIComponent(id)}`, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     const data = await response.json();
-    if (profileId !== id) return;
+    if (profileId !== id || request !== profileItemsRequest) return;
     const ownProfile = currentUser?.id === id;
     let pins = null;
+    let protections = null;
     if (ownProfile) {
       $('#profileRecipePins').classList.remove('hidden');
       $('#profileRecipePinsList').innerHTML = '';
@@ -644,7 +993,7 @@ async function loadProfileItems(id) {
         if (!pinResponse.ok) throw new Error(`Request failed (${pinResponse.status})`);
         pins = await pinResponse.json();
         if (!Array.isArray(pins.recipes) || typeof pins.protectItems !== 'boolean') throw new Error('Invalid recipe pin data.');
-        if (profileId !== id) return;
+        if (profileId !== id || request !== profileItemsRequest) return;
         $('#protectRecipeItems').checked = pins.protectItems;
         $('#protectRecipeItems').disabled = false;
         $('#protectRecipeItemsStatus').textContent = '';
@@ -656,14 +1005,21 @@ async function loadProfileItems(id) {
           <button type="button" class="btn secondary-btn" data-unpin-recipe="${esc(recipe.key)}">Unpin</button></li>`).join('')}</ul>`
           : '<p>Pin recipes from an item’s crafting recipe page.</p>';
       } catch (error) {
-        if (profileId !== id) return;
+        if (profileId !== id || request !== profileItemsRequest) return;
         pins = null;
         $('#profileRecipePinsStatus').textContent = `Could not load pinned recipes. Selling is unavailable. ${error.message}`;
         $('#protectRecipeItemsStatus').textContent = `Could not load setting. ${error.message}`;
       }
+      try {
+        protections = await fetchSaleProtections();
+        if (profileId !== id || request !== profileItemsRequest) return;
+      } catch (error) {
+        if (profileId !== id || request !== profileItemsRequest) return;
+        $('#profileSaleStatus').textContent = `Could not load sale protections. Selling is unavailable. ${error.message}`;
+      }
     }
     const ingredients = new Set(pins?.recipes.flatMap(recipe => (recipe.ingredients ?? []).map(ingredient => ingredient.key)) ?? []);
-    const saleSettingsKnown = pins && (!pins.protectItems || pins.recipes.every(recipe => Array.isArray(recipe.ingredients)));
+    const saleSettingsKnown = pins && protections && (!pins.protectItems || pins.recipes.every(recipe => Array.isArray(recipe.ingredients)));
     $('#profileBackpack').textContent = `${data.backpack.name}: ${data.backpack.used}/${data.backpack.capacity} slots used`;
     $('#profileLootboxes').textContent = `Lootboxes: ${data.lootboxes.boxes} · Unused lootbox boosts: ${data.lootboxes.boosts}`;
     $('#profileEquippedTools').textContent = `Equipped tools (${data.equippedTools.length}/${data.toolSlots}): ${data.equippedTools.map(tool => tool.name).join(', ') || 'None'}`;
@@ -678,7 +1034,10 @@ async function loadProfileItems(id) {
           ? equipmentControl('tool', item.key, item.name, equipped)
           : '';
         const ingredient = ingredients.has(item.key);
-        const sellable = ownProfile && saleSettingsKnown && !(pins.protectItems && ingredient) && Number.isSafeInteger(item.price) && item.price > 0;
+        const protectedFromSale = ownProfile && ((pins?.protectItems && ingredient)
+          || (protections && (protections.items.includes(item.key) || protections.categories.includes(item.category)
+            || protections.rarities.includes(item.rarity))));
+        const sellable = ownProfile && saleSettingsKnown && !protectedFromSale && Number.isSafeInteger(item.price) && item.price > 0;
         const sellForm = sellable
           ? `<form class="profile-sell-form" data-item="${esc(item.key)}" data-price="${esc(item.price)}">
               <label>Quantity <input type="number" name="quantity" min="1" max="${esc(item.quantity)}" step="1" value="1" required></label>
@@ -692,6 +1051,7 @@ async function loadProfileItems(id) {
           ${sellable ? `<button type="button" class="profile-sale-select-button" aria-label="Select ${name} for sale" aria-pressed="false" aria-keyshortcuts="Control+A Meta+A"></button>` : ''}
           <a class="profile-collection-name" href="/item?key=${encodeURIComponent(item.key)}">${name}</a>
           ${ingredient ? '<span title="Needed for a pinned recipe" aria-label="Needed for a pinned recipe">⭐</span>' : ''}
+          ${protectedFromSale ? '<span class="profile-collection-kind">Protected from sale</span>' : ''}
           <span class="profile-collection-kind">${esc(item.category ?? 'Unknown')}</span>
           <span class="profile-collection-count">${fmt(item.quantity)} owned${equipped ? ' · Equipped' : ''}</span>
           ${item.effect ? `<p class="profile-collection-effect">${esc(item.effect)}</p>` : ''}
@@ -700,9 +1060,9 @@ async function loadProfileItems(id) {
           ${sellForm}
         </li>`;
       }).join('')}</ul>`
-      : '<p>No items yet. Use <code>/scavenge</code> to find some.</p>';
+      : '<p>No items yet. Scavenge here or use <code>/scavenge</code> to find some.</p>';
   } catch (error) {
-    if (profileId === id) $('#profileItems').textContent = `Could not load item inventory. ${error.message}`;
+    if (profileId === id && request === profileItemsRequest) $('#profileItems').textContent = `Could not load item inventory. ${error.message}`;
   }
 }
 
@@ -809,7 +1169,12 @@ async function useProfileItem(event) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
-      message = `Used ${data.item}: ${data.effect} for ${data.durationMinutes} minutes. See Boosts for active effects.`;
+      if (typeof data.experienceAwarded === 'number') {
+        const level = data.levelsGained > 0 ? ` Reached level ${data.level.toLocaleString()} and gained ${data.skillPointsGained.toLocaleString()} skill point${data.skillPointsGained === 1 ? '' : 's'}.` : '';
+        message = `Used ${data.item}: gained ${data.experienceAwarded.toLocaleString()} XP.${level}`;
+      } else {
+        message = `Used ${data.item}: ${data.effect} for ${Number(data.durationMinutes).toLocaleString(undefined, { maximumFractionDigits: 2 })} minutes. See Boosts for active effects.`;
+      }
     } catch (error) {
       message = `Use could not be confirmed: ${error.message}. Check your inventory before trying again.`;
     }
@@ -832,7 +1197,7 @@ async function sellSelectedProfileItems() {
     return;
   }
   const selections = forms.map(form => ({ item: form.dataset.item, quantity: Number(form.elements.quantity.value),
-    maximum: Number(form.elements.quantity.max) }));
+    expectedPrice: Number(form.dataset.price), maximum: Number(form.elements.quantity.max) }));
   if (selections.some(entry => !Number.isSafeInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > entry.maximum)) {
     $('#profileSaleStatus').textContent = 'Choose a whole number between 1 and the number you own for each selected item.';
     return;
@@ -847,7 +1212,7 @@ async function sellSelectedProfileItems() {
       const response = await fetch('/api/items/sell-batch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        body: JSON.stringify({ items: selections.map(({ item, quantity }) => ({ item, quantity })) }),
+        body: JSON.stringify({ items: selections.map(({ item, quantity, expectedPrice }) => ({ item, quantity, expectedPrice })) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
@@ -944,25 +1309,55 @@ async function changeProfileEquipment(event) {
 }
 
 function describeProfileBoost(bonus) {
-  const amount = Number(bonus.multiplier).toLocaleString(undefined, { maximumFractionDigits: 4 });
+  const amount = Number(bonus.multiplier).toLocaleString(undefined, { maximumFractionDigits: 6 });
   switch (bonus.type) {
     case 'scavengeRarity': return ['Rare finds', '◇', `${amount}× weight for Rare-or-better scavenged items.`];
-    case 'extraFindChance': return ['Extra find', '✚', `Adds ${Number(bonus.multiplier * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })} percentage points to the extra-item chance (total capped at 75%).`];
+    case 'extraFindChance': return ['Extra find', '✚', `Adds ${Number(bonus.multiplier * 100).toLocaleString(undefined, { maximumFractionDigits: 6 })}% to the extra-item chance.`];
     case 'lootboxDrop': return ['Lootbox hunter', '▣', `${amount}× message lootbox drop chance, capped at 100%.`];
     case 'lootboxRarity': return ['Lootbox fortune', '◇', `${amount}× higher-rarity weighting per tier for lootboxes, not a guaranteed rarity.`];
     case 'lootboxReward': return ['Reward rarity', '✦', `${amount}× higher-rarity weighting per tier for lootbox items and companions, not a guaranteed rarity.`];
     case 'lootboxFind': return ['Treasure recovery', '◆', `${amount}× item and companion reward weights relative to boosts when opening lootboxes.`];
+    case 'vote': return ['Vote boost', '✦', `${amount}× XP and money rewards.`];
     default: return ['Unknown boost', '?', `Effect details unavailable for ${bonus.type}; stored value ${amount}.`];
   }
 }
 
 function formatProfileMultiplier(value) {
-  return Number(value).toLocaleString(undefined, { maximumFractionDigits: 6 });
+  return Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatProfileRange(range, prefix = '') {
   const display = value => `${prefix}${Number(value).toLocaleString()}`;
   return range.min === range.max ? display(range.min) : `${display(range.min)}–${display(range.max)}`;
+}
+
+function formatBoostRemaining(expires, now) {
+  let seconds = Math.max(0, Math.ceil((expires - now) / 1000));
+  const days = Math.floor(seconds / 86400);
+  seconds %= 86400;
+  const hours = Math.floor(seconds / 3600);
+  seconds %= 3600;
+  const minutes = Math.floor(seconds / 60);
+  seconds %= 60;
+  return `Expires in ${days ? `${days}d ` : ''}${days || hours ? `${hours}h ` : ''}${days || hours || minutes ? `${minutes}m ` : ''}${seconds}s`;
+}
+
+function updateBoostCountdowns(bonuses, permanent) {
+  const now = Date.now();
+  const expiries = bonuses.map(bonus => Date.parse(bonus.expiresAt)).filter(Number.isFinite);
+  if (expiries.some(expiry => expiry <= now)) {
+    renderProfileBoosts(bonuses, permanent);
+    return;
+  }
+  $('#profileBoosts').querySelectorAll('[data-boost-expires]').forEach(node => {
+    node.textContent = formatBoostRemaining(Number(node.dataset.boostExpires), now);
+  });
+  if (expiries.length) {
+    boostExpiryTimer = window.setTimeout(
+      () => updateBoostCountdowns(bonuses, permanent),
+      Math.max(1, Math.min(1000, Math.min(...expiries) - now)),
+    );
+  }
 }
 
 function renderProfileBoosts(bonuses, permanent = { prestige: [], skills: [], companions: [], tools: [] }) {
@@ -974,16 +1369,19 @@ function renderProfileBoosts(bonuses, permanent = { prestige: [], skills: [], co
   const temporary = active.length
     ? `<ul class="boost-list">${active.map(bonus => {
       const [name, icon, description] = describeProfileBoost(bonus);
-      const expiry = new Date(bonus.expiresAt);
-      const expiresAt = Number.isFinite(expiry.getTime()) ? expiry.toLocaleString() : 'Expiry unavailable';
+      const expiry = Date.parse(bonus.expiresAt);
+      const countdown = Number.isFinite(expiry)
+        ? `<span class="boost-expiry" data-boost-expires="${expiry}" aria-live="off">${esc(formatBoostRemaining(expiry, now))}</span>`
+        : '<span class="boost-expiry">Expiry unavailable</span>';
       return `<li class="boost-card"><span class="boost-icon" aria-hidden="true">${icon}</span>
-        <div><h4>${esc(name)}</h4><p>${esc(description)}</p><span class="boost-expiry">${esc(expiresAt === 'Expiry unavailable' ? expiresAt : `Expires ${expiresAt}`)}</span></div></li>`;
+        <div><h4>${esc(name)}</h4><p>${esc(description)}</p>${countdown}</div></li>`;
     }).join('')}</ul>`
     : '<p class="boost-empty">No temporary boosts are active. Use a consumable or activate a lootbox boost to get started.</p>';
   const section = (title, entries, icon, empty) => `<section class="boost-section"><h4>${esc(title)}</h4>${
     entries.length ? `<ul class="boost-list">${entries.map(entry => `<li class="boost-card"><span class="boost-icon" aria-hidden="true">${icon}</span>
       <div><h4>${esc(entry.name)}</h4><p>${esc(entry.description)}</p></div></li>`).join('')}</ul>` : `<p class="boost-empty">${esc(empty)}</p>`}</section>`;
-  $('#profileBoosts').innerHTML = `<section class="boost-section"><h4>Temporary boosts</h4>${temporary}</section>
+  $('#profileBoosts').innerHTML = `<section class="boost-section"><h4>Temporary boosts</h4>${temporary}${
+    permanent.voteStatusKnown === false ? '<p class="boost-empty">Vote boost status unavailable.</p>' : ''}</section>
     ${section('Prestige bonuses', permanent.prestige, '♛', 'No prestige bonuses yet.')}
     ${section('Unlocked skills', permanent.skills, '✦', 'No skills unlocked.')}
     ${section('Equipped companions', permanent.companions, '♧', 'No companions equipped.')}
@@ -991,8 +1389,8 @@ function renderProfileBoosts(bonuses, permanent = { prestige: [], skills: [], co
   window.clearTimeout(boostExpiryTimer);
   const expiries = active.map(bonus => Date.parse(bonus.expiresAt)).filter(Number.isFinite);
   if (expiries.length) {
-    const delay = Math.min(2147483647, Math.max(1, Math.min(...expiries) - now + 1));
-    boostExpiryTimer = window.setTimeout(() => renderProfileBoosts(bonuses, permanent), delay);
+    const delay = Math.max(1, Math.min(1000, Math.min(...expiries) - now));
+    boostExpiryTimer = window.setTimeout(() => updateBoostCountdowns(active, permanent), delay);
   }
 }
 
@@ -1013,7 +1411,11 @@ async function loadProfileBoosts(id) {
         !permanent || !Array.isArray(permanent.prestige) || !Array.isArray(permanent.skills) || !Array.isArray(permanent.companions)) {
       throw new Error('Boost data is unavailable.');
     }
-    if (profileId === id && request === boostRequest) renderProfileBoosts(data.bonuses, { ...permanent, tools: data.equippedTools });
+    const voteBoost = player.votes?.boost;
+    const bonuses = voteBoost ? [...data.bonuses, { type: 'vote', ...voteBoost }] : data.bonuses;
+    if (profileId === id && request === boostRequest) {
+      renderProfileBoosts(bonuses, { ...permanent, tools: data.equippedTools, voteStatusKnown: voteBoost !== undefined });
+    }
   } catch (error) {
     if (profileId === id && request === boostRequest) $('#profileBoosts').textContent = `Could not load active boosts. ${error.message}`;
   }
@@ -1040,7 +1442,7 @@ async function sellProfileItem(event) {
       const response = await fetch('/api/items/sell', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item: form.dataset.item, quantity }),
+        body: JSON.stringify({ item: form.dataset.item, quantity, expectedPrice: Number(form.dataset.price) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
@@ -1165,6 +1567,46 @@ async function refreshCompanionNotifications() {
 
 window.refreshProfileCompanionNotifications = refreshCompanionNotifications;
 
+function renderCompanionComparison() {
+  if (!profileCompanionCompare.size) return '';
+  const copies = (profileCompanionInstances ?? []).filter(copy => profileCompanionCompare.has(String(copy.id)));
+  for (const id of profileCompanionCompare) {
+    if (!copies.some(copy => String(copy.id) === id)) profileCompanionCompare.delete(id);
+  }
+  if (!copies.length) return '';
+  const label = copy => `${copy.name ?? `${copy.key} (retired)`} #${copy.id}`;
+  const best = {};
+  const wins = new Map(copies.map(copy => [copy.id, 0]));
+  for (const stat of companionCompareStats) {
+    const values = copies.map(copy => copy.stats?.[stat]).filter(Number.isFinite);
+    best[stat] = values.length ? Math.max(...values) : null;
+    if (copies.length > 1 && values.length && new Set(values).size > 1) {
+      for (const copy of copies) if (copy.stats?.[stat] === best[stat]) wins.set(copy.id, wins.get(copy.id) + 1);
+    }
+  }
+  const topWins = Math.max(...wins.values());
+  const header = copies.map(copy => `<th scope="col">${esc(label(copy))}
+    <button type="button" class="companion-compare-remove" data-compare-remove="${esc(copy.id)}" aria-label="Remove ${esc(label(copy))} from comparison">×</button></th>`).join('');
+  const rows = companionCompareStats.map(stat => `<tr><th scope="row">${stat}</th>${copies.map(copy => {
+    const value = copy.stats?.[stat];
+    const isBest = copies.length > 1 && Number.isFinite(value) && value === best[stat] &&
+      copies.some(other => Number.isFinite(other.stats?.[stat]) && other.stats[stat] !== best[stat]);
+    const tied = Number.isFinite(value) && value === best[stat] && !isBest;
+    const pct = Number.isFinite(value) && best[stat] > 0 ? Math.round(value / best[stat] * 100) : 0;
+    return `<td class="${isBest ? 'companion-compare-best' : ''}"><span class="companion-compare-value">${Number.isFinite(value) ? esc(value) : '—'}${isBest ? ' <span aria-label="best">★</span>' : tied ? ' <span class="companion-compare-tie">=</span>' : ''}</span>
+      <span class="companion-compare-bar" aria-hidden="true"><span style="width:${pct}%"></span></span></td>`;
+  }).join('')}</tr>`).join('');
+  const summary = `<tr class="companion-compare-summary"><th scope="row">Best stats</th>${copies.map(copy =>
+    `<td class="${copies.length > 1 && wins.get(copy.id) === topWins && topWins > 0 ? 'companion-compare-best' : ''}">${wins.get(copy.id)} / ${companionCompareStats.length}</td>`).join('')}</tr>`;
+  return `<section class="companion-compare" aria-label="Companion comparison">
+    <div class="companion-compare-heading"><h4>Comparing ${copies.length} companion${copies.length === 1 ? '' : 's'}</h4>
+      <button type="button" class="btn secondary-btn" data-compare-clear>Clear</button></div>
+    ${copies.length < 2 ? '<p class="profile-settings-hint">Select at least one more companion to compare.</p>' : ''}
+    <div class="companion-compare-scroll"><table><thead><tr><th scope="col">Stat</th>${header}</tr></thead>
+    <tbody>${rows}${summary}</tbody></table></div>
+    <p class="profile-settings-hint">★ marks the highest value in each row; higher is better for every stat.</p></section>`;
+}
+
 function renderProfileCompanions() {
   if (!profileCompanions) return;
   if (profileCompanionGroup) {
@@ -1190,7 +1632,7 @@ function renderProfileCompanions() {
   const pages = Math.ceil(companions.length / profileCompanionPageSize);
   profileCompanionPage = Math.max(0, Math.min(profileCompanionPage, pages - 1));
   const page = companions.slice(profileCompanionPage * profileCompanionPageSize, (profileCompanionPage + 1) * profileCompanionPageSize);
-  $('#profileCompanions').innerHTML = companions.length
+  $('#profileCompanions').innerHTML = renderCompanionComparison() + (companions.length
       ? `<ul class="profile-collection-list profile-companion-list">${page.map(companion => {
         const name = esc(companion.name ?? `${companion.key} (retired)`);
         const label = `<button type="button" class="profile-collection-name profile-companion-open"
@@ -1210,7 +1652,7 @@ function renderProfileCompanions() {
           <span>Page ${profileCompanionPage + 1} of ${pages}</span>
           <button type="button" class="btn secondary-btn" data-companion-page="next" ${profileCompanionPage === pages - 1 ? 'disabled' : ''}>Next</button>
         </nav>` : ''}`
-      : profileCompanions.length ? '<p>No companions match your search.</p>' : '<p>No companions yet.</p>';
+      : profileCompanions.length ? '<p>No companions match your search.</p>' : '<p>No companions yet.</p>');
 }
 
 async function loadProfileCompanionInstances(id, request) {
@@ -1256,7 +1698,7 @@ function renderProfileCompanionInstances() {
       if (copy.isNew) viewedNewCompanions.set(copy.id, copy.key);
     }
   }
-  $('#profileCompanions').innerHTML = `<div class="profile-companion-detail-heading">
+  $('#profileCompanions').innerHTML = `${renderCompanionComparison()}<div class="profile-companion-detail-heading">
     <button type="button" class="btn secondary-btn" data-companion-back>Back to collection</button>
     <h4>${esc(group?.name ?? `${profileCompanionGroup} (retired)`)} · ${fmt(copies.length)} owned</h4></div>
     <ul class="profile-collection-list profile-companion-list">${page.map(copy => {
@@ -1267,7 +1709,8 @@ function renderProfileCompanionInstances() {
         ${companionPortrait(copy.imageUrl)}
         <div class="profile-companion-card-heading">
         <span class="profile-collection-name">${esc(name)} #${esc(copy.id)}</span>
-        ${copy.equipped || copy.teamSlot || isNew || copy.inBase ? `<div class="profile-companion-badges">
+        ${copy.equipped || copy.teamSlot || isNew || copy.inBase || copy.pregnant ? `<div class="profile-companion-badges">
+          ${copy.pregnant ? '<span class="companion-pregnant-badge">Pregnant</span>' : ''}
           ${isNew ? '<span class="companion-new-badge">New</span>' : ''}
           ${copy.inBase ? '<span class="companion-base-badge">In base</span>' : ''}
           ${copy.equipped ? '<span class="companion-equipped-badge">Equipped</span>' : ''}
@@ -1276,6 +1719,10 @@ function renderProfileCompanionInstances() {
         </div>
         <span class="profile-collection-kind">${esc(copy.gender === 'M' ? 'Male' : 'Female')}${copy.nickname && copy.speciesName ? ` · ${esc(copy.speciesName)}` : ''}</span>
         <p class="profile-collection-effect"><strong>Stats:</strong> ${formatCompanionStats(copy.stats)}</p>
+        <div class="companion-card-tools">
+          <a class="btn secondary-btn" href="/family?id=${encodeURIComponent(copy.id)}">Family</a>
+          <label class="companion-compare-toggle"><input type="checkbox" data-compare-companion="${esc(copy.id)}" ${profileCompanionCompare.has(String(copy.id)) ? 'checked' : ''}> Compare</label>
+        </div>
         <details><summary>Potential and equipped bonus</summary>
           <p class="profile-collection-effect"><strong>Potential:</strong> ${formatCompanionStats(copy.potential)}</p>
           ${copy.effect ? `<p class="profile-collection-effect"><strong>When equipped:</strong> ${esc(copy.effect)}</p>` : ''}
@@ -1551,6 +1998,8 @@ if (!isProfilePage) {
   });
 } else {
 
+  $('#profileScavengeButton').addEventListener('click', scavengeFromProfile);
+  window.addEventListener('focus', () => { void refreshScavengeCooldown(); });
   $('#profileItems').addEventListener('submit', sellProfileItem);
   $('#profileItems').addEventListener('click', toggleSaleSelection);
   $('#profileItems').addEventListener('input', event => {
@@ -1564,6 +2013,25 @@ if (!isProfilePage) {
   $('#profileCompanions').addEventListener('click', changeProfileTeam);
   $('#profileCompanions').addEventListener('click', sendProfileCompanionToBase);
   $('#profileCompanions').addEventListener('submit', renameProfileCompanion);
+  $('#profileCompanions').addEventListener('change', event => {
+    const box = event.target.closest('input[data-compare-companion]');
+    if (!box) return;
+    if (box.checked && profileCompanionCompare.size >= companionCompareLimit) {
+      box.checked = false;
+      $('#profileCompanionNewStatus').textContent = `You can compare up to ${companionCompareLimit} companions at once.`;
+      return;
+    }
+    $('#profileCompanionNewStatus').textContent = '';
+    profileCompanionCompare[box.checked ? 'add' : 'delete'](box.dataset.compareCompanion);
+    renderProfileCompanions();
+  });
+  $('#profileCompanions').addEventListener('click', event => {
+    const remove = event.target.closest('button[data-compare-remove]');
+    if (remove) profileCompanionCompare.delete(remove.dataset.compareRemove);
+    else if (event.target.closest('button[data-compare-clear]')) profileCompanionCompare.clear();
+    else return;
+    renderProfileCompanions();
+  });
   $('#profileCompanions').addEventListener('click', event => {
     const group = event.target.closest('button[data-companion-group]');
     const back = event.target.closest('button[data-companion-back]');
@@ -1632,6 +2100,25 @@ if (!isProfilePage) {
   });
   $('#profileNameForm').addEventListener('submit', saveProfileName);
   $('#detailedOverview').addEventListener('change', saveDetailedOverviewSetting);
+  $('#autoSell').addEventListener('change', saveAutoSellSetting);
+  for (const selector of ['#saleProtectionCategories', '#saleProtectionRarities']) {
+    $(selector).addEventListener('change', event => {
+      const input = event.target.closest('input[data-sale-protection]');
+      if (input) void updateSaleProtection(input.dataset.saleProtection, input.value, input.checked);
+    });
+  }
+  $('#saleProtectionSearch').addEventListener('input', () => {
+    if (saleProtectionData) renderSaleProtectionSettings();
+  });
+  $('#saleProtectionAdd').addEventListener('click', () => {
+    const value = $('#saleProtectionItem').value;
+    if (value) void updateSaleProtection('item', value, true);
+    else $('#saleProtectionStatus').textContent = 'Choose an item to protect.';
+  });
+  $('#saleProtectionItems').addEventListener('click', event => {
+    const button = event.target.closest('button[data-unprotect-item]');
+    if (button) void updateSaleProtection('item', button.dataset.unprotectItem, false);
+  });
   for (const [index, tab] of profileTabs.entries()) {
     $(`#profileTab-${tab}`).addEventListener('click', () => selectProfileTab(tab, false, true));
     $(`#profileTab-${tab}`).addEventListener('keydown', event => {

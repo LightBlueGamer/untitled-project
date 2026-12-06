@@ -1,11 +1,11 @@
 import type { Client } from "discord.js";
 import type { PoolClient } from "pg";
-import { getCache, getPool } from "../database.js";
+import { getCache, getPool } from "../core/database.js";
 import { PrestigeBuff } from "../resources/prestigeBuffs.js";
 import { EffectOperation, getSkill, type MessageSkill, type MessageSkillReward, type Skill, SkillEffect } from "../resources/skills.js";
-import { loseCompanion, obtainCompanion, type OwnedCompanion } from "../companionStorage.js";
+import { loseCompanion, obtainCompanion, type OwnedCompanion } from "../game/companions/companionStorage.js";
 import { applyCompanionBonuses, companionIdentity, getCompanion, type Companion } from "../resources/companions.js";
-import { globalLevelXp } from "../levelCurve.js";
+import { globalLevelXp } from "../core/levelCurve.js";
 
 const equipmentSQL = `CASE WHEN jsonb_typeof(players.data->'equippedCompanions') = 'array'
     THEN players.data->'equippedCompanions'
@@ -161,16 +161,31 @@ export default class Player {
     }
 
     public addScavengeExperience(baseExperience: number, voteMultiplier = 1): { experienceAwarded: number; progression: ExperienceResult } {
+        return this.addActivityExperience(baseExperience, voteMultiplier, true);
+    }
+
+    public addConsumableExperience(baseExperience: number, voteMultiplier = 1): { experienceAwarded: number; progression: ExperienceResult } {
+        if (!Number.isSafeInteger(baseExperience) || baseExperience < 1) throw new Error("Invalid consumable XP reward");
+        return this.addActivityExperience(baseExperience, voteMultiplier, false);
+    }
+
+    private addActivityExperience(baseExperience: number, voteMultiplier: number, scavenging: boolean): { experienceAwarded: number; progression: ExperienceResult } {
         if (!Number.isFinite(voteMultiplier) || voteMultiplier < 1) throw new Error("Invalid vote multiplier");
         this.requireSkillSnapshot = true;
+        const base = baseExperience + this.data.prestigeExperienceFlat;
         const regularExperience = this.applySkills(
-            this.applySkills(baseExperience + this.data.prestigeExperienceFlat, SkillEffect.ScavengeExperience),
+            scavenging ? this.applySkills(base, SkillEffect.ScavengeExperience) : base,
             SkillEffect.Experience,
         );
         const experienceAwarded = Math.max(1, Math.floor(applyCompanionBonuses(
             this.applyPassiveExperienceSkills(regularExperience) * this.experienceMultiplier,
             "experience", this.activeCompanions,
         ) * voteMultiplier));
+        if (!scavenging && (!Number.isSafeInteger(experienceAwarded)
+            || !Number.isSafeInteger(this.data.experience + experienceAwarded)
+            || !Number.isSafeInteger(this.data.totalExperience + experienceAwarded))) {
+            throw new Error("Consumable XP reward exceeds supported precision");
+        }
         return { experienceAwarded, progression: this.addExperience(experienceAwarded, true) };
     }
 
@@ -185,17 +200,24 @@ export default class Player {
     }
 
     public get profileBonuses() {
+        return this.getProfileBonuses();
+    }
+
+    public getProfileBonuses(voteMultiplier = 1) {
+        if (!Number.isFinite(voteMultiplier) || voteMultiplier < 1) throw new Error("Invalid vote multiplier");
         const experienceFlat = this.messageReward(0, "experience");
         const balanceFlat = this.messageReward(0, "balance");
         const rewardRange = (reward: "experience" | "balance", range: { min: number; max: number }) => {
-            const flat = reward === "experience" ? experienceFlat : balanceFlat;
-            const multiplier = this.messageReward(1, reward) - flat;
+            const flat = (reward === "experience" ? experienceFlat : balanceFlat) * voteMultiplier;
+            const multiplier = (this.messageReward(1, reward) - (reward === "experience" ? experienceFlat : balanceFlat)) * voteMultiplier;
             const amounts = Array.from({ length: range.max - range.min + 1 }, (_, index) => {
                 const base = range.min + index;
-                const total = Math.floor(this.messageReward(base, reward));
+                const total = Math.floor(this.messageReward(base, reward) * voteMultiplier);
                 return { total, bonus: total - base, additiveBonus: total - Math.floor(base * multiplier) };
             });
             return {
+                flat,
+                multiplier,
                 reward: { min: Math.min(...amounts.map(amount => amount.total)), max: Math.max(...amounts.map(amount => amount.total)) },
                 bonus: { min: Math.min(...amounts.map(amount => amount.bonus)), max: Math.max(...amounts.map(amount => amount.bonus)) },
                 additiveBonus: { min: Math.min(...amounts.map(amount => amount.additiveBonus)), max: Math.max(...amounts.map(amount => amount.additiveBonus)) },
@@ -223,8 +245,8 @@ export default class Player {
         if (this.hasPrestigeCompanionSlot) prestige.push({ name: "Companion slot", description: "Adds one companion slot." });
         return {
             messageRewards: {
-                experience: { flat: experienceFlat, multiplier: this.messageReward(1, "experience") - experienceFlat, ...rewardRange("experience", messageExperienceRange) },
-                balance: { flat: balanceFlat, multiplier: this.messageReward(1, "balance") - balanceFlat, ...rewardRange("balance", messageBalanceRange) },
+                experience: rewardRange("experience", messageExperienceRange),
+                balance: rewardRange("balance", messageBalanceRange),
             },
             prestige,
             skills: this.skills.map(getSkill).filter((skill): skill is Skill => skill !== undefined)
@@ -406,6 +428,14 @@ export default class Player {
 
     public get lootboxFindMultiplier(): number {
         return this.applySkills(1, SkillEffect.LootboxFind) * this.data.prestigeLootboxFindMultiplier;
+    }
+
+    public improveTemporaryBoost(multiplier: number, durationMinutes: number, additive: boolean) {
+        const baseline = additive ? 0 : 1;
+        return {
+            multiplier: baseline + this.applySkills(multiplier - baseline, SkillEffect.BoostPower),
+            durationMinutes: this.applySkills(durationMinutes, SkillEffect.BoostDuration),
+        };
     }
 
     public addPrestigeLootboxBonus(kind: "drop" | "rarity" | "reward" | "find", amount: number): void {

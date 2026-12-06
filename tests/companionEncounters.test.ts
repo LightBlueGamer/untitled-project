@@ -16,13 +16,13 @@ const mocks = vi.hoisted(() => ({
         };
     })(),
 }));
-vi.mock("../src/debugSettings.js", () => ({ debugLog: mocks.debugLog }));
+vi.mock("../src/web/debugSettings.js", () => ({ debugLog: mocks.debugLog }));
 vi.mock("../src/bot/companionAura.js", () => ({
     recordCompanionActivity: mocks.recordActivity,
     getCompanionAura: mocks.aura,
 }));
 vi.mock("../src/classes/Player.js", () => ({ default: { findById: mocks.findById } }));
-vi.mock("../src/companionStorage.js", () => ({
+vi.mock("../src/game/companions/companionStorage.js", () => ({
     getCompanionCirculation: mocks.circulation,
     createCompanionEncounter: mocks.create,
     setEncounterMessage: mocks.setMessage,
@@ -129,8 +129,8 @@ describe("companion encounters", () => {
             client: {}, channel: { isSendable: () => true, send },
         } as unknown as Message);
         expect(mocks.create).toHaveBeenLastCalledWith(expect.any(String), "channel-rarity", expected);
-        expect(send).toHaveBeenCalledWith({ content: expect.stringContaining(companions[expected].name) });
-        expect(send).toHaveBeenCalledWith({ content: expect.stringContaining("Channel rarity aura: **1.25×**") });
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining(companions[expected].name) }));
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("Channel rarity aura: **1.25×**") }));
         expect(mocks.aura).toHaveBeenCalledWith("channel-rarity");
     });
 
@@ -177,7 +177,7 @@ describe("companion encounters", () => {
             client: {}, channel: { isSendable: () => true, send },
         } as unknown as Message);
         expect(mocks.create).toHaveBeenLastCalledWith(expect.any(String), "variant-channel", "mossprout~rainbow");
-        expect(send).toHaveBeenCalledWith({ content: expect.stringContaining("Rainbow Mossprout") });
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("Rainbow Mossprout") }));
         expect(edit).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("Rainbow Mossprout") }));
     });
 
@@ -407,7 +407,7 @@ describe("companion encounters", () => {
         await handleEncounterMessage(message);
         Object.assign(message, { author: { id: "other", bot: false } });
         await handleEncounterMessage(message);
-        expect(send).toHaveBeenCalledWith({ content: expect.stringContaining("Mossprout") });
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("Mossprout") }));
         const payload = edit.mock.calls[0][0];
         expect(payload.content).toContain("within 30 seconds");
         expect(payload.components[0].components[0].data.custom_id).toMatch(/^companion_catch:/);

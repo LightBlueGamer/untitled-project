@@ -2,21 +2,23 @@ import express from 'express'
 import apiRouter from './api/router.js'
 import casinoRouter from './api/casino.js'
 import { restoreLobbies } from './api/lobbies.js'
-import { authApiRouter, authRouter, discordOAuthCallback, refreshSession, requireDeveloper, requireLogin } from './auth.js'
+import { authApiRouter, authRouter, discordOAuthCallback, refreshSession, requireDeveloper, requireLogin } from './web/auth.js'
 import developerRouter from './api/developer.js'
 import adminRouter from './api/admin.js'
-import { initDatabase, initRedis } from './database.js'
-import { tickAuctions } from './auctionStorage.js'
-import { tickBotShop } from './botShop.js'
-import { recoverHouseLearns, tickHouseLearns } from './houseLearnsStorage.js'
-import { tickCompanionDuels } from './companionDuelStorage.js'
-import { profilePages } from './profilePages.js'
-import { changelogPages } from './changelogPages.js'
+import { initDatabase, initRedis } from './core/database.js'
+import { tickAuctions } from './game/economy/auctionStorage.js'
+import { tickBotShop } from './game/economy/botShop.js'
+import { recoverHouseLearns, tickHouseLearns } from './game/casino/houseLearnsStorage.js'
+import { tickCompanionDuels } from './game/companions/companionDuelStorage.js'
+import { profilePages } from './web/profilePages.js'
+import { changelogPages } from './web/changelogPages.js'
 import votesRouter from './api/votes.js'
-import { tickTrades } from './tradeStorage.js'
-import { tickBaseBreeding } from './baseStorage.js'
-import { websiteAssets } from './websiteAssets.js'
+import { tickTrades } from './game/economy/tradeStorage.js'
+import { tickBaseBreeding } from './game/base/baseStorage.js'
+import { websiteAssets } from './web/websiteAssets.js'
 import { readdir } from 'node:fs/promises'
+import { sampleItemPrices } from './game/items/itemPriceHistory.js'
+import profileCardArtRouter from './api/profileCardArt.js'
 
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -42,6 +44,7 @@ app.use('/api/auth', authApiRouter)
 app.use('/api/casino', express.json(), casinoRouter)
 app.use('/api/developer', requireDeveloper, express.json(), developerRouter)
 app.use('/api/admin', adminRouter)
+app.use('/api/profile-card-art', profileCardArtRouter)
 app.use('/auth', authRouter)
 
 app.get(['/developer', '/developer.html'], requireDeveloper, async (_request, response) => {
@@ -50,6 +53,10 @@ app.get(['/developer', '/developer.html'], requireDeveloper, async (_request, re
 
 app.get(['/admin', '/admin.html', '/admin/:guildId'], requireLogin, async (_request, response) => {
     await website.sendPage(response, join(projectRoot, 'private', 'admin.html'))
+})
+
+app.get('/profile-art-review', requireLogin, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'private', 'profile-art-review.html'))
 })
 
 const configuredRedirectUri = process.env.DISCORD_REDIRECT_URI
@@ -98,6 +105,11 @@ app.get(['/compendium', '/companions'], async (_request, response) => {
     await website.sendPage(response, join(projectRoot, 'public', 'companions.html'))
 })
 
+app.get('/credits.html', (request, response) => response.redirect(301, `/credits${request.url.slice(request.path.length)}`))
+app.get('/credits', async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'credits.html'))
+})
+
 app.get('/items.html', (request, response) => {
     response.redirect(301, `/items${request.url.slice(request.path.length)}`)
 })
@@ -120,6 +132,14 @@ app.get('/companion.html', (request, response) => {
 
 app.get('/companion', async (_request, response) => {
     await website.sendPage(response, join(projectRoot, 'public', 'companion.html'))
+})
+
+app.get('/family.html', (request, response) => {
+    response.redirect(301, `/family${request.url.slice(request.path.length)}`)
+})
+
+app.get('/family', async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'family.html'))
 })
 
 app.get('/wiki.html', (request, response) => {
@@ -174,6 +194,7 @@ async function startServer(): Promise<void> {
     await tickBotShop()
     await tickTrades()
     await tickBaseBreeding()
+    await sampleItemPrices()
     setInterval(() => {
         void tickAuctions().catch(error => console.error('Auction maintenance failed:', error))
     }, 60_000).unref()
@@ -191,6 +212,9 @@ async function startServer(): Promise<void> {
     }, 60_000).unref()
     setInterval(() => {
         void tickBaseBreeding().catch(error => console.error('Base breeding maintenance failed:', error))
+    }, 60_000).unref()
+    setInterval(() => {
+        void sampleItemPrices().catch(error => console.error('Item price sampling failed:', error))
     }, 60_000).unref()
 
     app.listen(port, () => {

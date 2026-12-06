@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { blackjackAdvice, blackjackHandValue, type BlackjackCard } from "../src/blackjackAdvice.js";
+import { blackjackAdvice, blackjackHandValue, type BlackjackCard } from "../src/game/casino/blackjackAdvice.js";
 
 const card = (rank: string): BlackjackCard => ({ rank, suit: "♠" });
 

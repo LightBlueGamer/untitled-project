@@ -12,11 +12,11 @@ const mocks = vi.hoisted(() => ({
     casinoView: true,
     failBalance: false,
 }));
-vi.mock("../src/auth.js", async importOriginal => {
-    const actual = await importOriginal<typeof import("../src/auth.js")>();
+vi.mock("../src/web/auth.js", async importOriginal => {
+    const actual = await importOriginal<typeof import("../src/web/auth.js")>();
     return { ...actual, loadSession: async () => mocks.session };
 });
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ query: mocks.query }),
     getCache: () => ({
         get: async (key: string) => mocks.cache.get(key) ?? null,

@@ -1,5 +1,5 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
-import { robPlayer } from "../../robStorage.js";
+import { robPlayer } from "../../game/economy/robStorage.js";
 import { formatRemaining } from "./scavenge.js";
 
 export default {

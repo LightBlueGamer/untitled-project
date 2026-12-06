@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ButtonInteraction, ChatInputCommandInteraction } from "discord.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-vi.mock("../src/skillStorage.js", () => ({ unlockSkill: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/players/skillStorage.js", () => ({ unlockSkill: vi.fn() }));
 
 import Player from "../src/classes/Player.js";
 import { availableSkills, skillPrerequisiteKeys, skills } from "../src/resources/skills.js";
-import { unlockSkill } from "../src/skillStorage.js";
+import { unlockSkill } from "../src/game/players/skillStorage.js";
 import command, { handleSkillButton, skillList } from "../src/bot/commands/skills.js";
 import buttonEvent from "../src/bot/events/buttonInteraction.js";
 

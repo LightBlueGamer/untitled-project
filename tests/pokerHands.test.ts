@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { bestHand, compareScores, currentHandName, describeHand, estimatePokerEquity, showdownWinners, type PokerCard } from "../src/pokerHands.js";
+import { bestHand, compareScores, currentHandName, describeHand, estimatePokerEquity, showdownWinners, type PokerCard } from "../src/game/casino/pokerHands.js";
 
 const card = (rank: string, suit: string): PokerCard => ({ rank, suit });
 

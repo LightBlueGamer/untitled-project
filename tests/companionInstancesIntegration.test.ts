@@ -3,7 +3,7 @@ import pg from "pg";
 import { randomUUID } from "node:crypto";
 
 const mocks = vi.hoisted(() => ({ pool: null as pg.Pool | null }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => {
         if (!mocks.pool) throw new Error("Test database is not initialized");
         return mocks.pool;
@@ -11,15 +11,16 @@ vi.mock("../src/database.js", () => ({
     getCache: () => ({ del: async () => 1 }),
 }));
 
-import { initializeCompanionStorage, obtainCompanion, loseCompanion, equipCompanion, unequipCompanion, createCompanionEncounter, setEncounterMessage, catchCompanionEncounter } from "../src/companionStorage.js";
-import { getCompanionCollectionGroups, getCompanionInstances, getProfileCompanionInstances, initializeCompanionInstances, markCompanionInstancesSeen, renameCompanionInstance } from "../src/companionInstances.js";
-import { initializeTradeStorage } from "../src/tradeStorage.js";
-import { getBase, initializeBaseStorage } from "../src/baseStorage.js";
-import { auctionAccount, auctionDetail, bidAuction, claimAuction, createAuction, endAuction, initializeAuctionStorage } from "../src/auctionStorage.js";
-import { changeCompanionTeam } from "../src/teamStorage.js";
-import { initializeItemStorage } from "../src/itemStorage.js";
-import { openLootbox } from "../src/lootboxStorage.js";
+import { initializeCompanionStorage, obtainCompanion, loseCompanion, equipCompanion, unequipCompanion, createCompanionEncounter, setEncounterMessage, catchCompanionEncounter } from "../src/game/companions/companionStorage.js";
+import { getCompanionCollectionGroups, getCompanionInstances, getProfileCompanionInstances, initializeCompanionInstances, markCompanionInstancesSeen, renameCompanionInstance } from "../src/game/companions/companionInstances.js";
+import { initializeTradeStorage } from "../src/game/economy/tradeStorage.js";
+import { getBase, initializeBaseStorage } from "../src/game/base/baseStorage.js";
+import { auctionAccount, auctionDetail, bidAuction, claimAuction, createAuction, endAuction, initializeAuctionStorage } from "../src/game/economy/auctionStorage.js";
+import { changeCompanionTeam } from "../src/game/companions/teamStorage.js";
+import { initializeItemStorage } from "../src/game/items/itemStorage.js";
+import { openLootbox } from "../src/game/items/lootboxStorage.js";
 import Player from "../src/classes/Player.js";
+import { initializeAssetHighlights } from "../src/game/players/assetHighlights.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 describe.skipIf(!databaseUrl)("individual companion migration", () => {
@@ -33,6 +34,7 @@ describe.skipIf(!databaseUrl)("individual companion migration", () => {
         await admin.query(`CREATE SCHEMA ${schema}`);
         mocks.pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
         await mocks.pool.query("CREATE TABLE players (id TEXT PRIMARY KEY, data JSONB NOT NULL)");
+        await initializeAssetHighlights();
         await initializeCompanionStorage();
         await initializeItemStorage();
         await initializeAuctionStorage();

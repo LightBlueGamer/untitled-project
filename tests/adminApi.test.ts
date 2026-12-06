@@ -4,9 +4,9 @@ import type { Server } from "node:http";
 
 const cache = vi.hoisted(() => ({ get: vi.fn(), getDel: vi.fn(), set: vi.fn(), expire: vi.fn() }));
 const database = vi.hoisted(() => ({ query: vi.fn(), connect: vi.fn() }));
-vi.mock("../src/database.js", () => ({ getCache: () => cache, getPool: () => database }));
+vi.mock("../src/core/database.js", () => ({ getCache: () => cache, getPool: () => database }));
 
-import { authApiRouter, authRouter, discordOAuthCallback, refreshSession } from "../src/auth.js";
+import { authApiRouter, authRouter, discordOAuthCallback, refreshSession } from "../src/web/auth.js";
 import adminRouter from "../src/api/admin.js";
 
 const realFetch = globalThis.fetch;

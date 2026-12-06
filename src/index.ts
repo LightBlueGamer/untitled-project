@@ -18,8 +18,8 @@ import {
     initDatabase,
     initRedis,
     disconnect,
-} from "./database.js";
-import { tickTrades } from "./tradeStorage.js";
+} from "./core/database.js";
+import { tickTrades } from "./game/economy/tradeStorage.js";
 
 const token = process.env.DISCORD_TOKEN;
 

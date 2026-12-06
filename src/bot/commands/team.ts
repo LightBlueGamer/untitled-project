@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder, escapeMarkdown, type ChatInputCommandInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
-import { changeCompanionTeam, describeCompanionTeam, getIndividualCompanionTeam, teamCapacity } from "../../teamStorage.js";
+import { changeCompanionTeam, describeCompanionTeam, getIndividualCompanionTeam, teamCapacity } from "../../game/companions/teamStorage.js";
 import { websiteUrl } from "../website.js";
 import { companionImageEmbeds } from "../companionImages.js";
 

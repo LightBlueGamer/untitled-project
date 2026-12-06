@@ -1,7 +1,7 @@
 import { Router } from "express";
-import { getCache, getPool } from "../../database.js";
-import { websiteDiscordStatsKey } from "../../websiteStats.js";
-import { botInviteUrl } from "../../discordInvite.js";
+import { getCache, getPool } from "../../core/database.js";
+import { websiteDiscordStatsKey } from "../../web/websiteStats.js";
+import { botInviteUrl } from "../../web/discordInvite.js";
 
 const router = Router();
 const statsMaxAgeMs = 45 * 60 * 1000;

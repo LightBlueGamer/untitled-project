@@ -19,15 +19,25 @@ export interface ConsumableBonus {
     readonly durationMinutes: number;
 }
 
-export function describeConsumableBonus(item: Item): string | null {
-    const bonus = item.consumableBonus;
+export interface ExperienceConsumable {
+    readonly type: "flat" | "current" | "required";
+    readonly amount: number;
+}
+
+export function describeExperienceConsumable(reward: ExperienceConsumable): string {
+    if (reward.type === "flat") return `Grants ${reward.amount.toLocaleString("en-US")} base XP`;
+    const basis = reward.type === "current" ? "current level progress" : "the XP required for the next level";
+    return `Grants ${reward.amount}% of ${basis} as base XP (minimum 1)`;
+}
+
+export function describeConsumableBonus(item: Item, bonus = item.consumableBonus): string | null {
     if (!bonus) return null;
 
     switch (bonus.type) {
         case "scavengeRarity":
-            return `Increases Rare-or-better item weights by ${bonus.multiplier}×`;
+            return `Increases Rare-or-better item weights by ${bonus.multiplier.toLocaleString("en-US", { maximumFractionDigits: 6 })}×`;
         case "extraFindChance":
-            return `Adds a ${Math.round(bonus.multiplier * 100)}% chance to find an extra item`;
+            return `Adds a ${(bonus.multiplier * 100).toLocaleString("en-US", { maximumFractionDigits: 6 })}% chance to find an extra item`;
     }
     throw new Error(`Unsupported consumable bonus: ${bonus.type}`);
 }
@@ -62,6 +72,7 @@ export class Item {
     readonly toolsWithBonus: Tool[];
     readonly blacklistTools: Tool[];
     consumableBonus?: ConsumableBonus;
+    experienceConsumable?: ExperienceConsumable;
     hatchHours?: number;
 
     constructor(
@@ -368,6 +379,25 @@ addScavengeItems(ItemCategory.Consumable, [
     ["first_spring_water", "First Spring Water", "Water drawn from a spring older than recorded time.", Rarity.Eternal, 7_500, 21_000_000],
     ["worldtree_fruit", "Worldtree Fruit", "A fruit carrying the scent of every season at once.", Rarity.Eternal, 11_000, 48_000_000]
 ]);
+
+const experienceRewards = [
+    { rarity: Rarity.Common, flat: 25, current: 5, required: 1, price: 12 },
+    { rarity: Rarity.Uncommon, flat: 100, current: 10, required: 2, price: 35 },
+    { rarity: Rarity.Rare, flat: 500, current: 15, required: 3, price: 100 },
+    { rarity: Rarity.Epic, flat: 2_000, current: 20, required: 5, price: 350 },
+    { rarity: Rarity.Legendary, flat: 10_000, current: 30, required: 8, price: 1_200 },
+    { rarity: Rarity.Mythic, flat: 50_000, current: 40, required: 12, price: 4_000 },
+    { rarity: Rarity.Eternal, flat: 250_000, current: 50, required: 20, price: 16_000 },
+] as const;
+for (const { rarity, price, ...amounts } of experienceRewards) {
+    for (const [type, name] of [["flat", "XP"], ["current", "Insight"], ["required", "Ascension"]] as const) {
+        const key = `${type}_xp_tome_${rarity.toLowerCase()}`;
+        const item = new Item(`${rarity} ${name} Tome`, "A tome filled with lessons for an ambitious adventurer.",
+            price, rarity, ItemCategory.Consumable, scaleScavengeWeight(rarity, 10_000_000), true);
+        item.experienceConsumable = { type, amount: amounts[type] };
+        scavengableItems[key] = item;
+    }
+}
 
 addScavengeItems(ItemCategory.Treasure, [
     ["cracked_die", "Cracked Die", "A worn die with unusual symbols in place of numbers.", Rarity.Common, 8, 10_000_000],

@@ -1,6 +1,6 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
-import { evaluateGuildFormula } from "../../guildFormula.js";
-import { getGuildLevelLeaderboard, getGuildLevelPlayer, getGuildLevelSettings } from "../../guildLevelStorage.js";
+import { evaluateGuildFormula } from "../../game/guilds/guildFormula.js";
+import { getGuildLevelLeaderboard, getGuildLevelPlayer, getGuildLevelSettings } from "../../game/guilds/guildLevelStorage.js";
 
 export default {
     devMode: false,

@@ -4,22 +4,23 @@ import express from "express";
 import type { Server } from "node:http";
 
 const mocks = vi.hoisted(() => ({ pool: null as pg.Pool | null, user: { id: "owner" } as { id: string } | null }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => {
         if (!mocks.pool) throw new Error("Test database is not initialized");
         return mocks.pool;
     },
     getCache: () => ({ del: async () => 1 }),
 }));
-vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.user }));
+vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.user }));
 
-import { initializeCompanionStorage, loseCompanion, obtainCompanion } from "../src/companionStorage.js";
-import { initializeItemStorage } from "../src/itemStorage.js";
-import { createAuction, initializeAuctionStorage } from "../src/auctionStorage.js";
-import { changeCompanionTeam, getCompanionTeam, getIndividualCompanionTeam } from "../src/teamStorage.js";
+import { initializeCompanionStorage, loseCompanion, obtainCompanion } from "../src/game/companions/companionStorage.js";
+import { initializeItemStorage } from "../src/game/items/itemStorage.js";
+import { createAuction, initializeAuctionStorage } from "../src/game/economy/auctionStorage.js";
+import { changeCompanionTeam, getCompanionTeam, getIndividualCompanionTeam } from "../src/game/companions/teamStorage.js";
 import { companionPotentialStats, getCompanion } from "../src/resources/companions.js";
 import teamRouter from "../src/api/routes/teams.js";
-import { createCompanionInstance, initializeCompanionInstances } from "../src/companionInstances.js";
+import { createCompanionInstance, initializeCompanionInstances } from "../src/game/companions/companionInstances.js";
+import { initializeAssetHighlights } from "../src/game/players/assetHighlights.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const integration = databaseUrl ? describe : describe.skip;
@@ -35,6 +36,7 @@ integration("companion teams with PostgreSQL", () => {
         await admin.query(`CREATE SCHEMA ${schema}`);
         mocks.pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
         await mocks.pool.query("CREATE TABLE players (id TEXT PRIMARY KEY, data JSONB NOT NULL)");
+        await initializeAssetHighlights();
         await initializeCompanionStorage();
         await initializeItemStorage();
         await initializeAuctionStorage();

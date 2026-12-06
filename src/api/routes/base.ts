@@ -1,6 +1,6 @@
 import { json, Router, type ErrorRequestHandler } from "express";
-import { loadSession } from "../../auth.js";
-import { accelerateBaseEgg, BaseError, changeBaseBreeding, changeBaseBuilding, getBase, transferBase } from "../../baseStorage.js";
+import { loadSession } from "../../web/auth.js";
+import { accelerateBaseEgg, BaseError, breedBaseCompanions, changeBaseBuilding, changeBaseFarm, getBase, transferBase } from "../../game/base/baseStorage.js";
 
 const router = Router();
 
@@ -38,13 +38,17 @@ router.post("/building", async (request, response) => {
 });
 
 router.post("/breeding", async (request, response) => {
-    const { action, maleId, femaleId } = request.body ?? {};
-    if ((action !== "assign" && action !== "unassign")
-        || (action === "assign" && (typeof maleId !== "string" || typeof femaleId !== "string"))) {
-        throw new BaseError("Invalid breeding request.");
+    const { maleId, femaleId } = request.body ?? {};
+    if (typeof maleId !== "string" || typeof femaleId !== "string") throw new BaseError("Choose one male and one female companion.");
+    response.json({ ok: true, ...await breedBaseCompanions(response.locals.userId, maleId, femaleId) });
+});
+
+router.post("/farm", async (request, response) => {
+    const { action, seed } = request.body ?? {};
+    if ((action !== "plant" && action !== "harvest") || (action === "plant" && typeof seed !== "string")) {
+        throw new BaseError("Invalid farm request.");
     }
-    await changeBaseBreeding(response.locals.userId, action, maleId, femaleId);
-    response.json({ ok: true });
+    response.json({ ok: true, ...await changeBaseFarm(response.locals.userId, action, seed) });
 });
 
 router.post("/egg", async (request, response) => {

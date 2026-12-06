@@ -1,27 +1,27 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { POKER_RANKS, POKER_SUITS } from "../src/pokerHands.js";
-import type { HouseGame } from "../src/houseLearnsGame.js";
+import { POKER_RANKS, POKER_SUITS } from "../src/game/casino/pokerHands.js";
+import type { HouseGame } from "../src/game/casino/houseLearnsGame.js";
 import express from "express";
 import type { Server } from "node:http";
 
 const auth = vi.hoisted(() => ({ user: null as { id: string; username: string } | null }));
-vi.mock("../src/auth.js", async importOriginal => {
-    const actual = await importOriginal<typeof import("../src/auth.js")>();
+vi.mock("../src/web/auth.js", async importOriginal => {
+    const actual = await importOriginal<typeof import("../src/web/auth.js")>();
     return { ...actual, loadSession: async () => auth.user };
 });
 
 const databaseUrl = process.env.HOUSE_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("The House Learns transactions", () => {
-    let db: typeof import("../src/database.js");
-    let house: typeof import("../src/houseLearnsStorage.js");
+    let db: typeof import("../src/core/database.js");
+    let house: typeof import("../src/game/casino/houseLearnsStorage.js");
     let Player: typeof import("../src/classes/Player.js").default;
     let server: Server;
     let url: string;
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
         process.env.REDIS_URL = "redis://127.0.0.1:1";
-        db = await import("../src/database.js");
-        house = await import("../src/houseLearnsStorage.js");
+        db = await import("../src/core/database.js");
+        house = await import("../src/game/casino/houseLearnsStorage.js");
         Player = (await import("../src/classes/Player.js")).default;
         await db.initDatabase();
         house.configureHouseBotThinking({ minMs: 0, maxMs: 0, ponderSamples: 0 });

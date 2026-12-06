@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-import { selectShopItems, shopAppearanceChance, shopPrice, shopQuantity } from "../src/botShop.js";
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+import { selectShopItems, shopAppearanceChance, shopPrice, shopQuantity } from "../src/game/economy/botShop.js";
 import { items } from "../src/resources/items.js";
 import { Rarity } from "../src/resources/rarities.js";
 

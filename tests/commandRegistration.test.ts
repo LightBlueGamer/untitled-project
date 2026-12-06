@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { Command } from "../src/classes/Command.js";
 import { isGuildOnlyCommand, publicCommandData } from "../src/bot/commandRegistration.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
 
 describe("command registration", () => {
     test("registers every public command for server and user installs in all supported contexts", async () => {

@@ -1,10 +1,10 @@
 import { json, Router, type RequestHandler } from "express";
-import { loadSession } from "../auth.js";
-import { botInviteUrl } from "../discordInvite.js";
-import { defaultLevelFormula, defaultMessageFormula, validateGuildFormula } from "../guildFormula.js";
-import { getGuildLevelSettings, saveGuildLevelSettings } from "../guildLevelStorage.js";
-import { editGuildLevelPlayer, listGuildLevelPlayers, InvalidGuildProgressError, type GuildLevelPlayer } from "../guildLevelStorage.js";
-import { addGuildReward, listGuildRewards, removeGuildReward, GuildRewardPermissionError } from "../guildRewardStorage.js";
+import { loadSession } from "../web/auth.js";
+import { botInviteUrl } from "../web/discordInvite.js";
+import { defaultLevelFormula, defaultMessageFormula, validateGuildFormula } from "../game/guilds/guildFormula.js";
+import { getGuildLevelSettings, saveGuildLevelSettings } from "../game/guilds/guildLevelStorage.js";
+import { editGuildLevelPlayer, listGuildLevelPlayers, InvalidGuildProgressError, type GuildLevelPlayer } from "../game/guilds/guildLevelStorage.js";
+import { addGuildReward, listGuildRewards, removeGuildReward, GuildRewardPermissionError } from "../game/guilds/guildRewardStorage.js";
 import { guildRoleAccess } from "./guildRoles.js";
 
 const router = Router();

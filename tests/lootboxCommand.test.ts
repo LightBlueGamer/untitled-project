@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { AutocompleteInteraction, ChatInputCommandInteraction } from "discord.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-vi.mock("../src/lootboxStorage.js", () => ({
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/items/lootboxStorage.js", () => ({
     getLootboxInventory: vi.fn(),
     openLootbox: vi.fn(),
     useLootboxBoost: vi.fn(),
 }));
 const diagnostics = vi.hoisted(() => ({ debugLog: vi.fn() }));
-vi.mock("../src/debugSettings.js", () => diagnostics);
+vi.mock("../src/web/debugSettings.js", () => diagnostics);
 
 import Player from "../src/classes/Player.js";
-import { getLootboxInventory, openLootbox, useLootboxBoost } from "../src/lootboxStorage.js";
+import { getLootboxInventory, openLootbox, useLootboxBoost } from "../src/game/items/lootboxStorage.js";
 import command from "../src/bot/commands/lootbox.js";
 import autocomplete from "../src/bot/events/autoCompleteInteraction.js";
 import { Rarity } from "../src/resources/rarities.js";
@@ -59,6 +59,13 @@ describe("lootbox command", () => {
             ...base, options: { getSubcommand: () => "boost", getString: () => "5" },
         } as unknown as ChatInputCommandInteraction);
         expect(editReply).toHaveBeenLastCalledWith(expect.stringContaining("for 30 minutes"));
+        vi.mocked(useLootboxBoost).mockResolvedValue({
+            id: "5", bonus_type: "lootboxFind", multiplier: 1.24, duration_minutes: 37.5,
+        });
+        await command.execute({
+            ...base, options: { getSubcommand: () => "boost", getString: () => "5" },
+        } as unknown as ChatInputCommandInteraction);
+        expect(editReply).toHaveBeenLastCalledWith(expect.stringContaining("×1.24** for 37.5 minutes"));
     });
 
     test.each([

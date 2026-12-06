@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
 
 import Player from "../src/classes/Player.js";
 import { getMultipleRandomPrestigeBuffs, getPrestigeBuff } from "../src/resources/functions.js";

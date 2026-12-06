@@ -1,8 +1,8 @@
 import { json, Router } from "express";
-import { loadSession } from "../../auth.js";
+import { loadSession } from "../../web/auth.js";
 import Player from "../../classes/Player.js";
-import { equipCompanion, unequipCompanion } from "../../companionStorage.js";
-import { equipPlayerTool, getPlayerScavengeState, unequipPlayerTool } from "../../itemStorage.js";
+import { equipCompanion, unequipCompanion } from "../../game/companions/companionStorage.js";
+import { equipPlayerTool, getPlayerScavengeState, unequipPlayerTool } from "../../game/items/itemStorage.js";
 import { getCompanion } from "../../resources/companions.js";
 import { tools } from "../../resources/items.js";
 

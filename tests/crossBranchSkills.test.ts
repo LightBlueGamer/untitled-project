@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
 import Player from "../src/classes/Player.js";
 
 const random = (key: string) => key === "baseExperience" || key === "baseBalance" ? 0 : 0.99;

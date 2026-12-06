@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ChatInputCommandInteraction } from "discord.js";
 
-vi.mock("../src/guildLevelStorage.js", () => ({
+vi.mock("../src/game/guilds/guildLevelStorage.js", () => ({
     getGuildLevelSettings: vi.fn(),
     getGuildLevelPlayer: vi.fn(),
     getGuildLevelLeaderboard: vi.fn(),
 }));
 import command from "../src/bot/commands/server-level.js";
-import { getGuildLevelLeaderboard, getGuildLevelPlayer, getGuildLevelSettings } from "../src/guildLevelStorage.js";
+import { getGuildLevelLeaderboard, getGuildLevelPlayer, getGuildLevelSettings } from "../src/game/guilds/guildLevelStorage.js";
 
 afterEach(() => vi.resetAllMocks());
 

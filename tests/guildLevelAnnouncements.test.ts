@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Guild } from "discord.js";
 
-vi.mock("../src/guildLevelStorage.js", () => ({ getGuildLevelSettings: vi.fn() }));
-import { getGuildLevelSettings } from "../src/guildLevelStorage.js";
+vi.mock("../src/game/guilds/guildLevelStorage.js", () => ({ getGuildLevelSettings: vi.fn() }));
+import { getGuildLevelSettings } from "../src/game/guilds/guildLevelStorage.js";
 import { announceLevelUp } from "../src/bot/levelUp.js";
 
 afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); });
@@ -17,12 +17,12 @@ describe("level-up announcement routing", () => {
         vi.mocked(getGuildLevelSettings).mockResolvedValue({ enabled: false, channelId: "9", levelFormula: "", messageFormula: "" });
         await announceLevelUp(guild, { content: "Global level up" }, fallback);
         await announceLevelUp(guild, { content: "Server level up" }, fallback, "9");
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(120_000);
         expect(send).toHaveBeenCalledTimes(2);
         expect(fallback).not.toHaveBeenCalled();
         expect(deleted).not.toHaveBeenCalled();
         await announceLevelUp(guild, { content: "Temporary" }, fallback, null);
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(120_000);
         expect(deleted).toHaveBeenCalledOnce();
     });
 
@@ -35,7 +35,7 @@ describe("level-up announcement routing", () => {
         await announceLevelUp(guild, { content: "Level up" }, fallback, "9");
         expect(logged).toHaveBeenCalled();
         expect(fallback).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("Could not send") }));
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(120_000);
         expect(deleted).not.toHaveBeenCalled();
         logged.mockRestore();
     });
@@ -48,7 +48,7 @@ describe("level-up announcement routing", () => {
         const fallback = vi.fn().mockResolvedValue(deleted);
         await announceLevelUp({ id: "1" } as Guild, { content: "Level up" }, fallback);
         expect(fallback).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("Could not load") }));
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(120_000);
         expect(deleted).not.toHaveBeenCalled();
         logged.mockRestore();
     });

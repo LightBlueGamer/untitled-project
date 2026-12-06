@@ -3,15 +3,15 @@ import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.BASE_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("starter base on PostgreSQL", () => {
-    let db: typeof import("../src/database.js");
-    let base: typeof import("../src/baseStorage.js");
+    let db: typeof import("../src/core/database.js");
+    let base: typeof import("../src/game/base/baseStorage.js");
     const user = `base-${randomUUID()}`;
     const other = `base-${randomUUID()}`;
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
         process.env.REDIS_URL = process.env.BASE_TEST_REDIS_URL ?? "redis://127.0.0.1:19865";
-        db = await import("../src/database.js");
-        base = await import("../src/baseStorage.js");
+        db = await import("../src/core/database.js");
+        base = await import("../src/game/base/baseStorage.js");
         await db.initDatabase();
         await db.initRedis();
         await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$3::jsonb),($2,$3::jsonb)",
@@ -32,7 +32,7 @@ describe.skipIf(!databaseUrl)("starter base on PostgreSQL", () => {
     });
 
     test("item transfers enforce both capacities and preserve circulation", async () => {
-        const { getItemCirculation } = await import("../src/itemStorage.js");
+        const { getItemCirculation } = await import("../src/game/items/itemStorage.js");
         await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,'field_satchel',1),($1,'wild_berries',49)", [user]);
         await db.pool.query("INSERT INTO player_scavenge_state (player_id,equipped_tools) VALUES ($1,ARRAY['field_satchel'])", [user]);
         const before = (await getItemCirculation()).get("wild_berries");
@@ -48,8 +48,8 @@ describe.skipIf(!databaseUrl)("starter base on PostgreSQL", () => {
     });
 
     test("stores actual equipped team companions, preserves traits and circulation, and enforces ownership and limit", async () => {
-        const { obtainCompanion, equipCompanion, getCompanionCirculation } = await import("../src/companionStorage.js");
-        const { changeCompanionTeam, getIndividualCompanionTeam } = await import("../src/teamStorage.js");
+        const { obtainCompanion, equipCompanion, getCompanionCirculation } = await import("../src/game/companions/companionStorage.js");
+        const { changeCompanionTeam, getIndividualCompanionTeam } = await import("../src/game/companions/teamStorage.js");
         for (let i = 0; i < 6; i++) await obtainCompanion(user, "sootsqueak");
         const copies = (await base.getBase(user)).player.companions;
         const selected = copies[0];
@@ -73,8 +73,8 @@ describe.skipIf(!databaseUrl)("starter base on PostgreSQL", () => {
     });
 
     test("active battles prevent storing companions until they finish", async () => {
-        const { changeCompanionTeam } = await import("../src/teamStorage.js");
-        const { startBattle, updateBattle } = await import("../src/companionBattleStorage.js");
+        const { changeCompanionTeam } = await import("../src/game/companions/teamStorage.js");
+        const { startBattle, updateBattle } = await import("../src/game/companions/companionBattleStorage.js");
         const copy = (await base.getBase(user)).player.companions[0];
         await changeCompanionTeam(user, { action: "add", key: copy.key, instanceId: copy.id });
         const battle = await startBattle(user);

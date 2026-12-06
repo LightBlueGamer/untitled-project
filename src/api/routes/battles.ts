@@ -1,7 +1,7 @@
 import { json, Router, type Request, type Response, type NextFunction } from "express";
-import { loadSession } from "../../auth.js";
-import { BattleError, type BattleAction } from "../../companionBattle.js";
-import { BattleRequestError, getBattle, startBattle, updateBattle } from "../../companionBattleStorage.js";
+import { loadSession } from "../../web/auth.js";
+import { BattleError, type BattleAction } from "../../game/companions/companionBattle.js";
+import { BattleRequestError, getBattle, startBattle, updateBattle } from "../../game/companions/companionBattleStorage.js";
 
 const router = Router();
 

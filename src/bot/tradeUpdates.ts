@@ -1,5 +1,5 @@
 import { DiscordAPIError, type Client } from "discord.js";
-import { getPool } from "../database.js";
+import { getPool } from "../core/database.js";
 import { tradeView } from "./commands/trade.js";
 import { websiteUrl } from "./website.js";
 

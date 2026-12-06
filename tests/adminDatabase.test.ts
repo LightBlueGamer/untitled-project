@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { Client, Pool } from "pg";
-import { browseTable, updateRow } from "../src/adminDatabase.js";
+import { browseTable, updateRow } from "../src/admin/adminDatabase.js";
 
 const columns = [
     { name: "id", type: "text", primary: true, generated: false, nullable: false },

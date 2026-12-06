@@ -90,6 +90,7 @@ async function loadCompanionWiki() {
     const companion = await response.json();
     if (request !== wikiRequest) return;
     wikiCompanion = companion;
+    window.loadAssetHighlights?.(document.querySelector('#wikiHighlights'), 'companion', key);
     const rarities = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Eternal'];
     wikiDetails.className = `rarity-${rarities.includes(companion.rarity) ? companion.rarity.toLowerCase() : 'retired'}`;
     document.querySelector('#wikiName').textContent = companion.name;

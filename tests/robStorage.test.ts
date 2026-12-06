@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 const db = vi.hoisted(() => ({ connect: vi.fn(), del: vi.fn() }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ connect: db.connect }),
     getCache: () => ({ del: db.del }),
 }));
 
-import { robPlayer, robberyAmount } from "../src/robStorage.js";
+import { robPlayer, robberyAmount } from "../src/game/economy/robStorage.js";
 
 afterEach(() => vi.resetAllMocks());
 

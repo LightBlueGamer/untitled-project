@@ -9,8 +9,8 @@ const mocked = vi.hoisted(() => ({
     },
     confirm: vi.fn(), ready: vi.fn(), create: vi.fn(), list: vi.fn(), inventory: vi.fn(), add: vi.fn(), track: vi.fn(),
 }));
-vi.mock("../src/auctionStorage.js", () => ({ auctionInventory: vi.fn(async () => []) }));
-vi.mock("../src/tradeStorage.js", () => ({
+vi.mock("../src/game/economy/auctionStorage.js", () => ({ auctionInventory: vi.fn(async () => []) }));
+vi.mock("../src/game/economy/tradeStorage.js", () => ({
     TradeError: class TradeError extends Error {},
     getTrade: vi.fn(async () => mocked.trade), confirmTrade: mocked.confirm, setTradeReady: mocked.ready,
     acceptTrade: vi.fn(), addTradeAsset: mocked.add, cancelTrade: vi.fn(), claimTradeAsset: vi.fn(),

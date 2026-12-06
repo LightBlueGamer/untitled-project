@@ -5,8 +5,8 @@ import { Client, type Guild } from "discord.js";
 const databaseUrl = process.env.GUILD_LEVEL_TEST_DATABASE_URL;
 
 describe.skipIf(!databaseUrl)("server leveling on PostgreSQL", () => {
-    let db: typeof import("../src/database.js");
-    let levels: typeof import("../src/guildLevelStorage.js");
+    let db: typeof import("../src/core/database.js");
+    let levels: typeof import("../src/game/guilds/guildLevelStorage.js");
     const guilds = Array.from({ length: 5 }, () => `guild-level-test-${randomUUID()}`);
     const user = `guild-level-test-${randomUUID()}`;
     const settings = { enabled: true, channelId: null, levelFormula: "100", messageFormula: "15" };
@@ -14,8 +14,8 @@ describe.skipIf(!databaseUrl)("server leveling on PostgreSQL", () => {
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
         process.env.REDIS_URL = "redis://127.0.0.1:1";
-        db = await import("../src/database.js");
-        levels = await import("../src/guildLevelStorage.js");
+        db = await import("../src/core/database.js");
+        levels = await import("../src/game/guilds/guildLevelStorage.js");
         await db.initDatabase();
         await levels.saveGuildLevelSettings(guilds[0], settings);
         await levels.saveGuildLevelSettings(guilds[1], settings);
@@ -49,7 +49,7 @@ describe.skipIf(!databaseUrl)("server leveling on PostgreSQL", () => {
     });
 
     test("preserves old default curves and applies reset and random formulas", async () => {
-        const { defaultLevelFormula, legacyDefaultLevelFormula } = await import("../src/guildFormula.js");
+        const { defaultLevelFormula, legacyDefaultLevelFormula } = await import("../src/game/guilds/guildFormula.js");
         await levels.saveGuildLevelSettings(guilds[2], {
             ...settings, levelFormula: legacyDefaultLevelFormula, messageFormula: "baseXp",
         });
@@ -63,7 +63,7 @@ describe.skipIf(!databaseUrl)("server leveling on PostgreSQL", () => {
     });
 
     test("queues exact retroactive matches and crossed milestones atomically", async () => {
-        const rewards = await import("../src/guildRewardStorage.js");
+        const rewards = await import("../src/game/guilds/guildRewardStorage.js");
         const guild = guilds[3];
         await levels.saveGuildLevelSettings(guild, settings);
         await db.pool.query("INSERT INTO guild_level_players (guild_id, user_id, prestige, level, experience) VALUES ($1, $2, 1, 4, 0), ($1, $3, 2, 4, 0)", [guild, user, `${user}-other`]);
@@ -89,7 +89,7 @@ describe.skipIf(!databaseUrl)("server leveling on PostgreSQL", () => {
     });
 
     test("queues rewards on a new player's first award and at automatic prestige", async () => {
-        const rewards = await import("../src/guildRewardStorage.js");
+        const rewards = await import("../src/game/guilds/guildRewardStorage.js");
         const guild = guilds[4];
         await levels.saveGuildLevelSettings(guild, settings);
         await rewards.addGuildReward(guild, 0, 1, "role-start");

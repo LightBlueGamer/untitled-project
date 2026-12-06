@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { AutocompleteInteraction, ButtonInteraction, ChatInputCommandInteraction } from "discord.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-vi.mock("../src/companionStorage.js", () => ({
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/companions/companionStorage.js", () => ({
     equipCompanion: vi.fn(), unequipCompanion: vi.fn(), obtainCompanion: vi.fn(), loseCompanion: vi.fn(),
 }));
 
 import Player from "../src/classes/Player.js";
-import { equipCompanion, unequipCompanion } from "../src/companionStorage.js";
+import { equipCompanion, unequipCompanion } from "../src/game/companions/companionStorage.js";
 import { companions } from "../src/resources/companions.js";
 import command, { companionList, handleCompanionListButton } from "../src/bot/commands/companion.js";
 import autocomplete from "../src/bot/events/autoCompleteInteraction.js";
@@ -16,21 +16,20 @@ import buttonInteraction from "../src/bot/events/buttonInteraction.js";
 afterEach(() => vi.restoreAllMocks());
 
 describe("companion command", () => {
-    const inventory = Object.keys(companions).slice(0, 11).map(key => ({ key, quantity: 2 }));
+    const inventory = Object.keys(companions).slice(0, 6).map(key => ({ key, quantity: 2 }));
     const player = new Player("Test", "123", { equippedCompanion: "mossprout" }, inventory);
 
-    test("pages inventory at ten species and shows stats and equipment", async () => {
+    test("pages inventory at five species and shows stats and equipment", async () => {
         const first = await companionList(player, 0);
         const second = await companionList(player, 1);
-        expect(first.embeds[0].data.description?.match(/\*\*/g)).toHaveLength(20);
-        expect(first.embeds[0].data.description).toContain("Mossprout** ×2 (Common · Equipped)");
-        expect(first.embeds[0].data.description).toContain("HP 45 · DMG 12 · DEF 18 · SPD 16 · CRIT 3");
-        expect(first.embeds[0].data.footer?.text).toContain("Page 1 of 2 · 1/1 equipped");
+        expect(first.embeds).toEqual([]);
+        expect(first.files.map(file => file.name)).toEqual(["companions.png"]);
+        expect(first.content).toContain("Page 1 of 2 · 1/1 equipped");
         expect(first.components[0].components.map(button => button.data.disabled)).toEqual([true, false]);
-        expect(second.embeds[0].data.description?.match(/\*\*/g)).toHaveLength(2);
+        expect(second.files).toHaveLength(1);
         expect(second.components[0].components.map(button => button.data.disabled)).toEqual([false, true]);
-        expect((await companionList(player, 99)).embeds[0].data.footer?.text).toContain("Page 2 of 2 · 1/1 equipped");
-        expect((await companionList(new Player("Test", "123"), 0)).embeds[0].data.description).toBe("You have no companions yet.");
+        expect((await companionList(player, 99)).content).toContain("Page 2 of 2 · 1/1 equipped");
+        expect((await companionList(new Player("Test", "123"), 0)).content).toBe("You have no companions yet.");
     });
 
     test("pagination checks ownership and reloads current inventory", async () => {
@@ -45,13 +44,13 @@ describe("companion command", () => {
         Object.assign(button, { user: { id: "123" } });
         await handleCompanionListButton(button);
         expect(lookup).toHaveBeenCalledWith("123");
-        expect(editReply.mock.calls[0][0].embeds[0].data.footer.text).toContain("Page 2 of 2 · 1/1 equipped");
+        expect(editReply.mock.calls[0][0].content).toContain("Page 2 of 2 · 1/1 equipped");
         Object.assign(button, { customId: "companion_list:123:0:previous" });
         await handleCompanionListButton(button);
-        expect(editReply.mock.lastCall?.[0].embeds[0].data.footer.text).toContain("Page 1 of 2 · 1/1 equipped");
+        expect(editReply.mock.lastCall?.[0].content).toContain("Page 1 of 2 · 1/1 equipped");
         Object.assign(button, { customId: "companion_list:123:1:next" });
         await handleCompanionListButton(button);
-        expect(editReply.mock.lastCall?.[0].embeds[0].data.footer.text).toContain("Page 2 of 2 · 1/1 equipped");
+        expect(editReply.mock.lastCall?.[0].content).toContain("Page 2 of 2 · 1/1 equipped");
     });
 
     test("reports a pagination failure after deferring the button", async () => {
@@ -73,7 +72,7 @@ describe("companion command", () => {
     test.each([
         ["empty", []],
         ["one companion", [{ key: "mossprout", quantity: 1 }]],
-        ["one full page", Object.keys(companions).slice(0, 10).map(key => ({ key, quantity: 1 }))],
+        ["one full page", Object.keys(companions).slice(0, 5).map(key => ({ key, quantity: 1 }))],
     ])("sends a %s collection with unique disabled navigation buttons", async (_label, owned) => {
         const player = new Player("Test", "123", {}, owned);
         vi.spyOn(Player, "get").mockResolvedValue(player);
@@ -88,7 +87,7 @@ describe("companion command", () => {
         } as unknown as ChatInputCommandInteraction;
         await command.execute(interaction);
         expect(editReply).toHaveBeenCalledOnce();
-        expect(editReply.mock.calls[0][0].embeds[0].data.title).toBe("Your companions");
+        expect(editReply.mock.calls[0][0].embeds).toEqual([]);
     });
 
     test("equip checks ownership and reports result", async () => {
@@ -164,13 +163,12 @@ describe("companion command", () => {
     test("large inventories remain pageable and searchable within Discord limits", async () => {
         const owned = Object.keys(companions).sort().map(key => ({ key, quantity: 1 }));
         const collector = new Player("Test", "123", {}, owned);
-        const pages = Math.ceil(owned.length / 10);
+        const pages = Math.ceil(owned.length / 5);
         for (let page = 0; page < pages; page++) {
             const view = await companionList(collector, page);
-            expect(view.embeds[0].toJSON().description!.length).toBeLessThanOrEqual(4096);
-            expect(view.embeds[0].data.description!.match(/\*\*/g)!.length).toBeLessThanOrEqual(20);
+            expect(view.files).toHaveLength(1);
         }
-        expect((await companionList(collector, pages - 1)).embeds[0].data.footer?.text).toBe(`Page ${pages} of ${pages} · 0/1 equipped`);
+        expect((await companionList(collector, pages - 1)).content).toBe(`Page ${pages} of ${pages} · 0/1 equipped`);
         vi.spyOn(Player, "findById").mockResolvedValue(collector);
         const respond = vi.fn();
         const interaction = {
@@ -212,5 +210,21 @@ describe("companion command", () => {
         const total = (50 + 25) * 1.25 * 1.05 + 15;
         expect(reward.balanceAwarded).toBe(Math.floor(total));
         expect(player.balance).toBe(Math.floor(total));
+    });
+});
+
+describe("companion view", () => {
+    test("renders one owned companion with its own gender and pregnancy artwork", async () => {
+        const instances = await import("../src/game/companions/companionInstances.js");
+        const potential = { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 };
+        vi.spyOn(instances, "getProfileCompanionInstances").mockResolvedValue([
+            { id: "7", key: "mossprout", gender: "F", potential, nickname: "Fern", fatherId: null, motherId: null, equipped: false, teamSlot: null, pregnant: true, inBase: true, isNew: false },
+        ]);
+        const { companionView, companionInstanceLabel } = await import("../src/bot/commands/companion.js");
+        const view = await companionView("123", "7");
+        expect(view.embeds).toEqual([]);
+        expect(view.files).toHaveLength(1);
+        expect(await companionView("123", "8")).toEqual({ content: "You do not own that companion." });
+        expect(companionInstanceLabel({ id: "7", key: "mossprout", gender: "F", nickname: "Fern", pregnant: true })).toBe("Fern #7 · Female · Pregnant");
     });
 });

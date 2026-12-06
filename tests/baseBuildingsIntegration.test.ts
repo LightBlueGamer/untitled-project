@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 const databaseUrl = process.env.BASE_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("base buildings on PostgreSQL", () => {
-    let db: typeof import("../src/database.js");
-    let base: typeof import("../src/baseStorage.js");
+    let db: typeof import("../src/core/database.js");
+    let base: typeof import("../src/game/base/baseStorage.js");
     const users: string[] = [];
     async function player(wallet = 100_000, vault = 50_000) {
         const id = `build-${randomUUID()}`;
@@ -19,8 +19,8 @@ describe.skipIf(!databaseUrl)("base buildings on PostgreSQL", () => {
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
         process.env.REDIS_URL = "redis://127.0.0.1:19865";
-        db = await import("../src/database.js");
-        base = await import("../src/baseStorage.js");
+        db = await import("../src/core/database.js");
+        base = await import("../src/game/base/baseStorage.js");
         const { default: Player } = await import("../src/classes/Player.js");
         vi.spyOn(Player, "invalidate").mockResolvedValue();
         await db.initDatabase();
@@ -55,7 +55,7 @@ describe.skipIf(!databaseUrl)("base buildings on PostgreSQL", () => {
         expect(remaining).toBeGreaterThan(0);
         expect(remaining).toBeLessThanOrEqual(10 * 60_000);
         await expect(base.changeBaseBuilding(id, "build", 2, "storage")).rejects.toThrow("already have");
-        await expect(base.changeBaseBuilding(id, "build", 3, "bank")).rejects.toThrow("Invalid");
+        await expect(base.changeBaseBuilding(id, "build", 4, "storage")).rejects.toThrow("Invalid");
         await base.changeBaseBuilding(id, "build", 2, "vault");
         await expect(base.changeBaseBuilding(id, "build", 2, "barn")).rejects.toThrow("occupied");
         await db.initDatabase();

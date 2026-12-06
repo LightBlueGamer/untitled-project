@@ -1,5 +1,5 @@
-import { type HouseSituation, planHouseMove, type PlayerProfile } from "../src/houseLearnsGame.js";
-import type { Observation } from "../src/houseLearnsLearning.js";
+import { type HouseSituation, planHouseMove, type PlayerProfile } from "../src/game/casino/houseLearnsGame.js";
+import type { Observation } from "../src/game/casino/houseLearnsLearning.js";
 
 // Plans a move where the bot wins `strength` of showdowns regardless of how strong the opponent looks.
 export function planFlat(

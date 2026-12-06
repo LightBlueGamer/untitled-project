@@ -3,7 +3,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlag
 import {
     TradeError, acceptTrade, addTradeAsset, cancelTrade, claimTradeAsset, confirmTrade, createTrade,
     activeTradeId, getTrade, listTrades, removeTradeAsset, setTradeReady, trackDiscordTradeMessage, tradeInventory,
-} from "../../tradeStorage.js";
+} from "../../game/economy/tradeStorage.js";
 import { websiteUrl } from "../website.js";
 
 const kinds = ["item", "companion", "lootbox", "boost", "money"] as const;

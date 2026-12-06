@@ -2,7 +2,7 @@ const siteHeader = document.querySelector('#siteHeader');
 
 siteHeader.className = 'site-header';
 siteHeader.innerHTML = `
-  <a id="homeTab" class="site-brand" href="/"><img class="brand-emblem" src="/logo.svg?v=2" alt=""><span class="brand-copy"><strong>Prestigious Ledger</strong><small>AN ADVENTURER'S COMPANION</small></span></a>
+  <a id="homeTab" class="site-brand" href="/"><img class="brand-emblem" src="/logo.svg?v=2" alt=""><span class="brand-copy"><strong>Prestigious</strong><small>AN ADVENTURER'S COMPANION</small></span></a>
   <div class="header-actions">
     <a id="loginLink" class="btn hidden" href="/auth/discord">Login with Discord</a>
     <a id="accountName" class="account-name hidden" href="/profile" title="View your profile"></a>
@@ -16,6 +16,7 @@ siteHeader.innerHTML = `
     <a id="storeTab" class="nav-link" href="/store">Store</a>
     <a id="wikiTab" class="nav-link" href="/wiki">Wiki</a>
     <a id="changelogTab" class="nav-link" href="/changelog">Changelog</a>
+    <a id="creditsTab" class="nav-link" href="/credits">Credits</a>
     <div id="loggedInNav" class="logged-in-nav hidden">
       <a id="battleTab" class="nav-link" href="/battle">Arena</a>
       <a id="tradeTab" class="nav-link" href="/trade">Trade</a>
@@ -46,6 +47,7 @@ const navLinks = {
   trade: siteHeader.querySelector('#tradeTab'),
   wiki: siteHeader.querySelector('#wikiTab'),
   changelog: siteHeader.querySelector('#changelogTab'),
+  credits: siteHeader.querySelector('#creditsTab'),
   admin: siteHeader.querySelector('#adminTab'),
   developer: siteHeader.querySelector('#developerTab')
 };
@@ -83,6 +85,8 @@ if (location.pathname === '/') {
   setNavCurrent('wiki');
 } else if (location.pathname.startsWith('/changelog')) {
   setNavCurrent('changelog');
+} else if (location.pathname === '/credits' || location.pathname === '/credits.html') {
+  setNavCurrent('credits');
 } else if (location.pathname.startsWith('/developer')) {
   setNavCurrent('developer');
 } else if (location.pathname === '/admin' || location.pathname === '/admin.html' || location.pathname.startsWith('/admin/')) {

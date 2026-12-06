@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Profile | Prestigious Ledger</title>
+    <title>Profile | Prestigious</title>
     <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
     <script src="/scripts/theme.js"></script>
     <link rel="stylesheet" href="/styles/main.css">
@@ -102,6 +102,11 @@
         </section>
         <section id="profilePanel-items" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-items" tabindex="0">
           <div class="profile-section-heading"><div><div class="eyebrow">Your belongings</div><h3 id="profileItemsHeading">Item inventory</h3><p>Your backpack, equipment, and treasures.</p></div></div>
+          <div id="profileScavenge" class="hidden">
+            <button id="profileScavengeButton" type="button" class="btn" disabled>Scavenge</button>
+            <p id="profileScavengeCooldown" aria-live="off"></p>
+            <p id="profileScavengeResult" role="status" aria-live="polite"></p>
+          </div>
           <div class="profile-inventory-summary">
             <p id="profileBackpack"></p><p id="profileLootboxes"></p>
             <p id="profileEquippedTools"></p><p id="profileItemBonuses"></p>
@@ -165,10 +170,11 @@
             </div>
             <section class="base-buildings" aria-labelledby="baseBuildingsHeading">
               <div class="base-buildings-heading">
-                <div><div class="eyebrow">Make this place your own</div><h4 id="baseBuildingsHeading">Building plots</h4><p>Choose two buildings for your level 1 lodge. Construction is paid from your base vault.</p></div>
+                <div><div class="eyebrow">Make this place your own</div><h4 id="baseBuildingsHeading">Building plots</h4><p>Choose three buildings for your level 1 lodge. Construction is paid from your base vault.</p></div>
               </div>
               <div id="baseBuildings" class="base-buildings-grid" aria-live="polite"></div>
             </section>
+            <section id="baseFarm" class="base-storage-card base-hatchery hidden" aria-label="Farm"></section>
             <section id="baseHatchery" class="base-storage-card base-hatchery hidden" aria-label="Hatchery"></section>
             <div class="base-storage-grid">
               <section class="base-storage-card">
@@ -202,6 +208,21 @@
             <p id="profileNameStatus" role="status" aria-live="polite"></p>
           </form>
           <div id="profileDetailSettings" class="hidden">
+            <section aria-labelledby="profileCardArtTitle">
+              <h4 id="profileCardArtTitle">Discord profile card artwork</h4>
+              <p class="profile-settings-hint">Upload a PNG, JPEG, or non-animated WebP up to 10 MB. Recommended size: 1100 × 500 pixels (22:10 aspect ratio). Images are center-cropped and must be at most 4096 pixels per side and 8 megapixels. Artwork must be approved before appearing on Discord. Your current artwork remains active while a new upload is reviewed.</p>
+              <form id="profileCardArtForm">
+                <label for="profileCardArtFile" style="margin-right: 5px;">Choose artwork</label>
+                <input id="profileCardArtFile" type="file" accept="image/png,image/jpeg,image/webp" required>
+                <button class="btn" type="submit">Submit for review</button>
+                <button id="profileCardArtReset" class="btn secondary-btn" type="button">Use default card</button>
+              </form>
+              <p id="profileCardArtStatus" role="status" aria-live="polite"></p>
+              <h5>Discord card preview</h5>
+              <p id="profileCardPreviewStatus" class="profile-settings-hint" role="status" aria-live="polite"></p>
+              <img id="profileCardArtPreview" class="hidden" alt="Preview of your Discord profile card" style="max-width: 100%">
+              <a id="profileCardArtReview" class="hidden" href="/profile-art-review">Review profile artwork</a>
+            </section>
             <label for="themePalette">Theme</label>
             <select id="themePalette" class="profile-theme-select">
               <option value="blue">Modern</option>
@@ -211,9 +232,29 @@
             <label><input id="detailedOverview" type="checkbox" disabled> Detailed overview</label>
             <p class="profile-settings-hint">Show detailed weights, probabilities, and effect values on companion and item pages.</p>
             <p id="detailedOverviewStatus" role="status" aria-live="polite"></p>
+            <label><input id="autoSell" type="checkbox" disabled> Auto-sell scavenged items</label>
+            <p id="autoSellHint" class="profile-settings-hint">Unlock Auto-Sell in the skill tree to enable this. Protected items are kept.</p>
+            <p id="autoSellStatus" role="status" aria-live="polite"></p>
             <label><input id="protectRecipeItems" type="checkbox" disabled> Protect pinned recipe ingredients from sale</label>
             <p class="profile-settings-hint">Prevent selling any item needed by a pinned recipe, including through Discord.</p>
             <p id="protectRecipeItemsStatus" role="status" aria-live="polite"></p>
+            <fieldset id="saleProtectionFields" class="sale-protection-settings" disabled>
+              <legend>Sale protection</legend>
+              <p class="profile-settings-hint">Protected items cannot be sold to the bot manually or automatically. Player auctions are unaffected. Any matching selection protects an item.</p>
+              <h4>Categories</h4>
+              <div id="saleProtectionCategories" class="sale-protection-options"></div>
+              <h4>Rarities</h4>
+              <div id="saleProtectionRarities" class="sale-protection-options"></div>
+              <h4>Individual items</h4>
+              <label for="saleProtectionSearch">Search items</label>
+              <input id="saleProtectionSearch" class="search" type="search" placeholder="Search by item name">
+              <div class="sale-protection-picker">
+                <select id="saleProtectionItem" class="profile-theme-select" aria-label="Item to protect"></select>
+                <button id="saleProtectionAdd" class="btn secondary-btn" type="button">Protect item</button>
+              </div>
+              <div id="saleProtectionItems"></div>
+            </fieldset>
+            <p id="saleProtectionStatus" role="status" aria-live="polite"></p>
           </div>
         </section>
         </div>
@@ -221,6 +262,7 @@
     </div>
     <script src="/scripts/nav.js"></script>
     <script src="/scripts/base.js"></script>
+    <script src="/scripts/profile-card-art.js"></script>
     <script src="/scripts/main.js"></script>
   </body>
 </html>

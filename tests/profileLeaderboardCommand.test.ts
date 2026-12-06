@@ -1,16 +1,22 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { createCanvas, GifEncoder, loadImage, type SKRSContext2D } from "@napi-rs/canvas";
 import { InteractionType, MessageFlags, type BaseInteraction, type ButtonInteraction, type ChatInputCommandInteraction } from "discord.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
 import Player from "../src/classes/Player.js";
+import * as companionInstances from "../src/game/companions/companionInstances.js";
+import * as companionImages from "../src/resources/companionImages.js";
+import * as profileCardArt from "../src/game/players/profileCardArt.js";
 import profile from "../src/bot/commands/profile.js";
 import leaderboard, { handleLeaderboardButton, leaderboardView, rankPlayers } from "../src/bot/commands/leaderboard.js";
-import { profileImage } from "../src/bot/ledgerImages.js";
+import { profileImage, profileXpPercent } from "../src/bot/ledgerImages.js";
 import interactionEvent from "../src/bot/events/interactionCreate.js";
 import buttonEvent from "../src/bot/events/buttonInteraction.js";
 
-beforeEach(() => vi.stubEnv("WEBSITE_URL", "https://game.example/"));
+beforeEach(() => {
+    vi.stubEnv("WEBSITE_URL", "https://game.example/");
+    vi.spyOn(profileCardArt, "getApprovedProfileArt").mockResolvedValue(null);
+});
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -23,17 +29,134 @@ function players(count: number): Player[] {
 }
 
 describe("image profile command", () => {
-    test("renders the real XP progress bar in a PNG", async () => {
+    test("renders an animated profile with a shimmer confined to the actual XP progress", async () => {
         const player = new Player("Adventurer", "123", { level: 1, experience: 45, prestige: 2, skillPoints: 3, balance: 1234 });
+        const frames = vi.spyOn(GifEncoder.prototype, "addFrame");
+        const contextPrototype = Object.getPrototypeOf(createCanvas(1, 1).getContext("2d")) as SKRSContext2D;
+        const drawText = vi.spyOn(contextPrototype, "fillText");
         const buffer = profileImage(player);
-        expect(buffer.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+        expect(drawText.mock.calls.map(call => call[0])).toContain("Prestige 2  ·  Level 1  ·  $1,234");
+        expect(drawText.mock.calls.map(call => call[0])).toContain("50.0%");
+        expect(drawText.mock.calls.map(call => call[0])).toContain("No companions equipped.");
+        expect(drawText.mock.calls.map(call => call[0])).not.toContain("PRESTIGIOUS LEDGER  ·  ADVENTURER PROFILE");
+        expect(buffer.subarray(0, 6).toString()).toBe("GIF89a");
+        expect(frames).toHaveBeenCalledTimes(24);
+        const firstBar = frames.mock.calls[1][0];
+        const laterBar = frames.mock.calls[10][0];
+        expect(frames.mock.calls[1].slice(1)).toEqual([940, 20, { left: 80, top: 286, delay: 125 }]);
+        const pixel = (frame: Uint8Array, x: number) => [...frame.slice((10 * 940 + x) * 4, (10 * 940 + x) * 4 + 4)];
+        expect(pixel(firstBar, 200)).not.toEqual(pixel(laterBar, 200));
+        expect(pixel(firstBar, 800)).toEqual(pixel(laterBar, 800));
         const image = await loadImage(buffer);
-        expect([image.width, image.height]).toEqual([1100, 570]);
+        expect([image.width, image.height]).toEqual([1100, 500]);
         const canvas = createCanvas(image.width, image.height);
         const ctx = canvas.getContext("2d");
         ctx.drawImage(image, 0, 0);
-        expect([...ctx.getImageData(300, 296, 1, 1).data]).toEqual([232, 184, 92, 255]);
-        expect([...ctx.getImageData(800, 296, 1, 1).data]).toEqual([16, 14, 24, 255]);
+        const filled = ctx.getImageData(300, 296, 1, 1).data;
+        const empty = ctx.getImageData(800, 296, 1, 1).data;
+        expect(filled[0]).toBeGreaterThan(180);
+        expect(empty[0]).toBeLessThan(40);
+        expect(ctx.getImageData(0, 0, 1, 1).data[3]).toBe(0);
+        expect(ctx.getImageData(550, 10, 1, 1).data[3]).toBe(255);
+        expect([...ctx.getImageData(550, 2, 1, 1).data]).not.toEqual([...ctx.getImageData(550, 10, 1, 1).data]);
+    });
+
+    test("keeps the same card dimensions with one equipped companion", async () => {
+        const image = await loadImage(profileImage(new Player("Test", "123"), [{ key: "coinling" }]));
+        expect([image.width, image.height]).toEqual([1100, 500]);
+    });
+
+    test("renders approved artwork on the Discord card", async () => {
+        const artwork = createCanvas(1100, 500);
+        const ctx = artwork.getContext("2d");
+        ctx.fillStyle = "#ff0000";
+        ctx.fillRect(0, 0, artwork.width, artwork.height);
+        vi.mocked(profileCardArt.getApprovedProfileArt).mockResolvedValue(artwork.toBuffer("image/png"));
+        vi.spyOn(Player, "get").mockResolvedValue(new Player("Hero", "123"));
+        const editReply = vi.fn();
+        await profile.execute({
+            user: { id: "123" }, client: {}, options: { getUser: () => null }, deferReply: vi.fn(), editReply,
+        } as unknown as ChatInputCommandInteraction);
+        expect(profileCardArt.getApprovedProfileArt).toHaveBeenCalledWith("123");
+        const image = await loadImage(editReply.mock.calls[0][0].files[0].attachment);
+        const output = createCanvas(image.width, image.height);
+        const outputCtx = output.getContext("2d");
+        outputCtx.drawImage(image, 0, 0);
+        const pixel = outputCtx.getImageData(500, 155, 1, 1).data;
+        expect(pixel[0]).toBeGreaterThan(pixel[1] + 30);
+        expect([image.width, image.height]).toEqual([1100, 500]);
+    });
+
+    test("renders the smaller profile labels larger without changing card dimensions", async () => {
+        const contextPrototype = Object.getPrototypeOf(createCanvas(1, 1).getContext("2d")) as SKRSContext2D;
+        const original = contextPrototype.fillText;
+        const fonts = new Map<string, string>();
+        vi.spyOn(contextPrototype, "fillText").mockImplementation(function (value, x, y, maxWidth) {
+            fonts.set(value, this.font);
+            original.call(this, value, x, y, maxWidth);
+        });
+        const player = new Player("Hero", "123", { experience: 45 });
+        const image = await loadImage(profileImage(player, [{ key: "coinling", nickname: "Lucky" }]));
+        profileImage(player);
+        expect([image.width, image.height]).toEqual([1100, 500]);
+        const ctx = createCanvas(1, 1).getContext("2d");
+        for (const [value, oldFont] of [
+            ["Prestige 0  ·  Level 1  ·  $0", "17px DejaVu Sans"],
+            ["LEVEL PROGRESS", "bold 15px DejaVu Sans"],
+            ["50.0%", "bold 20px DejaVu Sans"],
+            ["EQUIPPED COMPANIONS", "bold 14px DejaVu Sans"],
+            ["Lucky", "bold 18px DejaVu Serif"],
+            ["Coinling", "14px DejaVu Sans"],
+            ["No companions equipped.", "17px DejaVu Sans"],
+        ]) {
+            ctx.font = oldFont;
+            const previous = ctx.measureText(value);
+            const font = fonts.get(value);
+            expect(font).toBeDefined();
+            ctx.font = font!;
+            const current = ctx.measureText(value);
+            expect(current.actualBoundingBoxAscent + current.actualBoundingBoxDescent)
+                .toBeGreaterThan(previous.actualBoundingBoxAscent + previous.actualBoundingBoxDescent);
+        }
+    });
+
+    test("adapts text to the local background without dimming the artwork", async () => {
+        const artwork = createCanvas(1100, 500);
+        const background = artwork.getContext("2d");
+        background.fillStyle = "#ffffff";
+        background.fillRect(0, 0, 550, 500);
+        background.fillStyle = "#111111";
+        background.fillRect(550, 0, 550, 500);
+        const contextPrototype = Object.getPrototypeOf(createCanvas(1, 1).getContext("2d")) as SKRSContext2D;
+        const original = contextPrototype.fillText;
+        const textColors = new Map<string, string>();
+        vi.spyOn(contextPrototype, "fillText").mockImplementation(function (value, x, y, maxWidth) {
+            textColors.set(value, String(this.fillStyle));
+            original.call(this, value, x, y, maxWidth);
+        });
+        const frames = vi.spyOn(GifEncoder.prototype, "addFrame");
+        const image = await loadImage(profileImage(new Player("Hero", "123", { experience: 45 }), [], artwork.toBuffer("image/png")));
+        expect(textColors.get("Hero")).toBe("#000000");
+        expect(textColors.get("50.0%")).toBe("#ffffff");
+        const frame = frames.mock.calls[0][0];
+        const pixel = (x: number, y: number) => [...frame.slice((y * 1100 + x) * 4, (y * 1100 + x) * 4 + 4)];
+        expect(pixel(500, 155).slice(0, 3)).toEqual([255, 255, 255]);
+        expect(pixel(700, 155).slice(0, 3)).toEqual([17, 17, 17]);
+        expect(pixel(500, 270)[0]).toBeGreaterThan(170);
+        expect(pixel(500, 270)[0]).toBeLessThan(230);
+        const canvas = createCanvas(image.width, image.height);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        expect(ctx.getImageData(500, 155, 1, 1).data[0]).toBeGreaterThan(240);
+    });
+
+    test.each([
+        [0, 90, "0.0"],
+        [33, 90, "36.7"],
+        [180, 90, "100.0"],
+        [10, 0, "0.0"],
+    ])("formats bounded XP progress for %i of %i", (experience, required, expected) => {
+        expect(profileXpPercent(experience, required).toFixed(1)).toBe(expected);
     });
 
     test.each([
@@ -45,24 +168,58 @@ describe("image profile command", () => {
         const canvas = createCanvas(image.width, image.height);
         const ctx = canvas.getContext("2d");
         ctx.drawImage(image, 0, 0);
-        expect([...ctx.getImageData(800, 296, 1, 1).data]).toEqual(color);
+        const actual = ctx.getImageData(800, 296, 1, 1).data;
+        expect(actual[0]).toBeGreaterThanOrEqual(color[0] - 25);
+        expect(actual[0]).toBeLessThanOrEqual(color[0] + 25);
     });
 
-    test("defers privately and sends the requested profile as an accessible image", async () => {
+    test("defers publicly and sends the requested profile as an accessible image", async () => {
         const player = new Player("Hero", "123", { experience: 45, prestige: 2, skillPoints: 3, balance: 1234 });
         vi.spyOn(Player, "get").mockResolvedValue(player);
         const deferReply = vi.fn(), editReply = vi.fn();
         await profile.execute({
             user: { id: "123" }, client: {}, options: { getUser: () => null }, deferReply, editReply,
         } as unknown as ChatInputCommandInteraction);
-        expect(deferReply).toHaveBeenCalledWith({ flags: [MessageFlags.Ephemeral] });
+        expect(deferReply).toHaveBeenCalledWith();
         expect(editReply).toHaveBeenCalledWith(expect.objectContaining({ files: [expect.objectContaining({
-            name: "profile.png", attachment: expect.any(Buffer),
-            description: "Hero: prestige 2, level 1, 45 of 90 XP, 3 skill points, balance $1234.",
+            name: "profile.gif", attachment: expect.any(Buffer),
+            description: "Hero: prestige 2, level 1, 45 of 90 XP (50.0%), balance $1234.",
         })] }));
         expect(editReply.mock.calls[0][0].components[0].toJSON().components[0]).toMatchObject({
             label: "View profile on website", style: 5, url: "https://game.example/profile?id=123",
         });
+    });
+
+    test("shows each equipped companion, using the selected copy's name and artwork", async () => {
+        const player = new Player("Hero", "123", {
+            equippedCompanions: ["coinling", "mossprout", "retired"], prestigeCompanionSlot: true, skills: ["companion_bond"],
+        });
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        const potential = { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 };
+        vi.spyOn(companionInstances, "getProfileCompanionInstances").mockResolvedValue([
+            { id: "1", key: "coinling", gender: "F", nickname: "Wrong copy", potential, equipped: false, teamSlot: null },
+            { id: "2", key: "coinling", gender: "M", nickname: "Lucky", potential, equipped: true, teamSlot: null },
+            { id: "3", key: "mossprout", gender: "F", nickname: null, potential, equipped: true, teamSlot: null },
+        ]);
+        const artwork = vi.spyOn(companionImages, "companionImage");
+        const editReply = vi.fn();
+        await profile.execute({
+            user: { id: "123" }, client: {}, options: { getUser: () => null }, deferReply: vi.fn(), editReply,
+        } as unknown as ChatInputCommandInteraction);
+        const file = editReply.mock.calls[0][0].files[0];
+        expect(file.description).toContain("Equipped companions: Lucky (Coinling), Mossprout, retired.");
+        expect(artwork).toHaveBeenCalledWith("coinling", "M");
+        expect(artwork).toHaveBeenCalledWith("mossprout", "F");
+        expect(artwork).toHaveBeenCalledWith("retired", undefined);
+        const image = await loadImage(file.attachment);
+        expect([image.width, image.height]).toEqual([1100, 500]);
+        const canvas = createCanvas(image.width, image.height);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        expect(ctx.getImageData(0, 0, 1, 1).data[3]).toBe(0);
+        const art = ctx.getImageData(56, 392, 90, 90).data;
+        const colors = new Set(Array.from({ length: art.length / 4 }, (_, i) => `${art[i * 4]},${art[i * 4 + 1]},${art[i * 4 + 2]}`));
+        expect(colors.size).toBeGreaterThan(10);
     });
 
     test("views another existing player without creating a record and reports missing profiles", async () => {
@@ -76,7 +233,7 @@ describe("image profile command", () => {
         await profile.execute(interaction);
         expect(editReply).toHaveBeenLastCalledWith("That player does not have a profile yet.");
         await profile.execute(interaction);
-        expect(editReply.mock.lastCall?.[0].files[0].name).toBe("profile.png");
+        expect(editReply.mock.lastCall?.[0].files[0].name).toBe("profile.gif");
         expect(editReply.mock.lastCall?.[0].components[0].toJSON().components[0].url).toBe("https://game.example/profile?id=456");
         expect(find).toHaveBeenCalledWith("456");
         expect(get).not.toHaveBeenCalled();
@@ -119,12 +276,12 @@ describe("image leaderboard command", () => {
         expect(empty.components[0].toJSON().components[3].url).toBe("https://game.example/leaderboard");
     });
 
-    test("sends a private image without creating a player", async () => {
+    test("sends a public image without creating a player", async () => {
         const get = vi.spyOn(Player, "get");
         vi.spyOn(Player, "findAll").mockResolvedValue(players(11));
         const deferReply = vi.fn(), editReply = vi.fn();
         await leaderboard.execute({ user: { id: "100" }, deferReply, editReply } as unknown as ChatInputCommandInteraction);
-        expect(deferReply).toHaveBeenCalledWith({ flags: [MessageFlags.Ephemeral] });
+        expect(deferReply).toHaveBeenCalledWith();
         expect(editReply.mock.calls[0][0].files[0].name).toBe("leaderboard.png");
         expect(editReply.mock.calls[0][0].files[0].description).toContain("page 1 of 2");
         expect(get).not.toHaveBeenCalled();

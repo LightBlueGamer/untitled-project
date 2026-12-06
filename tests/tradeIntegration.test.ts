@@ -3,27 +3,27 @@ import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.TRADE_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
-    let db: typeof import("../src/database.js");
-    let trades: typeof import("../src/tradeStorage.js");
+    let db: typeof import("../src/core/database.js");
+    let trades: typeof import("../src/game/economy/tradeStorage.js");
     const ids = [`trade-${randomUUID()}-a`, `trade-${randomUUID()}-b`, `trade-${randomUUID()}-c`];
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
         process.env.REDIS_URL = process.env.TRADE_TEST_REDIS_URL ?? "redis://127.0.0.1:19865";
-        db = await import("../src/database.js");
-        trades = await import("../src/tradeStorage.js");
+        db = await import("../src/core/database.js");
+        trades = await import("../src/game/economy/tradeStorage.js");
         await db.initDatabase();
         await db.initRedis();
         for (const id of ids) await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$2::jsonb)", [id, JSON.stringify({ name: id, balance: 1000 })]);
         await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,'wild_berries',8)", [ids[0]]);
         await db.pool.query("INSERT INTO player_lootboxes (player_id,rarity) VALUES ($1,'Rare')", [ids[0]]);
         await db.pool.query("INSERT INTO player_lootbox_boosts (player_id,bonus_type,multiplier,duration_minutes) VALUES ($1,'lootboxFind',2,30)", [ids[0]]);
-        const { obtainCompanion } = await import("../src/companionStorage.js");
+        const { obtainCompanion } = await import("../src/game/companions/companionStorage.js");
         await obtainCompanion(ids[0], "sootsqueak");
     });
     afterAll(async () => { if (db) await db.disconnect(); });
 
     test("returning a previously seen companion from cancelled escrow does not mark it new again", async () => {
-        const { obtainCompanion } = await import("../src/companionStorage.js");
+        const { obtainCompanion } = await import("../src/game/companions/companionStorage.js");
         await obtainCompanion(ids[2], "coinling");
         const instance = (await db.pool.query("SELECT id::text FROM companion_instances WHERE player_id=$1", [ids[2]])).rows[0].id;
         await db.pool.query("UPDATE companion_instances SET is_new=FALSE WHERE id::text=$1", [instance]);
@@ -42,7 +42,7 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
         await trades.acceptTrade(ids[1], id);
         const instance = (await db.pool.query("SELECT id::text FROM companion_instances WHERE player_id=$1", [ids[0]])).rows[0].id;
         await db.pool.query("UPDATE companion_instances SET is_new=FALSE WHERE id::text=$1", [instance]);
-        const { getCompanionCirculation } = await import("../src/companionStorage.js");
+        const { getCompanionCirculation } = await import("../src/game/companions/companionStorage.js");
         const circulation = (await getCompanionCirculation()).find(entry => entry.key === "sootsqueak")?.quantity;
         const box = (await db.pool.query("SELECT id::text FROM player_lootboxes WHERE player_id=$1", [ids[0]])).rows[0].id;
         const boost = (await db.pool.query("SELECT id::text FROM player_lootbox_boosts WHERE player_id=$1", [ids[0]])).rows[0].id;
@@ -205,7 +205,7 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
         const id = await trades.createTrade(ids[0], ids[1]);
         await trades.acceptTrade(ids[1], id);
         let trade = await trades.getTrade(ids[0], id);
-        const { getItemCirculation } = await import("../src/itemStorage.js");
+        const { getItemCirculation } = await import("../src/game/items/itemStorage.js");
         const before = (await getItemCirculation()).get("wild_berries");
         await trades.addTradeAsset(ids[0], id, trade.revision, { kind: "item", key: "wild_berries", quantity: 2 });
         expect((await getItemCirculation()).get("wild_berries")).toBe(before);
@@ -239,7 +239,7 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
             trades.addTradeAsset(ids[0], first, revisionA, { kind: "item", key: "wild_berries", quantity: 6 }),
         ]);
         expect(reservations.filter(result => result.status === "fulfilled")).toHaveLength(1);
-        const { changeCompanionTeam } = await import("../src/teamStorage.js");
+        const { changeCompanionTeam } = await import("../src/game/companions/teamStorage.js");
         const instance = (await db.pool.query("SELECT id::text FROM companion_instances WHERE player_id=$1", [ids[1]])).rows[0].id;
         expect(await changeCompanionTeam(ids[1], { action: "add", key: "sootsqueak", instanceId: instance })).toBe("added");
         await expect(trades.addTradeAsset(ids[1], first, (await trades.getTrade(ids[1], first)).revision,

@@ -1,11 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 import type { ChatInputCommandInteraction } from "discord.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-vi.mock("../src/itemStorage.js", () => ({ sellPlayerItem: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/items/itemStorage.js", () => ({ sellPlayerItem: vi.fn() }));
 
 import Player from "../src/classes/Player.js";
-import { sellPlayerItem } from "../src/itemStorage.js";
+import { sellPlayerItem } from "../src/game/items/itemStorage.js";
 import command from "../src/bot/commands/sell.js";
 
 describe("sell command recipe protection", () => {

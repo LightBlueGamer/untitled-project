@@ -1,6 +1,6 @@
 import { json, Router, type ErrorRequestHandler } from "express";
-import { loadSession } from "../../auth.js";
-import { BotShopError, botShopAlert, buyBotShopItem, getBotShop, getBotShopHistory, readBotShopAlert } from "../../botShop.js";
+import { loadSession } from "../../web/auth.js";
+import { BotShopError, botShopAlert, buyBotShopItem, buyResaleItem, getBotShop, getBotShopHistory, readBotShopAlert } from "../../game/economy/botShop.js";
 
 const router = Router();
 router.use((_request, response, next) => { response.setHeader("Cache-Control", "no-store"); next(); });
@@ -26,19 +26,24 @@ router.post("/alert/read", json({ limit: "4kb" }), async (request, response) => 
     await readBotShopAlert(user.id, generation);
     response.json({ ok: true });
 });
-router.post("/buy", json({ limit: "4kb" }), async (request, response) => {
+router.post(["/buy", "/buy-resale"], json({ limit: "4kb" }), async (request, response) => {
     const user = await loadSession(request.headers.cookie);
     if (!user) { response.status(401).json({ error: "Login required." }); return; }
     if (!request.is("application/json") || request.get("X-Requested-With") !== "XMLHttpRequest") {
         response.status(400).json({ error: "JSON and X-Requested-With are required." }); return;
     }
-    const { key, quantity, generation } = request.body ?? {};
+    const { key, quantity, generation, price } = request.body ?? {};
     if (typeof key !== "string" || key.length < 1 || key.length > 100 ||
         !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 2_147_483_647 ||
-        typeof generation !== "string" || !/^[1-9]\d{0,18}$/.test(generation)) {
+        !Number.isSafeInteger(price) || price < 1) {
         throw new BotShopError("Invalid purchase.");
     }
-    await buyBotShopItem(user.id, key, quantity, generation);
+    if (request.path.replace(/\/$/, "").toLowerCase() === "/buy-resale") {
+        await buyResaleItem(user.id, key, quantity, price);
+    } else {
+        if (typeof generation !== "string" || !/^[1-9]\d{0,18}$/.test(generation)) throw new BotShopError("Invalid purchase.");
+        await buyBotShopItem(user.id, key, quantity, generation, price);
+    }
     response.json({ ok: true });
 });
 const handleError: ErrorRequestHandler = (error: unknown, _request, response, _next) => {

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Profile art review | Prestigious</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
+    <script src="/scripts/theme.js"></script>
+    <link rel="stylesheet" href="/styles/main.css">
+  </head>
+  <body>
+    <div class="wrap">
+      <header id="siteHeader"></header>
+      <main class="panel">
+        <h1>Profile art review</h1>
+        <p>Review the exact cropped image before approval. The oldest 50 pending submissions are shown.</p>
+        <p id="reviewStatus" role="status" aria-live="polite">Loading submissions…</p>
+        <div id="reviewList"></div>
+        <form id="revokeArtForm">
+          <h2>Remove approved artwork</h2>
+          <label for="revokeArtUser">Discord user ID</label>
+          <input id="revokeArtUser" inputmode="numeric" pattern="[0-9]{1,20}" required>
+          <button class="btn secondary-btn" type="submit">Remove approved artwork</button>
+        </form>
+        <a href="/profile?view=profile&amp;tab=settings">Back to profile settings</a>
+      </main>
+    </div>
+    <script src="/scripts/nav.js"></script>
+    <script src="/scripts/profile-art-review.js"></script>
+  </body>
+</html>

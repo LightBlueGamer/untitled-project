@@ -1,6 +1,6 @@
 import type { Client, Guild } from "discord.js";
-import { getCache } from "../database.js";
-import { websiteDiscordStatsKey } from "../websiteStats.js";
+import { getCache } from "../core/database.js";
+import { websiteDiscordStatsKey } from "../web/websiteStats.js";
 
 export async function getHumanMemberIds(guild: Guild): Promise<Set<string>> {
     const members = await guild.members.fetch();

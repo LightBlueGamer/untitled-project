@@ -1,4 +1,4 @@
-# Prestigious Ledger
+# Prestigious
 
 A Discord adventure bot where chatting builds your character. Earn money and
 experience, collect companions, craft equipment, build a personal base, and
@@ -7,7 +7,8 @@ play with your community.
 [Website](https://prestigious.mot-dnd.org) |
 [Game guide](https://prestigious.mot-dnd.org/wiki) |
 [Leaderboard](https://prestigious.mot-dnd.org/leaderboard) |
-[Changelog](https://prestigious.mot-dnd.org/changelog)
+[Changelog](https://prestigious.mot-dnd.org/changelog) |
+[Credits](https://prestigious.mot-dnd.org/credits)
 
 ## Getting started
 
@@ -58,6 +59,27 @@ Visit [your profile](https://prestigious.mot-dnd.org/profile) to:
 
 Other players' profiles are read-only. Use `/profile` to inspect a player or
 `/leaderboard` to browse the global, prestige-first rankings.
+
+The website's XP bar fills and shimmers unless reduced motion is enabled. Both
+profiles show XP progress as a percentage. The Discord profile image shows
+prestige, level, balance, and current XP with a
+subtle animated shimmer. The fixed-size card also shows equipped companions and
+their artwork when available. In profile settings, players can submit a PNG, JPEG,
+or non-animated WebP
+(up to 10 MB, 4096 pixels per side and 8 megapixels) as Discord card artwork.
+The recommended size is 1100 × 500 pixels; images are center-cropped and converted
+to PNG for review, and only moderator-approved art appears on cards.
+The settings tab privately previews the rendered Discord card, including a
+selected image before submission. Card text adapts to the artwork, and the XP
+panel is translucent. The default card can be restored at any time.
+
+Set `PROFILE_ART_MODERATOR_IDS` to a comma-separated list of trusted Discord
+user IDs for the API service. Those users can review submissions at
+`/profile-art-review` and remove approved artwork by user ID. Uploads are
+disabled until at least one moderator is configured. Pending artwork is private
+to its owner and moderators; submitting a replacement leaves the previously
+approved artwork active until the replacement is approved. Rejected uploads
+are removed, and using the default card removes both approved and pending art.
 
 Newly acquired companions highlight the **Companions** tab, their species group,
 and their individual copies. New copies appear first, including hatchlings still
@@ -181,6 +203,42 @@ assigned to a team must be removed before those copies can be traded.
 Use `/scavenge` to find items and earn XP. The base cooldown is five minutes,
 which skills can reduce. Finds span seven rarities, from Common to Eternal,
 and include materials, components, consumables, treasures, and Hatch Crystals.
+You can also scavenge from your profile's Items tab; it shares the same
+cooldown and rewards as the Discord command. The website counts down locally
+and refreshes the cooldown when you open or return to the tab; the server
+checks the cooldown again whenever you scavenge.
+Within each rarity, scavenging odds use the higher of current circulation and
+the item's recent-drop score. Each successful search adds one to the score of
+each distinct item found. The score halves every seven days; drops before
+tracking began are not
+included. The detailed item overview shows the current score. Item prices
+continue to use actual circulation.
+Extra finds are rolled independently. Every 100% extra-find bonus guarantees
+one extra roll, and the remainder is the chance of another; available backpack
+space still limits the number of items.
+
+Scavenging grants a base 15 XP plus a rarity bonus per item: Common 0,
+Uncommon 15, Rare 40, Epic 100, Legendary 250, Mythic 600, and Eternal 1,500.
+Each item also grants up to 1,000 XP based on its circulation-adjusted sell
+value. Scavenging and general XP bonuses apply afterward.
+
+XP Tomes can be found through scavenging or lootboxes and used with `/use` or
+from your profile. Each rarity has three types:
+
+| Rarity | XP Tome (base XP) | Insight Tome (current-level XP) | Ascension Tome (level requirement) |
+| --- | ---: | ---: | ---: |
+| Common | 25 | 5% | 1% |
+| Uncommon | 100 | 10% | 2% |
+| Rare | 500 | 15% | 3% |
+| Epic | 2,000 | 20% | 5% |
+| Legendary | 10,000 | 30% | 8% |
+| Mythic | 50,000 | 40% | 12% |
+| Eternal | 250,000 | 50% | 20% |
+
+Insight uses your accumulated XP toward your current level; Ascension uses the
+total requirement for the next level. Percentage rewards round down to a
+minimum of 1 base XP. General XP skills, prestige, equipped companion and vote
+bonuses apply; scavenging-only and temporary-boost skills do not.
 
 ### Backpack space
 
@@ -209,7 +267,15 @@ trade, or deposit items to make room.
   Extra-find chances add together; rarity bonuses multiply.
 - Pin up to three recipes to highlight their ingredients. Enable recipe-sale
   protection in Settings to prevent accidentally selling those item types.
+- In profile Settings, protect individual items, categories, or rarities from
+  both manual bot sales and auto-sell. These protections do not block player
+  auctions; matching any selection is enough to protect an item.
 - Use `/sell` or the Items tab to sell items at their listed prices.
+- After Experience Gain II, unlock Auto-Sell for one point and turn it on in your
+  profile Settings. New scavenged items are sold to The Mall at their current
+  circulation-adjusted value; protected recipe ingredients are kept. Other item
+  sources are unaffected, and a full backpack still blocks scavenging.
+  Prestige resets the setting until you unlock the skill and enable it again.
 
 Hatch Crystals are used on individual eggs in the Base tab, rather than through
 the ordinary scavenging-consumable controls.
@@ -232,9 +298,9 @@ Sending an equipped tool or companion removes it from equipment. Sending a
 team companion removes that copy from the team. Finish or forfeit an active
 battle before storing companions.
 
-### Build on your two plots
+### Build on your three plots
 
-A level 1 lodge has two building plots. You can own at most one of each
+A level 1 lodge has three building plots. You can own at most one of each
 building, and construction costs come from the **base vault**, not your wallet.
 
 | Building | Cost | Construction time | Benefit when complete |
@@ -244,6 +310,7 @@ building, and construction costs come from the **base vault**, not your wallet.
 | Vault | $15,000 | 15 minutes | Store $10,000 more. |
 | Barn | $18,000 | 20 minutes | Store 2 more companions. |
 | Hatchery | $25,000 | 30 minutes | Breed companions and hold up to 2 eggs. |
+| Farm | $22,000 | 25 minutes | Grow Companion Feed from seeds. |
 
 Bank income continues offline, compounds daily, rounds down, and stops at
 vault capacity. Construction and hatchery timers show live countdowns.
@@ -253,21 +320,41 @@ first withdraw any assets that would exceed the remaining storage capacity.
 
 ## Breeding and hatching
 
-Complete a Hatchery, then assign one male and one female companion of the
-**same species** from base storage.
+Complete a Hatchery, then manually pick one male and one female companion of
+the **same species** from base storage and attempt breeding.
 
-- One breeding pair can be assigned at a time.
-- Each 30-minute attempt has a base **25% egg chance**.
-- The Hatchery holds at most **two eggs**; breeding pauses while both slots
-  are full.
-- Base incubation is a random **2-168 whole hours** per egg.
+- Each attempt costs **2 Companion Feed**, spent even if it fails.
+- Each attempt has a base **50% egg chance**.
+- Both parents rest for **5 minutes** after an attempt.
+- A successful attempt makes the female **pregnant**: she shows her pregnant
+  image and cannot breed again until the egg hatches.
+- The Hatchery holds at most **two eggs**. Eggs are named after the species
+  and list their parents.
+- Base incubation is a random **30-1440 whole minutes (30 minutes to 24 hours)** per egg.
 - Eggs hatch automatically when their timer ends and your base has companion
-  space. Otherwise, they wait.
-- Breeding and incubation continue while you are offline.
+  space. Otherwise, they wait. Incubation continues while you are offline.
+- Companions no longer breed automatically.
 
-Assigned parents cannot be withdrawn until unassigned. Unassigning them does
-not stop existing eggs. Before demolishing the Hatchery, unassign the pair and
-let all eggs hatch.
+Click **Family** on a companion (or select one in the Hatchery) to see its
+parents and children. Before demolishing the Hatchery, let all eggs hatch.
+
+### Farm and Companion Feed
+
+Plant seeds in up to four fields; each seed matches a companion rarity.
+Higher rarities cost more, grow longer, and yield more feed. Seeds are paid
+from the base vault, and you harvest ready fields for Companion Feed.
+
+| Seed | Cost | Growth | Feed |
+| --- | --- | --- | --- |
+| Common | $140 | 30 minutes | 1 |
+| Uncommon | $250 | 1 hour | 1-2 |
+| Rare | $430 | 2 hours | 2-3 |
+| Epic | $720 | 4 hours | 2-4 |
+| Legendary | $1,150 | 8 hours | 3-5 |
+| Mythic | $1,700 | 16 hours | 3-6 |
+| Eternal | $2,600 | 24 hours | 4-7 |
+
+The Farm cannot be demolished while crops are planted.
 
 ### Inherited traits
 
@@ -333,9 +420,14 @@ Their rarity favors matching-rarity rewards without guaranteeing them.
 Boosts can improve drop chances, box rarity, reward rarity, or the chance of
 items and companions relative to boosts.
 
+After Treasure Recovery, unlock four Lasting Boost and four Potent Boost skills.
+Each duration tier multiplies newly activated consumable and lootbox boost
+duration by 1.25; each power tier multiplies the bonus portion by 1.2. Tiers
+stack multiplicatively and do not change boosts already active.
+
 Boxes and unused boosts do not occupy backpack slots. If an item reward cannot
 fit, it stays saved in its box until you make room; reopening cannot reroll it.
-Check your profile's Boosts tab for active effects.
+Check your profile's Boosts tab for active effects and live time-remaining countdowns.
 
 ## Trading and the store
 
@@ -380,8 +472,39 @@ The Bot Shop offers a rotating selection of items with **globally shared stock**
 Selections normally refresh every 24 hours. Search by name, rarity, or type,
 and check restock alerts for new stock.
 
-Prices vary and can be much higher than an item's listed sale value. Purchases
-require enough wallet money and backpack space. Backpacks are not sold.
+Item sell values change with circulation. An item's supply compared with other
+items of the same rarity has the strongest effect: scarce items are worth more,
+and abundant items less. Supply in other rarities provides a smaller increase.
+Zero and one copy have the same value when the rest of the market is unchanged;
+sellable items are worth at least $1. Scavenging XP uses the current sell value.
+Enable detailed overview in Settings to see an item's base price on its detail
+page alongside the current price.
+Each item page also charts bot sell value and item circulation over the last hour, day, week,
+30 days, 365 days, or all recorded history. Values are sampled once per minute
+while the API is running, starting after deployment, and history is retained.
+Longer ranges show the latest sample per interval; gaps mark missing samples,
+and changes between samples may not appear. The chart uses separate scales for
+price and circulation. For older price history, the first recorded circulation
+count is backfilled as an estimate; actual earlier counts are unknown. Select
+the legend labels to toggle each line, and hover over the chart to inspect the
+nearest sample. Backpacks have no circulation line.
+These are not auction prices.
+For example, with no items in other rarities, an item with one copy versus ten
+other copies of its rarity is worth 10% above its base value; reversing those
+counts makes it worth 10% below. The effect grows gradually with the supply
+ratio, while other rarities add at most 5%. Prices are rounded to whole dollars.
+
+The rotating shop keeps a randomized markup until restock, applied to each
+item's current sell value, so its price can change between restocks. Purchases
+require enough wallet money and backpack space. The rotating stock excludes
+backpacks. If a displayed website sale or shop purchase price changes before
+confirmation, refresh and check the new price.
+
+Items sold to the bot through Discord or the website enter **The Mall** tab on
+the Store page, where all players can buy them at their current sell value. They
+remain until bought, including across restocks. Backpacks do not count toward
+item circulation; other items in The Mall do.
+Sales made before this section was introduced are not included.
 
 ## Wallet robbery
 
@@ -424,7 +547,8 @@ Ordinary casino payout boosts do not apply to this mode.
 ## Voting rewards
 
 Use `/vote` to see your Top.gg voting link and current streak. Each verified
-vote awards a **Vote Crate**, a temporary XP bonus for chat and scavenging, and a
+vote awards a **Vote Crate**, a temporary XP bonus for chat, scavenging and XP
+Tomes, and a
 temporary money bonus for rewarded chat messages.
 
 - Vote within 24 hours of your previous vote to extend the streak.
@@ -477,6 +601,43 @@ and the supplied Compose setup does not expose GPUs.
 Rebuild and restart the server services to enable the bot's uptime heartbeat,
 and update the desktop app. Use the same trusted SSH key/agent and host key as
 the database and log views. If a refresh fails, use **Refresh** to retry.
+
+## Website deployment
+
+The Compose API service mounts `public/`, `private/`, and `CHANGELOG.md`
+read-only from the project directory. After applying this Compose change once,
+updates to those files do not require rebuilding the image. Existing open tabs
+automatically reload after changes to `public/` or `private/`; refresh manually
+to see changelog-only edits.
+
+To apply the mounts to an existing deployment, run
+`docker compose up -d --no-deps --no-build api`. This recreates the API container
+once and briefly interrupts the website. Deploy compatible API and bot code
+first if the website changes depend on backend changes. TypeScript, bot code,
+dependencies, and companion artwork still require a rebuild and restart.
+All edits in the mounted directories become live, including uncommitted edits.
+
+The public credits page uses `DEVELOPER_ID` and `ARTIST_ID` for its Discord
+avatars and player profile links, and shuffles existing companion artwork
+(item artwork is not currently available). Set `DEVELOPERS` to a comma-separated
+list of Discord user IDs to grant additional developer-panel access;
+`DEVELOPER_ID` retains access and is the person credited as developer.
+Additional panel access does not grant the primary developer's casino-view
+privileges. These environment settings are passed to the API service and
+require recreating its container when changed.
+
+The changelog is a single-file mount. If an editor replaces it rather than
+editing it in place, recreate the API container with the command above to see
+the new file; no image rebuild is needed.
+
+## Source layout
+
+The `src/` root contains the bot, API, and administration entry points.
+Gameplay modules are grouped under `game/` by domain: `base/`, `casino/`,
+`companions/`, `economy/`, `guilds/`, `items/`, and `players/`. Other backend
+modules are in `admin/`, `core/`, and `web/`. Discord commands, API routes,
+shared resources, and scripts remain in their respective `bot/`, `api/`,
+`resources/`, and `scripts/` directories.
 
 ## Optional Windows Discord presence
 

@@ -9,9 +9,9 @@ import {
     expireCompanionEncounter, getCompanionChannelState, getCompanionCirculation,
     getOpenCompanionEncounters, saveCompanionChannelState, setEncounterMessage,
     type CompanionChannelState, type CompanionEncounter,
-} from "../companionStorage.js";
+} from "../game/companions/companionStorage.js";
 import { companionSelectionWeights, getCompanion, rollCompanionVariant, type Companion } from "../resources/companions.js";
-import { debugLog } from "../debugSettings.js";
+import { debugLog } from "../web/debugSettings.js";
 import { companionSkillMultiplier, SkillEffect } from "../resources/skills.js";
 import { playerMention } from "./playerName.js";
 import { getCompanionAura, recordCompanionActivity } from "./companionAura.js";

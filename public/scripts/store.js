@@ -5,8 +5,8 @@ let marketPage = 0;
 let shopGeneration = null;
 let shopLoadPromise = null;
 let shopItems = [];
+let shopResaleItems = [];
 let shopUser = null;
-let historyPage = 0;
 async function marketRequest(path, body) {
   const response = await fetch(`/api/auctions${path}`, body === undefined ? { cache: 'no-store' } : {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(body)
@@ -93,12 +93,12 @@ document.querySelector('#markNotifications').addEventListener('click', async () 
 document.querySelector('#refreshMarket').addEventListener('click', async () => { await loadMarket(); if ((await authReady).user) await loadAccount(); });
 document.querySelector('#marketPrevious').addEventListener('click', () => { if (marketPage > 0) { marketPage--; void loadMarket(); } });
 document.querySelector('#marketNext').addEventListener('click', () => { marketPage++; void loadMarket(); });
-const tabs = [document.querySelector('#auctionTab'), document.querySelector('#botShopTab')];
+const tabs = [document.querySelector('#auctionTab'), document.querySelector('#botShopTab'), document.querySelector('#mallTab')];
+const panels = [document.querySelector('#auctionPanel'), document.querySelector('#botShopPanel'), document.querySelector('#mallPanel')];
 function selectMarketTab(index, focus) {
   tabs.forEach((tab, i) => { tab.setAttribute('aria-selected', String(i === index)); tab.tabIndex = i === index ? 0 : -1; });
-  document.querySelector('#auctionPanel').classList.toggle('hidden', index !== 0);
-  document.querySelector('#botShopPanel').classList.toggle('hidden', index !== 1);
-  if (index === 1) { void loadBotShop(); void loadShopHistory(); }
+  panels.forEach((panel, i) => panel.classList.toggle('hidden', i !== index));
+  if (index !== 0) void loadBotShop();
   if (focus) tabs[index].focus();
 }
 tabs.forEach((tab, index) => {
@@ -106,35 +106,42 @@ tabs.forEach((tab, index) => {
   tab.addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    selectMarketTab(event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index, true);
+    selectMarketTab(event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+      (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length, true);
   });
 });
 function renderBotShop() {
-  const search = document.querySelector('#shopSearch').value.trim().toLowerCase();
-  const rarity = document.querySelector('#shopRarity').value;
-  const type = document.querySelector('#shopType').value;
-  const matching = shopItems.filter(item => item.name.toLowerCase().includes(search) &&
-    (!rarity || item.rarity === rarity) && (!type || item.category === type));
-  document.querySelector('#botShopListings').innerHTML = matching.length ? matching.map(item => `<article class="market-card bot-shop-card${item.quantity ? '' : ' sold-out'}">
+  const renderListings = (items, resale, prefix) => {
+    const search = document.querySelector(`#${prefix}Search`).value.trim().toLowerCase();
+    const rarity = document.querySelector(`#${prefix}Rarity`).value;
+    const type = document.querySelector(`#${prefix}Type`).value;
+    const matches = item => item.name.toLowerCase().includes(search) &&
+      (!rarity || item.rarity === rarity) && (!type || item.category === type);
+    const matching = items.filter(matches);
+    if (!matching.length) return resale && !items.length ? '' : '<p>No items match these filters.</p>';
+    return matching.map(item => `<article class="market-card bot-shop-card${item.quantity ? '' : ' sold-out'}">
       <h3><a href="/item?key=${encodeURIComponent(item.key)}">${escapeMarket(item.name)}</a></h3>
       <p>${escapeMarket(item.rarity)} · ${escapeMarket(item.category)}</p>
       <p>${escapeMarket(item.description)}</p>
-      <p>Base price: $${marketMoney(item.basePrice)} · Shop price: <strong>$${marketMoney(item.price)}</strong> each</p>
+      <p>${resale ? 'Price' : `Current sell value: $${marketMoney(item.basePrice)} · Shop price`}: <strong>$${marketMoney(item.price)}</strong> each</p>
       <p>Stock: ${marketMoney(item.quantity)}</p>
-      ${item.quantity && shopUser ? `<form class="bot-shop-buy market-form" data-key="${escapeMarket(item.key)}">
-        <label>Quantity <input class="search" name="quantity" type="number" min="1" max="${item.quantity}" value="1" required></label>
+      ${item.quantity && shopUser ? `<form class="bot-shop-buy market-form" data-key="${escapeMarket(item.key)}" data-source="${resale ? 'resale' : 'rotating'}" data-price="${escapeMarket(item.price)}">
+        <label>Quantity <input class="search" name="quantity" type="number" min="1" max="${Math.min(item.quantity, 2147483647)}" value="1" required></label>
         <button class="btn" type="submit">Buy</button></form>` : ''}
       ${item.quantity && !shopUser ? '<p>Sign in to purchase.</p>' : ''}
       ${item.quantity ? '' : '<div class="bot-shop-sold-out" aria-label="Out of stock"><span>Out of stock</span></div>'}
-    </article>`).join('') : '<p>No items match these filters.</p>';
+    </article>`).join('');
+  };
+  document.querySelector('#botShopListings').innerHTML = renderListings(shopItems, false, 'shop');
+  document.querySelector('#botShopResaleListings').innerHTML = renderListings(shopResaleItems, true, 'mall');
 }
-for (const selector of ['#shopSearch', '#shopRarity', '#shopType']) {
+for (const selector of ['#shopSearch', '#shopRarity', '#shopType', '#mallSearch', '#mallRarity', '#mallType']) {
   document.querySelector(selector).addEventListener('input', renderBotShop);
 }
 function loadBotShop() {
   if (shopLoadPromise) return shopLoadPromise;
   shopLoadPromise = (async () => {
-    const status = document.querySelector('#botShopStatus');
+    const statuses = [document.querySelector('#botShopStatus'), document.querySelector('#mallStatus')];
     try {
       const response = await fetch('/api/bot-shop', { cache: 'no-store' });
       const data = await response.json();
@@ -143,41 +150,15 @@ function loadBotShop() {
       document.querySelector('#botShopRestock').textContent = `Next restock: ${new Date(data.nextRefreshAt).toLocaleString()}`;
       shopUser = (await authReady).user;
       shopItems = data.items;
+      shopResaleItems = data.resaleItems;
       renderBotShop();
-      status.textContent = '';
-    } catch (error) { status.textContent = `Could not load Bot Shop. ${error.message}`; }
+      statuses.forEach(status => { status.textContent = ''; });
+    } catch (error) { statuses.forEach(status => { status.textContent = `Could not load shop. ${error.message}`; }); }
   })().finally(() => { shopLoadPromise = null; });
   return shopLoadPromise;
 }
-async function loadShopHistory() {
-  const status = document.querySelector('#shopHistoryStatus');
-  document.querySelector('#shopHistoryPrevious').disabled = true;
-  document.querySelector('#shopHistoryNext').disabled = true;
-  try {
-    const response = await fetch(`/api/bot-shop/history?page=${historyPage}`, { cache: 'no-store' });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
-    document.querySelector('#shopHistoryPurchases').innerHTML = data.entries.length ? data.entries.map(item => `<li class="shop-purchase">
-      <span class="shop-purchase-icon" aria-hidden="true">◆</span>
-      <div class="shop-purchase-main"><strong><a href="/profile?id=${encodeURIComponent(item.player_id)}">${escapeMarket(item.player_name)}</a> purchased
-      <a href="/item?key=${encodeURIComponent(item.item_key)}">${escapeMarket(item.name)}</a></strong>
-      <span>${marketMoney(item.quantity)} × $${marketMoney(item.unit_price)} each</span></div>
-      <div class="shop-purchase-meta"><strong>$${marketMoney(item.total_price)}</strong>
-      <time datetime="${escapeMarket(item.purchased_at)}">${escapeMarket(new Date(item.purchased_at).toLocaleString())}</time></div>
-    </li>`).join('') : '<li class="shop-history-empty">No purchases recorded yet.</li>';
-    document.querySelector('#shopHistoryPage').textContent = `Page ${historyPage + 1}`;
-    document.querySelector('#shopHistoryPrevious').disabled = historyPage === 0;
-    document.querySelector('#shopHistoryNext').disabled = !data.hasMore;
-    status.textContent = '';
-  } catch (error) {
-    document.querySelector('#shopHistoryPrevious').disabled = historyPage === 0;
-    status.textContent = `Could not load shop history. ${error.message}`;
-  }
-}
-document.querySelector('#shopHistoryPrevious').addEventListener('click', () => { if (historyPage > 0) { historyPage--; void loadShopHistory(); } });
-document.querySelector('#shopHistoryNext').addEventListener('click', () => { historyPage++; void loadShopHistory(); });
 document.querySelector('#refreshBotShop').addEventListener('click', async event => {
-  if (!window.confirm('Replace all current Bot Shop stock and prices?')) return;
+  if (!window.confirm('Replace the rotating Bot Shop stock and prices? Player-sold items will remain.')) return;
   const button = event.currentTarget;
   const status = document.querySelector('#botShopRestockStatus');
   button.disabled = true;
@@ -190,42 +171,50 @@ document.querySelector('#refreshBotShop').addEventListener('click', async event 
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
     if (shopLoadPromise) await shopLoadPromise;
-    await Promise.all([loadBotShop(), loadShopHistory()]);
+    await loadBotShop();
     status.textContent = 'Bot Shop restocked.';
   } catch (error) {
     status.textContent = `Could not restock Bot Shop. ${error.message}`;
   } finally { button.disabled = false; }
 });
-document.querySelector('#botShopListings').addEventListener('submit', async event => {
+async function purchaseShopItem(event) {
   const form = event.target.closest('.bot-shop-buy');
   if (!form) return;
   event.preventDefault();
   const button = form.querySelector('button');
-  const status = document.querySelector('#botShopStatus');
+  const status = document.querySelector(form.dataset.source === 'resale' ? '#mallStatus' : '#botShopStatus');
   button.disabled = true;
   try {
-    const response = await fetch('/api/bot-shop/buy', {
+    const resale = form.dataset.source === 'resale';
+    const response = await fetch(`/api/bot-shop/${resale ? 'buy-resale' : 'buy'}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      body: JSON.stringify({ key: form.dataset.key, quantity: Number(form.elements.quantity.value), generation: shopGeneration })
+      body: JSON.stringify({ key: form.dataset.key, quantity: Number(form.elements.quantity.value),
+        price: Number(form.dataset.price), ...(resale ? {} : { generation: shopGeneration }) })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    if (shopLoadPromise) await shopLoadPromise;
     await loadBotShop();
-    await loadShopHistory();
     status.textContent = 'Purchase complete.';
   } catch (error) {
     await loadBotShop();
     status.textContent = `Could not purchase. ${error.message}`;
   } finally { button.disabled = false; }
-});
+}
+for (const selector of ['#botShopListings', '#botShopResaleListings']) {
+  document.querySelector(selector).addEventListener('submit', purchaseShopItem);
+}
 window.setInterval(() => {
-  if (!document.querySelector('#botShopPanel').classList.contains('hidden') &&
-      !document.querySelector('#botShopListings').contains(document.activeElement)) {
+  if ((!panels[1].classList.contains('hidden') || !panels[2].classList.contains('hidden')) &&
+      !document.querySelector('#botShopListings').contains(document.activeElement) &&
+      !document.querySelector('#botShopResaleListings').contains(document.activeElement)) {
     void loadBotShop();
-    void loadShopHistory();
   }
 }, 15000);
-function openShopFromHash() { if (location.hash === '#bot-shop') selectMarketTab(1, false); }
+function openShopFromHash() {
+  if (location.hash === '#bot-shop') selectMarketTab(1, false);
+  else if (location.hash === '#mall') selectMarketTab(2, false);
+}
 window.addEventListener('hashchange', openShopFromHash);
 openShopFromHash();
 void loadMarket();

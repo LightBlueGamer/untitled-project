@@ -3,15 +3,15 @@ import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.SKILL_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("skill unlocks on PostgreSQL", () => {
-    let db: typeof import("../src/database.js");
-    let unlockSkill: typeof import("../src/skillStorage.js").unlockSkill;
+    let db: typeof import("../src/core/database.js");
+    let unlockSkill: typeof import("../src/game/players/skillStorage.js").unlockSkill;
     let Player: typeof import("../src/classes/Player.js").default;
     const id = `skill-test-${randomUUID()}`;
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
-        db = await import("../src/database.js");
+        db = await import("../src/core/database.js");
         Player = (await import("../src/classes/Player.js")).default;
-        unlockSkill = (await import("../src/skillStorage.js")).unlockSkill;
+        unlockSkill = (await import("../src/game/players/skillStorage.js")).unlockSkill;
         await db.initDatabase();
         vi.spyOn(Player, "invalidate").mockResolvedValue();
         await db.pool.query("INSERT INTO players (id, data) VALUES ($1, $2::jsonb)", [

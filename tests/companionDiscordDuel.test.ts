@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { MessageFlags, type ButtonInteraction, type ChatInputCommandInteraction, type Client } from "discord.js";
-import { BATTLE_RULES, companionBattleView, companionDuelView, newCompanionDuel } from "../src/companionBattle.js";
+import { BATTLE_RULES, companionBattleView, companionDuelView, newCompanionDuel } from "../src/game/companions/companionBattle.js";
 
 const mocks = vi.hoisted(() => ({
     create: vi.fn(), accept: vi.fn(), cancel: vi.fn(), get: vi.fn(), status: vi.fn(), update: vi.fn(),
@@ -8,15 +8,15 @@ const mocks = vi.hoisted(() => ({
     getPractice: vi.fn(), startPractice: vi.fn(), updatePractice: vi.fn(),
     practiceMessages: vi.fn(), removePractice: vi.fn(), trackPractice: vi.fn(),
 }));
-vi.mock("../src/companionDuelStorage.js", () => ({
+vi.mock("../src/game/companions/companionDuelStorage.js", () => ({
     MAX_DUEL_WAGER: 4503599627370495,
     createDuelChallenge: mocks.create, acceptDuelChallenge: mocks.accept, cancelDuelChallenge: mocks.cancel,
     getDuel: mocks.get, getDuelStatus: mocks.status, updateDuel: mocks.update,
     getDiscordDuelMessages: mocks.messages, getDiscordDuelViews: mocks.views,
     removeDiscordDuelMessage: mocks.remove, trackDiscordDuelMessage: mocks.track,
 }));
-vi.mock("../src/companionBattleStorage.js", async importOriginal => ({
-    ...await importOriginal<typeof import("../src/companionBattleStorage.js")>(),
+vi.mock("../src/game/companions/companionBattleStorage.js", async importOriginal => ({
+    ...await importOriginal<typeof import("../src/game/companions/companionBattleStorage.js")>(),
     getBattle: mocks.getPractice, startBattle: mocks.startPractice, updateBattle: mocks.updatePractice,
     getDiscordPracticeMessages: mocks.practiceMessages, removeDiscordPracticeMessage: mocks.removePractice,
     trackDiscordPracticeMessage: mocks.trackPractice,
@@ -25,7 +25,7 @@ vi.mock("../src/companionBattleStorage.js", async importOriginal => ({
 import command from "../src/bot/commands/battle.js";
 import { duelBoard, handleDuelButton, handlePracticeButton, practiceBattle, practiceBoard, syncDiscordDuels } from "../src/bot/companionDuels.js";
 import { companionBattleImage } from "../src/bot/companionBattleImage.js";
-import { BattleRequestError } from "../src/companionBattleStorage.js";
+import { BattleRequestError } from "../src/game/companions/companionBattleStorage.js";
 
 const id = "c9075a97-286d-4c5f-9f62-80de812de3c0";
 function views() {

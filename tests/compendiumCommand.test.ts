@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { type AutocompleteInteraction, type BaseInteraction, type ChatInputCommandInteraction } from "discord.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: () => ({ query: vi.fn(async () => ({ rows: [] })) }), getCache: vi.fn() }));
 vi.mock("../src/resources/companionImages.js", () => ({
     companionAnimationData: (key: string) => key.startsWith("sootsqueak")
         ? { attachment: Buffer.from("variant image"), extension: "avif" } : undefined,

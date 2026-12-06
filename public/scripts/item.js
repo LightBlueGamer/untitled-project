@@ -92,6 +92,13 @@ function itemEffectDetails(details) {
     }
     rows.push(['Effect duration', `${number(bonus.durationMinutes)} minutes`]);
   }
+  if (details.experienceConsumable) {
+    const reward = details.experienceConsumable;
+    if (reward.type === 'flat') rows.push(['Base XP granted', `${number(reward.amount)} XP`]);
+    else if (reward.type === 'current') rows.push(['Current level XP granted', `${number(reward.amount)}% (minimum 1 base XP)`]);
+    else if (reward.type === 'required') rows.push(['Required level XP granted', `${number(reward.amount)}% (minimum 1 base XP)`]);
+    else throw new Error('Unknown XP consumable.');
+  }
   return rows;
 }
 
@@ -114,6 +121,7 @@ async function loadItem() {
     if (response.status === 404) throw new Error('Item not found.');
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     const item = await response.json();
+    window.loadAssetHighlights?.(document.querySelector('#itemHighlights'), 'item', itemKey);
     const rarities = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Eternal'];
     itemDetails.className = `rarity-${rarities.includes(item.rarity) ? item.rarity.toLowerCase() : 'retired'}`;
     document.querySelector('#itemName').textContent = item.name;
@@ -123,7 +131,8 @@ async function loadItem() {
     document.querySelector('#itemOdds').textContent = item.odds != null
       ? `1 in ${Math.round(item.odds).toLocaleString()}`
       : 'Not scavengable';
-    document.querySelector('#itemCirculation').textContent = BigInt(item.circulation ?? 0).toLocaleString();
+    document.querySelector('#itemCirculation').textContent = item.category === 'Backpack'
+      ? 'Not tracked' : BigInt(item.circulation ?? 0).toLocaleString();
     document.querySelector('#itemScavenge').textContent = item.canScavenge ? 'Yes' : 'No';
     if (detailed) {
       if (!item.rawDetails) throw new Error('Detailed item information is unavailable.');
@@ -131,7 +140,9 @@ async function loadItem() {
       const number = window.formatDetailedNumber;
       window.renderDetailedStats(document.querySelector('#itemRawDetails'), [
         ['Item ID', details.key],
+        ['Base price', `$${number(details.basePrice)}`],
         ['Base weight', number(details.baseWeight)],
+        ['Recent-drop score', details.recentDropScore === null ? 'Not scavengable' : number(details.recentDropScore)],
         ['Adjusted weight', number(details.adjustedWeight)],
         ['Total selection weight', number(details.totalWeight)],
         ['Chance per selection', `${number(details.probabilityPercent)}%`],

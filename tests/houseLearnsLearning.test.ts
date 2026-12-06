@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { contextualTactics, decayRecent, handBand, handClassLikelihood, holeHandClass, RECENT_DECAY, recordAction, recordCompletedHand, timingLikelihood, type Observation } from "../src/houseLearnsLearning.js";
-import { completeHouseLearning, emptyProfile, houseGameView, newHouseGame, playHouseAction } from "../src/houseLearnsGame.js";
+import { contextualTactics, decayRecent, handBand, handClassLikelihood, holeHandClass, RECENT_DECAY, recordAction, recordCompletedHand, timingLikelihood, type Observation } from "../src/game/casino/houseLearnsLearning.js";
+import { completeHouseLearning, emptyProfile, houseGameView, newHouseGame, playHouseAction } from "../src/game/casino/houseLearnsGame.js";
 import { flatDecision, planFlat } from "./houseLearnsTestUtils.js";
 
 const raise: Observation = { street: "river", facing: false, large: true, move: "raise" };

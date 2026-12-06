@@ -14,10 +14,10 @@ vi.mock("node:crypto", async importOriginal => {
 
 import {
     completeHouseLearning, createHousePonder, emptyProfile, houseAnticipations, housePonderRunouts, ponderHouseRound, houseDebugEstimate, newHouseGame, nextHouseHand, playBot, thinkHouseMove,
-} from "../src/houseLearnsGame.js";
+} from "../src/game/casino/houseLearnsGame.js";
 import { flatDecision } from "./houseLearnsTestUtils.js";
-import { bestHand, HAND_NAMES } from "../src/pokerHands.js";
-import { decayRecent, recordCompletedHand, type Observation } from "../src/houseLearnsLearning.js";
+import { bestHand, HAND_NAMES } from "../src/game/casino/pokerHands.js";
+import { decayRecent, recordCompletedHand, type Observation } from "../src/game/casino/houseLearnsLearning.js";
 
 describe("Prestigious hidden-card isolation", () => {
     test("learned hand-class predictions ignore the current hidden cards and undealt deck", () => {

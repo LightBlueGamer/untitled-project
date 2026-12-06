@@ -3,7 +3,7 @@ import pg from "pg";
 import type { ButtonInteraction } from "discord.js";
 
 const mocks = vi.hoisted(() => ({ pool: null as pg.Pool | null, invalidate: vi.fn(async () => {}) }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => {
         if (!mocks.pool) throw new Error("Duel test database is not initialized");
         return mocks.pool;
@@ -11,17 +11,17 @@ vi.mock("../src/database.js", () => ({
 }));
 vi.mock("../src/classes/Player.js", () => ({ default: { invalidate: mocks.invalidate } }));
 
-import { initializeCompanionStorage } from "../src/companionStorage.js";
-import { initializeAuctionStorage } from "../src/auctionStorage.js";
-import { initializeCompanionInstances, renameCompanionInstance } from "../src/companionInstances.js";
-import { getIndividualCompanionTeam } from "../src/teamStorage.js";
-import { initializeCompanionBattles, startBattle, updateBattle } from "../src/companionBattleStorage.js";
+import { initializeCompanionStorage } from "../src/game/companions/companionStorage.js";
+import { initializeAuctionStorage } from "../src/game/economy/auctionStorage.js";
+import { initializeCompanionInstances, renameCompanionInstance } from "../src/game/companions/companionInstances.js";
+import { getIndividualCompanionTeam } from "../src/game/companions/teamStorage.js";
+import { initializeCompanionBattles, startBattle, updateBattle } from "../src/game/companions/companionBattleStorage.js";
 import {
     acceptDuelChallenge, cancelDuelChallenge, createDuelChallenge, getDiscordDuelMessages, getDiscordDuelViews,
     getDuel, getDuelStatus, initializeCompanionDuels, joinDuelQueue, removeDiscordDuelMessage, searchDuelPlayers,
     tickCompanionDuels, trackDiscordDuelMessage, updateDuel,
-} from "../src/companionDuelStorage.js";
-import type { CompanionBattle } from "../src/companionBattle.js";
+} from "../src/game/companions/companionDuelStorage.js";
+import type { CompanionBattle } from "../src/game/companions/companionBattle.js";
 import { handleDuelButton } from "../src/bot/companionDuels.js";
 
 const databaseUrl = process.env.TEST_BATTLE_DATABASE_URL;

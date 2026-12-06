@@ -1,11 +1,11 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
-import { getLootboxInventory, openLootbox, useLootboxBoost } from "../../lootboxStorage.js";
+import { getLootboxInventory, openLootbox, useLootboxBoost } from "../../game/items/lootboxStorage.js";
 import { getCompanion } from "../../resources/companions.js";
 import { items } from "../../resources/items.js";
 import { describeLootboxBoost } from "../../resources/lootboxes.js";
 import { websiteUrl } from "../website.js";
-import { debugLog } from "../../debugSettings.js";
+import { debugLog } from "../../web/debugSettings.js";
 import { companionImageFiles } from "../companionImages.js";
 
 export default {
@@ -67,7 +67,7 @@ export default {
             } else if (action === "boost") {
                 const boost = await useLootboxBoost(player.id, interaction.options.getString("boost", true));
                 await interaction.editReply(boost
-                    ? `Activated **${describeLootboxBoost(boost.bonus_type)} ×${boost.multiplier.toFixed(2)}** for ${boost.duration_minutes} minutes.`
+                    ? `Activated **${describeLootboxBoost(boost.bonus_type)} ×${boost.multiplier.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}** for ${boost.duration_minutes.toLocaleString("en-US", { maximumFractionDigits: 2 })} minutes.`
                     : "You do not own that boost.");
             }
         } catch (error) {

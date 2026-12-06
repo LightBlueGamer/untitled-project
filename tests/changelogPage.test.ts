@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
 import express from "express";
 import { expect, test, vi } from "vitest";
-import { changelogPages } from "../src/changelogPages.js";
+import { changelogPages } from "../src/web/changelogPages.js";
 
 async function withChangelog(root: string, run: (url: string) => Promise<void>) {
     const app = express();

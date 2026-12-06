@@ -1,11 +1,11 @@
 import { randomInt } from "node:crypto";
 import { Router, type RequestHandler } from "express";
-import { isDeveloper, loadSession } from "../auth.js";
-import { getCache, getPool } from "../database.js";
+import { isDeveloper, loadSession } from "../web/auth.js";
+import { getCache, getPool } from "../core/database.js";
 import Player from "../classes/Player.js";
 import lobbiesRouter from "./lobbies.js";
-import { debugLog, isCasinoViewEnabled } from "../debugSettings.js";
-import { blackjackAdvice, blackjackHandValue } from "../blackjackAdvice.js";
+import { debugLog, isCasinoViewEnabled } from "../web/debugSettings.js";
+import { blackjackAdvice, blackjackHandValue } from "../game/casino/blackjackAdvice.js";
 import houseLearnsRouter from "./houseLearns.js";
 
 const PLINKO_MIN_ROWS = 8;

@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
-import * as house from "../src/houseLearnsGame.js";
-import { decidePokerBot, type PokerBotSituation } from "../src/pokerBot.js";
-import type { Observation } from "../src/houseLearnsLearning.js";
-import type { PokerCard } from "../src/pokerHands.js";
+import * as house from "../src/game/casino/houseLearnsGame.js";
+import { decidePokerBot, type PokerBotSituation } from "../src/game/casino/pokerBot.js";
+import type { Observation } from "../src/game/casino/houseLearnsLearning.js";
+import type { PokerCard } from "../src/game/casino/pokerHands.js";
 
 const cards = (text: string): PokerCard[] => text.split(" ").map(card => ({
     rank: card.slice(0, -1), suit: card.slice(-1),

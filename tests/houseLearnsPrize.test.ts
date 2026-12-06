@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { housePoolPrize, MAX_HOUSE_WAGER } from "../src/houseLearnsPrize.js";
+import { housePoolPrize, MAX_HOUSE_WAGER } from "../src/game/casino/houseLearnsPrize.js";
 
 describe("House Learns pool shares", () => {
     test.each([

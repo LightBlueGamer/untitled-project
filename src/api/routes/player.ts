@@ -1,10 +1,10 @@
 import { json, Router } from 'express'
 import Player from '../../classes/Player.js'
-import { loadSession } from '../../auth.js'
-import { getPool } from '../../database.js'
-import { getDiscordProfile } from '../../discordProfile.js'
-import { profileNameEvents } from '../../profileNameEvents.js'
-import { getVoteStatus } from '../../voteStorage.js'
+import { loadSession } from '../../web/auth.js'
+import { getPool } from '../../core/database.js'
+import { getDiscordProfile } from '../../web/discordProfile.js'
+import { profileNameEvents } from '../../web/profileNameEvents.js'
+import { getVoteStatus } from '../../game/players/voteStorage.js'
 import { currentVoteStreak, voteMilestoneReward, voteMilestones, voteStreakRewards } from '../../resources/votes.js'
 
 const router = Router()
@@ -13,9 +13,13 @@ async function voteProfile(playerId: string) {
     try {
         const status = await getVoteStatus(playerId)
         const totalVotes = status?.total_votes ?? 0
+        const boost = status?.boost_active && status.boost_expires_at
+            ? { multiplier: status.boost_multiplier, expiresAt: status.boost_expires_at }
+            : null
         return {
             streak: currentVoteStreak(status),
             totalVotes,
+            boost,
             milestones: voteMilestones.map(votes => ({ votes, reached: totalVotes >= votes })),
             milestoneReward: voteMilestoneReward,
             streakRewards: voteStreakRewards(),
@@ -99,8 +103,10 @@ router.get('/:id', async (request, response) => {
         }
 
         const [discord, votes] = await Promise.all([getDiscordProfile(player.id), voteProfile(player.id)])
+        const profileBonuses = player.getProfileBonuses(votes?.boost?.multiplier)
         response.setHeader('Cache-Control', 'no-store')
-        response.json({ ...player.toJSON(), requiredXP: player.xpForNextLevel(player.level), profileBonuses: player.profileBonuses, discord, votes })
+        response.json({ ...player.toJSON(), requiredXP: player.xpForNextLevel(player.level),
+            profileBonuses: votes ? profileBonuses : { ...profileBonuses, messageRewards: null }, discord, votes })
     } catch (error) {
         console.error('Failed to fetch player data:', error)
         response.status(500).json({ error: 'Failed to fetch player data' })

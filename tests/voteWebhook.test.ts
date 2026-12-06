@@ -5,7 +5,7 @@ import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 const storage = vi.hoisted(() => ({ recordVote: vi.fn() }));
-vi.mock("../src/voteStorage.js", () => storage);
+vi.mock("../src/game/players/voteStorage.js", () => storage);
 import votesRouter from "../src/api/votes.js";
 
 describe("Top.gg webhook", () => {
@@ -64,7 +64,7 @@ describe("Top.gg webhook", () => {
         });
         expect(post).toHaveBeenNthCalledWith(1, "/users/@me/channels", { body: { recipient_id: "789" } });
         expect(post).toHaveBeenNthCalledWith(2, "/channels/987/messages", { body: {
-            content: `Thanks for voting on Top.gg! You earned **${crates}** and **${boost} XP** from rewarded chat messages and scavenging, plus **${boost} cash** from rewarded chat messages for **${durationMinutes} minutes**.\n`
+            content: `Thanks for voting on Top.gg! You earned **${crates}** and **${boost} XP** from rewarded chat messages, scavenging, and XP items, plus **${boost} cash** from rewarded chat messages for **${durationMinutes} minutes**.\n`
                 + `Use \`/lootbox open\` to open ${pronoun}. Vote again tomorrow for more rewards: <https://top.gg/bot/456/vote>`,
             nonce: "123", enforce_nonce: true,
         } });

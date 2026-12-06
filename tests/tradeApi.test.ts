@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 
-vi.mock("../src/auth.js", () => ({ loadSession: vi.fn(async (cookie?: string) => cookie ? { id: "alice" } : null) }));
-vi.mock("../src/auctionStorage.js", () => ({ auctionInventory: vi.fn(async () => []) }));
-vi.mock("../src/companionDuelStorage.js", () => ({ searchDuelPlayers: vi.fn(async () => []) }));
-vi.mock("../src/tradeStorage.js", () => {
+vi.mock("../src/web/auth.js", () => ({ loadSession: vi.fn(async (cookie?: string) => cookie ? { id: "alice" } : null) }));
+vi.mock("../src/game/economy/auctionStorage.js", () => ({ auctionInventory: vi.fn(async () => []) }));
+vi.mock("../src/game/companions/companionDuelStorage.js", () => ({ searchDuelPlayers: vi.fn(async () => []) }));
+vi.mock("../src/game/economy/tradeStorage.js", () => {
     class TradeError extends Error { constructor(message: string, public readonly status = 400) { super(message); } }
     return {
         TradeError, listTrades: vi.fn(async () => ({ trades: [], claims: [] })),
@@ -18,7 +18,7 @@ vi.mock("../src/tradeStorage.js", () => {
 });
 
 import router from "../src/api/routes/trades.js";
-import { addTradeAsset, confirmTrade, getTrade } from "../src/tradeStorage.js";
+import { addTradeAsset, confirmTrade, getTrade } from "../src/game/economy/tradeStorage.js";
 
 const id = "52e5e2e8-47d1-445a-8c34-d6422595e675";
 let server: Server;

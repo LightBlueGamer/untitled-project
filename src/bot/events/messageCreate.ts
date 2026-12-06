@@ -4,14 +4,14 @@ import {
 } from "discord.js";
 import Player, { PlayerConflictError, type MessageRewardResult } from "../../classes/Player.js";
 import { handleEncounterMessage } from "../companionEncounters.js";
-import { debugLog, isDebugEnabled } from "../../debugSettings.js";
+import { debugLog, isDebugEnabled } from "../../web/debugSettings.js";
 import { announceLevelUp, levelUpMessage } from "../levelUp.js";
-import { awardGuildMessageXp } from "../../guildLevelStorage.js";
-import { getLootboxBonuses, savePlayerWithLootbox } from "../../lootboxStorage.js";
+import { awardGuildMessageXp } from "../../game/guilds/guildLevelStorage.js";
+import { getLootboxBonuses, savePlayerWithLootbox } from "../../game/items/lootboxStorage.js";
 import { lootboxDropChance, rollLootboxRarity } from "../../resources/lootboxes.js";
 import { type Rarity } from "../../resources/rarities.js";
 import { playerMention } from "../playerName.js";
-import { getVoteMultiplier } from "../../voteStorage.js";
+import { getVoteMultiplier } from "../../game/players/voteStorage.js";
 
 const cd = new Set();
 

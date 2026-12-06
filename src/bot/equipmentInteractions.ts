@@ -1,7 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, type ButtonInteraction } from "discord.js";
 import Player from "../classes/Player.js";
-import { equipCompanion } from "../companionStorage.js";
-import { equipPlayerTool, getPlayerScavengeState } from "../itemStorage.js";
+import { equipCompanion } from "../game/companions/companionStorage.js";
+import { equipPlayerTool, getPlayerScavengeState } from "../game/items/itemStorage.js";
 import { getCompanion } from "../resources/companions.js";
 import { tools } from "../resources/items.js";
 

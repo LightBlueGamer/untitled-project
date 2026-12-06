@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { MessageFlags, PermissionFlagsBits, type ChatInputCommandInteraction } from "discord.js";
 
 const mocks = vi.hoisted(() => ({ set: vi.fn(), enabled: vi.fn() }));
-vi.mock("../src/debugSettings.js", () => ({
+vi.mock("../src/web/debugSettings.js", () => ({
     setDebugSetting: mocks.set, isDebugEnabled: mocks.enabled, debugTopics: ["chance", "rewards", "gambling", "lootboxes", "reward_dm"],
 }));
 import command from "../src/bot/commands/debug.js";

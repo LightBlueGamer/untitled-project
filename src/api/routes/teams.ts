@@ -1,7 +1,7 @@
 import { json, Router } from "express";
-import { loadSession } from "../../auth.js";
+import { loadSession } from "../../web/auth.js";
 import Player from "../../classes/Player.js";
-import { changeCompanionTeam, describeCompanionTeam, getIndividualCompanionTeam, teamCapacity } from "../../teamStorage.js";
+import { changeCompanionTeam, describeCompanionTeam, getIndividualCompanionTeam, teamCapacity } from "../../game/companions/teamStorage.js";
 import { companionImageUrl } from "../../resources/companionImages.js";
 
 const router = Router();

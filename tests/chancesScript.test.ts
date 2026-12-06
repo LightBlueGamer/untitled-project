@@ -3,10 +3,10 @@ import { describe, expect, test, vi } from "vitest";
 import { companionSelectionWeights, companions } from "../src/resources/companions.js";
 import { items } from "../src/resources/items.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
 
 import Player from "../src/classes/Player.js";
-import { calculateScavengeWeights, scavengeOdds } from "../src/itemStorage.js";
+import { calculateScavengeWeights, scavengeOdds } from "../src/game/items/itemStorage.js";
 
 describe("chance list script", () => {
     test("prints all baseline encounter and scavenge odds without database configuration", () => {

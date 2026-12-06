@@ -7,8 +7,8 @@ const mocks = vi.hoisted(() => ({
     statements: [] as string[],
 }));
 
-vi.mock("../src/teamStorage.js", () => ({ getIndividualCompanionTeam: async () => [...mocks.team] }));
-vi.mock("../src/database.js", () => {
+vi.mock("../src/game/companions/teamStorage.js", () => ({ getIndividualCompanionTeam: async () => [...mocks.team] }));
+vi.mock("../src/core/database.js", () => {
     const query = async (sql: string, params: unknown[] = []) => {
         mocks.statements.push(sql);
         if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [], rowCount: 0 };
@@ -34,7 +34,7 @@ vi.mock("../src/database.js", () => {
     return { getPool: () => ({ query, connect: async () => ({ query, release() {} }) }) };
 });
 
-import { getBattle, startBattle, updateBattle } from "../src/companionBattleStorage.js";
+import { getBattle, startBattle, updateBattle } from "../src/game/companions/companionBattleStorage.js";
 
 beforeEach(() => {
     mocks.row = null;

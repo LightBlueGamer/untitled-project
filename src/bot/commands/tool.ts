@@ -1,6 +1,6 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
-import { equipPlayerTool, getPlayerScavengeState, unequipPlayerTool } from "../../itemStorage.js";
+import { equipPlayerTool, getPlayerScavengeState, unequipPlayerTool } from "../../game/items/itemStorage.js";
 import { tools } from "../../resources/items.js";
 import { replacementPrompt } from "../equipmentInteractions.js";
 

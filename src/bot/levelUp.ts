@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Guild, type MessageCreateOptions } from "discord.js";
 import type { ExperienceResult } from "../classes/Player.js";
-import { getGuildLevelSettings } from "../guildLevelStorage.js";
+import { getGuildLevelSettings } from "../game/guilds/guildLevelStorage.js";
 import { websiteUrl } from "./website.js";
 import { playerMention } from "./playerName.js";
 
@@ -25,7 +25,7 @@ export function levelUpMessage(mention: string, result: ExperienceResult) {
 export function expireLevelUpMessage(deleteMessage: () => Promise<unknown>): void {
     setTimeout(() => {
         void deleteMessage().catch((error: unknown) => console.error("Failed to delete level-up message:", error));
-    }, 30_000);
+    }, 120_000);
 }
 
 export async function announceLevelUp(

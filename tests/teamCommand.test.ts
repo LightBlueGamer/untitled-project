@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { AutocompleteInteraction, ChatInputCommandInteraction } from "discord.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-vi.mock("../src/teamStorage.js", async importOriginal => ({
-    ...await importOriginal<typeof import("../src/teamStorage.js")>(),
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/companions/teamStorage.js", async importOriginal => ({
+    ...await importOriginal<typeof import("../src/game/companions/teamStorage.js")>(),
     getCompanionTeam: vi.fn(),
     getIndividualCompanionTeam: vi.fn(),
     changeCompanionTeam: vi.fn(),
 }));
 
 import Player from "../src/classes/Player.js";
-import { changeCompanionTeam, getCompanionTeam, getIndividualCompanionTeam } from "../src/teamStorage.js";
+import { changeCompanionTeam, getCompanionTeam, getIndividualCompanionTeam } from "../src/game/companions/teamStorage.js";
 import command from "../src/bot/commands/team.js";
 import autocomplete from "../src/bot/events/autoCompleteInteraction.js";
 import * as companionImages from "../src/bot/companionImages.js";

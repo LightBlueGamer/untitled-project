@@ -3,7 +3,7 @@ import pg from "pg";
 import type { Client } from "discord.js";
 
 const mocks = vi.hoisted(() => ({ pool: null as pg.Pool | null }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => {
         if (!mocks.pool) throw new Error("Test database is not initialized");
         return mocks.pool;
@@ -26,12 +26,17 @@ import {
     loseCompanion,
     obtainCompanion,
     saveCompanionChannelState,
-} from "../src/companionStorage.js";
+} from "../src/game/companions/companionStorage.js";
 import Player, { PlayerConflictError } from "../src/classes/Player.js";
 import { getPrestigeBuff } from "../src/resources/functions.js";
-import { consumePlayerItem, equipPlayerTool, getPlayerItemBonuses, getPlayerScavengeState, initializeItemStorage, sellPlayerItem, sellPlayerItems, unequipPlayerTool } from "../src/itemStorage.js";
-import { initializeAuctionStorage } from "../src/auctionStorage.js";
-import { initializeCompanionInstances } from "../src/companionInstances.js";
+import { consumePlayerItem, equipPlayerTool, getPlayerItemBonuses, getPlayerScavengeState, initializeItemStorage, sellPlayerItem, sellPlayerItems, unequipPlayerTool } from "../src/game/items/itemStorage.js";
+import { initializeAuctionStorage } from "../src/game/economy/auctionStorage.js";
+import { initializeCompanionInstances } from "../src/game/companions/companionInstances.js";
+import { useLootboxBoost } from "../src/game/items/lootboxStorage.js";
+import { initializeVoteStorage } from "../src/game/players/voteStorage.js";
+import { initializeAssetHighlights } from "../src/game/players/assetHighlights.js";
+import { initializeBaseStorage } from "../src/game/base/baseStorage.js";
+import { initializeTradeStorage } from "../src/game/economy/tradeStorage.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const integration = databaseUrl ? describe : describe.skip;
@@ -45,11 +50,15 @@ integration("companion storage with PostgreSQL", () => {
         await admin.query(`CREATE SCHEMA ${schema}`);
         mocks.pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
         await mocks.pool.query("CREATE TABLE players (id TEXT PRIMARY KEY, data JSONB NOT NULL)");
+        await initializeAssetHighlights();
         await initializeCompanionStorage();
         await initializeCompanionStorage();
         await initializeItemStorage();
         await initializeAuctionStorage();
         await initializeCompanionInstances();
+        await initializeBaseStorage();
+        await initializeTradeStorage();
+        await initializeVoteStorage();
         await mocks.pool.query(`INSERT INTO players (id, data) VALUES ('player-a', '{}'), ('player-b', '{}')`);
     });
 
@@ -358,7 +367,7 @@ integration("companion storage with PostgreSQL", () => {
             expect(await getPlayerItemBonuses("bulk-use-race")).toEqual([]);
         } else {
             expect(sale).toEqual({ status: "unowned", key: "wild_berries", owned: 0 });
-            expect(used).toBe("used");
+            expect(used).toMatchObject({ status: "used" });
             expect((await getPlayerScavengeState("bulk-use-race")).equippedTools).toEqual(["iron_pick"]);
             expect(await getPlayerItemBonuses("bulk-use-race")).toMatchObject([{ type: "scavengeRarity", multiplier: 1.05 }]);
         }
@@ -367,17 +376,94 @@ integration("companion storage with PostgreSQL", () => {
     test("using overlapping consumables stacks chance bonuses additively and rarity bonuses multiplicatively", async () => {
         await mocks.pool!.query(`INSERT INTO players (id, data) VALUES ('use-stack', '{}')`);
         await mocks.pool!.query("INSERT INTO player_items VALUES ($1, $2, 3), ($1, $3, 2)", ["use-stack", "trail_rations", "wild_berries"]);
-        expect(await consumePlayerItem("use-stack", "trail_rations")).toBe("used");
-        expect(await consumePlayerItem("use-stack", "trail_rations")).toBe("used");
-        expect(await consumePlayerItem("use-stack", "wild_berries")).toBe("used");
-        expect(await consumePlayerItem("use-stack", "wild_berries")).toBe("used");
+        expect(await consumePlayerItem("use-stack", "trail_rations")).toMatchObject({ status: "used" });
+        expect(await consumePlayerItem("use-stack", "trail_rations")).toMatchObject({ status: "used" });
+        expect(await consumePlayerItem("use-stack", "wild_berries")).toMatchObject({ status: "used" });
+        expect(await consumePlayerItem("use-stack", "wild_berries")).toMatchObject({ status: "used" });
         const bonuses = await getPlayerItemBonuses("use-stack");
         expect(bonuses.find(bonus => bonus.type === "extraFindChance")?.multiplier).toBeCloseTo(0.10);
         expect(bonuses.find(bonus => bonus.type === "scavengeRarity")?.multiplier).toBeCloseTo(1.05 * 1.05);
         await mocks.pool!.query("UPDATE player_item_bonuses SET expires_at = now() - interval '1 minute' WHERE player_id = $1 AND bonus_type = 'extraFindChance'", ["use-stack"]);
-        expect(await consumePlayerItem("use-stack", "trail_rations")).toBe("used");
+        expect(await consumePlayerItem("use-stack", "trail_rations")).toMatchObject({ status: "used" });
         expect((await getPlayerItemBonuses("use-stack")).find(bonus => bonus.type === "extraFindChance")?.multiplier).toBeCloseTo(0.05);
         expect(await consumePlayerItem("use-stack", "trail_rations")).toBe("unowned");
+    });
+
+    test("boost skills apply at activation without changing existing bonuses", async () => {
+        const id = "boost-skills";
+        await mocks.pool!.query("INSERT INTO players (id, data) VALUES ($1, '{}')", [id]);
+        await mocks.pool!.query("INSERT INTO player_items VALUES ($1, 'trail_rations', 2), ($1, 'wild_berries', 1)", [id]);
+        const boosts = await mocks.pool!.query<{ id: string }>(
+            "INSERT INTO player_lootbox_boosts (player_id, bonus_type, multiplier, duration_minutes) VALUES ($1, 'lootboxFind', 1.2, 30), ($1, 'lootboxFind', 1.2, 30) RETURNING id::text",
+            [id],
+        );
+        expect(await consumePlayerItem(id, "trail_rations")).toMatchObject({ status: "used", bonus: { multiplier: 0.05, durationMinutes: 25 } });
+        const before = await mocks.pool!.query<{ multiplier: number; expires: number }>(
+            "SELECT multiplier, extract(epoch FROM expires_at)::float8 AS expires FROM player_item_bonuses WHERE player_id=$1 AND bonus_type='extraFindChance'", [id],
+        );
+        await mocks.pool!.query("UPDATE players SET data = $2::jsonb WHERE id = $1", [id, JSON.stringify({ skills: ["boost_duration_1", "boost_power_1"] })]);
+        const unchanged = await mocks.pool!.query<{ multiplier: number; expires: number }>(
+            "SELECT multiplier, extract(epoch FROM expires_at)::float8 AS expires FROM player_item_bonuses WHERE player_id=$1 AND bonus_type='extraFindChance'", [id],
+        );
+        expect(unchanged.rows).toEqual(before.rows);
+        const chance = await consumePlayerItem(id, "trail_rations");
+        expect(chance).toMatchObject({ status: "used", bonus: { durationMinutes: 31.25 } });
+        if (typeof chance === "string" || chance.status !== "used") throw new Error("Expected used consumable");
+        expect(chance.bonus.multiplier).toBeCloseTo(0.06);
+        const stacked = await mocks.pool!.query<{ multiplier: number; expires: number }>(
+            "SELECT multiplier, extract(epoch FROM expires_at)::float8 AS expires FROM player_item_bonuses WHERE player_id=$1 AND bonus_type='extraFindChance'", [id],
+        );
+        expect(stacked.rows[0].multiplier).toBeCloseTo(0.11);
+        expect(stacked.rows[0].expires - before.rows[0].expires).toBeCloseTo(31.25 * 60, 2);
+        const rarity = await consumePlayerItem(id, "wild_berries");
+        if (typeof rarity === "string" || rarity.status !== "used") throw new Error("Expected used consumable");
+        expect(rarity.bonus.multiplier).toBeCloseTo(1.06);
+        expect(rarity.bonus.durationMinutes).toBe(25);
+        const first = await useLootboxBoost(id, boosts.rows[0].id);
+        expect(first?.multiplier).toBeCloseTo(1.24);
+        expect(first?.duration_minutes).toBe(37.5);
+        const second = await useLootboxBoost(id, boosts.rows[1].id);
+        expect(second?.multiplier).toBeCloseTo(1.24);
+        const active = (await getPlayerItemBonuses(id)).find(bonus => bonus.type === "lootboxFind");
+        expect(active?.multiplier).toBeCloseTo(1.24 ** 2);
+    });
+
+    test("XP consumables calculate from locked current progress, award level-ups, and cannot be double-used", async () => {
+        const id = "xp-tomes";
+        await mocks.pool!.query("INSERT INTO players (id, data) VALUES ($1, $2::jsonb)", [id, JSON.stringify({
+            level: 1, experience: 40, totalExperience: 40,
+        })]);
+        await mocks.pool!.query(
+            "INSERT INTO player_items VALUES ($1, 'current_xp_tome_eternal', 2), ($1, 'required_xp_tome_eternal', 1), ($1, 'flat_xp_tome_common', 1)", [id],
+        );
+        const required = await consumePlayerItem(id, "required_xp_tome_eternal");
+        expect(required).toMatchObject({ status: "xp", experienceAwarded: 18 });
+        const first = await consumePlayerItem(id, "current_xp_tome_eternal");
+        expect(first).toMatchObject({ status: "xp", experienceAwarded: 29 });
+        const second = await consumePlayerItem(id, "current_xp_tome_eternal");
+        expect(second).toMatchObject({ status: "xp", experienceAwarded: 43, progression: { currentLevel: 2, skillPointsGained: 1 } });
+        const uses = await Promise.all([
+            consumePlayerItem(id, "flat_xp_tome_common"), consumePlayerItem(id, "flat_xp_tome_common"),
+        ]);
+        expect(uses.filter(result => result === "unowned")).toHaveLength(1);
+        expect(uses.filter(result => typeof result !== "string" && result.status === "xp")).toHaveLength(1);
+        const player = await Player.findById(id);
+        expect(player).toMatchObject({ level: 2, experience: 65, skillPoints: 1 });
+        expect(player?.toJSON().totalExperience).toBe(155);
+    });
+
+    test("XP consumables apply standard XP and vote bonuses to the minimum base reward", async () => {
+        const id = "xp-tome-bonuses";
+        await mocks.pool!.query("INSERT INTO players (id, data) VALUES ($1, $2::jsonb)", [id, JSON.stringify({
+            skills: ["experience_gain_1", "scavenging_experience", "boost_power_1"],
+            prestigeExperienceFlat: 3, experienceMultiplier: 2,
+        })]);
+        await mocks.pool!.query("INSERT INTO player_items VALUES ($1, 'current_xp_tome_common', 1)", [id]);
+        await mocks.pool!.query(
+            "INSERT INTO player_votes (player_id, boost_multiplier, boost_expires_at) VALUES ($1, 1.5, now() + interval '1 hour')", [id],
+        );
+        expect(await consumePlayerItem(id, "current_xp_tome_common")).toMatchObject({ status: "xp", experienceAwarded: 42 });
+        expect((await Player.findById(id))?.experience).toBe(42);
     });
 
     test("losing an equipped species removes only that species and stale reward saves conflict", async () => {

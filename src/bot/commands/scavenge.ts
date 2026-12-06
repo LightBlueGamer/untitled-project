@@ -1,6 +1,6 @@
-import { EmbedBuilder, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
+import { AttachmentBuilder, EmbedBuilder, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
-import { scavengeForPlayer, type ScavengeResult } from "../../itemStorage.js";
+import { scavengeForPlayer, type ScavengeResult } from "../../game/items/itemStorage.js";
 import { tools } from "../../resources/items.js";
 import { announceLevelUp, levelUpMessage } from "../levelUp.js";
 import { websiteUrl } from "../website.js";
@@ -32,7 +32,8 @@ export default {
             return;
         }
         if (result.status === "cooldown") {
-            await interaction.editReply(`You are still recovering from your last search. Try again in ${formatRemaining(result.remainingMs)}.`);
+            const readyAt = Math.ceil(new Date(result.nextScavengeAt).getTime() / 1000);
+            await interaction.editReply(`You are still recovering from your last search. Try again <t:${readyAt}:R>.`);
             return;
         }
         if (result.status === "full") {
@@ -41,18 +42,25 @@ export default {
         }
         try {
             const equipped = result.equippedTools.map(key => tools[key]?.name).filter(Boolean);
-            const itemUrl = websiteUrl(`/item?key=${encodeURIComponent(result.key)}`);
+            const lines = result.finds.map(find => {
+                const itemUrl = websiteUrl(`/item?key=${encodeURIComponent(find.key)}`);
+                const value = find.autoSale?.status === "sold" ? find.autoSale.proceeds / find.quantity : find.price;
+                const sale = find.autoSale?.status === "sold" ? ` · Auto-sold for $${find.autoSale.proceeds.toLocaleString()}`
+                    : find.autoSale?.status === "protected" ? " · Auto-sell skipped: protected"
+                    : find.autoSale?.status === "protection-unavailable" ? " · Auto-sell skipped: pinned recipe unavailable" : "";
+                return `${find.pinnedIngredient ? "⭐ " : ""}[${find.item.name}](${itemUrl}) ×${find.quantity} (${find.item.rarity} ${find.item.category}) · $${value.toLocaleString()} each · 1/${Math.round(find.odds).toLocaleString()} per roll${sale}`;
+            });
+            const description = `${playerMention(result.progression.player.name, String(interaction.user))} found:\n${lines.join("\n")}${result.finds.some(find => find.pinnedIngredient) ? "\n⭐ Needed for a pinned recipe." : ""}`;
             const embed = new EmbedBuilder()
                 .setTitle("Scavenging results")
-                .setDescription(`${playerMention(result.progression.player.name, String(interaction.user))} found ${result.pinnedIngredient ? "⭐ " : ""}[${result.item.name}](${itemUrl}) ×${result.quantity}!${result.pinnedIngredient ? "\n⭐ Needed for a pinned recipe." : ""}`)
+                .setDescription(description.length <= 4096 ? description : `${playerMention(result.progression.player.name, String(interaction.user))} found ${result.finds.reduce((sum, find) => sum + find.quantity, 0)} items. See the attached results.`)
                 .addFields(
-                    { name: "Item", value: `${result.item.rarity} ${result.item.category}`, inline: true },
-                    { name: "Value", value: `$${result.item.price.toLocaleString()} each`, inline: true },
-                    { name: "Chance", value: `Approximately 1/${Math.round(result.odds).toLocaleString()} per search`, inline: true },
                     { name: "Experience earned", value: `${result.experienceAwarded.toLocaleString()} XP`, inline: true },
                 );
             if (equipped.length) embed.addFields({ name: "Tools used", value: equipped.join(", ") });
-            await interaction.editReply({ embeds: [embed] });
+            const files = description.length > 4096
+                ? [new AttachmentBuilder(Buffer.from(description, "utf8"), { name: "scavenging-results.txt" })] : [];
+            await interaction.editReply({ embeds: [embed], files });
         } catch (error) {
             console.error("Failed to display saved scavenging result:", error);
             await interaction.editReply("Your scavenging rewards were saved, but the result could not be displayed.");

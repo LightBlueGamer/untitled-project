@@ -4,8 +4,8 @@ import { getHumanMemberIds, publishWebsiteDiscordStats } from "../siteStats.js";
 import { startDiscordDuelUpdates } from "../companionDuels.js";
 import { startGuildRewardWorker } from "../guildRewardWorker.js";
 import { startDiscordTradeUpdates } from "../tradeUpdates.js";
-import { getCache } from "../../database.js";
-import { botHeartbeatKey } from "../../adminStatus.js";
+import { getCache } from "../../core/database.js";
+import { botHeartbeatKey } from "../../admin/adminStatus.js";
 
 export default {
     name: "clientReady",

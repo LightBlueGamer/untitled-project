@@ -2,9 +2,11 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/players/voteStorage.js", () => ({ getVoteStatus: vi.fn().mockResolvedValue(null) }));
 import Player from "../src/classes/Player.js";
 import router from "../src/api/routes/player.js";
+import { getVoteStatus } from "../src/game/players/voteStorage.js";
 
 let server: Server;
 let url: string;
@@ -93,6 +95,58 @@ describe("player profile XP", () => {
             experience: { reward: { min: 15, max: 40 }, bonus: { min: 0, max: 0 }, additiveBonus: { min: 0, max: 0 } },
             balance: { reward: { min: 50, max: 150 }, bonus: { min: 0, max: 0 }, additiveBonus: { min: 0, max: 0 } },
         });
+    });
+
+    test("includes an active vote boost before rounding every regular reward", async () => {
+        const player = new Player("Test", "1", {
+            prestigeExperienceFlat: 3, prestigeBalanceFlat: 10, experienceMultiplier: 1.2, balanceMultiplier: 1.1,
+            skills: ["experience_gain_1", "experience_multiplier_1", "extra_income", "money_multiplier_1"],
+            equippedCompanions: ["sparkit", "coinling"],
+        });
+        const expiresAt = new Date(Date.now() + 60_000);
+        vi.mocked(getVoteStatus).mockResolvedValueOnce({
+            total_votes: 10, streak: 10, last_vote_at: new Date(),
+            boost_multiplier: 1.12, boost_expires_at: expiresAt, boost_active: true,
+        });
+        vi.spyOn(Player, "findById").mockResolvedValue(player);
+        const response = await fetch(`${url}/1`);
+        const { votes, profileBonuses } = await response.json();
+        expect(votes.boost).toEqual({ multiplier: 1.12, expiresAt: expiresAt.toISOString() });
+        expect(profileBonuses.messageRewards.experience.multiplier).toBeCloseTo(player.profileBonuses.messageRewards.experience.multiplier * 1.12);
+        expect(profileBonuses.messageRewards.balance.multiplier).toBeCloseTo(player.profileBonuses.messageRewards.balance.multiplier * 1.12);
+        const xp: number[] = [], money: number[] = [];
+        for (let base = 15; base <= 40; base++) {
+            xp.push(new Player("Test", "1", player.toJSON()).assignRandomExperienceAndBalance(
+                key => key === "baseExperience" ? (base - 15 + 0.5) / 26 : 0, 1.12,
+            ).experienceAwarded);
+        }
+        for (let base = 50; base <= 150; base++) {
+            money.push(new Player("Test", "1", player.toJSON()).assignRandomExperienceAndBalance(
+                key => key === "baseBalance" ? (base - 50 + 0.5) / 101 : 0, 1.12,
+            ).balanceAwarded);
+        }
+        expect(profileBonuses.messageRewards.experience.reward).toEqual({ min: Math.min(...xp), max: Math.max(...xp) });
+        expect(profileBonuses.messageRewards.balance.reward).toEqual({ min: Math.min(...money), max: Math.max(...money) });
+        vi.restoreAllMocks();
+    });
+
+    test("excludes expired vote boosts and reports unavailable vote data", async () => {
+        const player = new Player("Test", "1");
+        vi.spyOn(Player, "findById").mockResolvedValue(player);
+        vi.mocked(getVoteStatus).mockResolvedValueOnce({
+            total_votes: 1, streak: 1, last_vote_at: new Date(),
+            boost_multiplier: 1.5, boost_expires_at: new Date(Date.now() - 1), boost_active: false,
+        });
+        const expired = await (await fetch(`${url}/1`)).json();
+        expect(expired.votes.boost).toBeNull();
+        expect(expired.profileBonuses.messageRewards).toEqual(player.profileBonuses.messageRewards);
+        vi.mocked(getVoteStatus).mockRejectedValueOnce(new Error("vote database unavailable"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const unavailable = await (await fetch(`${url}/1`)).json();
+        expect(unavailable.votes).toBeNull();
+        expect(unavailable.profileBonuses.messageRewards).toBeNull();
+        expect(console.error).toHaveBeenCalled();
+        vi.restoreAllMocks();
     });
     test.each([1, 5, 20])("includes the current level's requirement at level %i", async level => {
         const player = new Player("Test", "1", { level, experience: 25 });

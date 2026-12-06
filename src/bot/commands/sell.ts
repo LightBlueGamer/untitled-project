@@ -1,6 +1,6 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
-import { sellPlayerItem } from "../../itemStorage.js";
+import { sellPlayerItem } from "../../game/items/itemStorage.js";
 
 export default {
     devMode: false,
@@ -20,7 +20,9 @@ export default {
             } else if (result.status === "unowned") {
                 await interaction.editReply(`You do not have enough of that item (you own ${result.owned}).`);
             } else if (result.status === "protected") {
-                await interaction.editReply("That item is protected because it is an ingredient in a pinned recipe. Change this in your profile settings.");
+                await interaction.editReply("That item is protected by your sale settings or because it is an ingredient in a pinned recipe. Change this in your profile settings.");
+            } else if (result.status === "price-changed") {
+                await interaction.editReply("That item price changed. Check its current value and try again.");
             } else if (result.status === "protection-unavailable") {
                 await interaction.editReply("A pinned recipe is no longer available. Unpin it or disable ingredient protection in your profile before selling.");
             } else {

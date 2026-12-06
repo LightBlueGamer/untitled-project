@@ -3,16 +3,16 @@ import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.AUCTION_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
-    let db: typeof import("../src/database.js");
-    let auctions: typeof import("../src/auctionStorage.js");
+    let db: typeof import("../src/core/database.js");
+    let auctions: typeof import("../src/game/economy/auctionStorage.js");
     let Player: typeof import("../src/classes/Player.js").default;
     const prefix = randomUUID();
     const ids = ["seller", "buyer", "other", "promoter"].map(role => `auction-test-${prefix}-${role}`);
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
         process.env.REDIS_URL = "redis://127.0.0.1:1";
-        db = await import("../src/database.js");
-        auctions = await import("../src/auctionStorage.js");
+        db = await import("../src/core/database.js");
+        auctions = await import("../src/game/economy/auctionStorage.js");
         Player = (await import("../src/classes/Player.js")).default;
         await db.initDatabase();
         for (const id of ids) await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$2::jsonb)", [id, JSON.stringify({ name: id, balance: 10000 })]);
@@ -78,9 +78,9 @@ describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
     });
 
     test("preserves item and companion circulation in escrow and after claim", async () => {
-        const { getItemCirculation } = await import("../src/itemStorage.js");
-        const { getCompanionCirculation } = await import("../src/companionStorage.js");
-        const { obtainCompanion } = await import("../src/companionStorage.js");
+        const { getItemCirculation } = await import("../src/game/items/itemStorage.js");
+        const { getCompanionCirculation } = await import("../src/game/companions/companionStorage.js");
+        const { obtainCompanion } = await import("../src/game/companions/companionStorage.js");
         await obtainCompanion(ids[0], "pebblepup");
         await db.pool.query("UPDATE players SET data=data || $2::jsonb WHERE id=$1", [ids[0], JSON.stringify({ equippedCompanions: ["pebblepup"], equippedCompanion: "pebblepup" })]);
         const itemsBefore = (await getItemCirculation()).get("wild_berries");
@@ -102,7 +102,7 @@ describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
     });
 
     test("scavenging uses the same item circulation before, during and after auction escrow", async () => {
-        const { getItemCirculation, calculateScavengeWeights, scavengeForPlayer, scavengeOdds } = await import("../src/itemStorage.js");
+        const { getItemCirculation, calculateScavengeWeights, scavengeForPlayer, scavengeOdds } = await import("../src/game/items/itemStorage.js");
         const { items } = await import("../src/resources/items.js");
         const hunter = `auction-test-${prefix}-hunter`;
         await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$2::jsonb)", [hunter, JSON.stringify({ name: hunter })]);
@@ -116,8 +116,8 @@ describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
             const result = await scavengeForPlayer(hunter, () => 0);
             expect(result.status).toBe("found");
             if (result.status !== "found") throw new Error("Expected scavenged item");
-            expect(result.key).toBe(candidates[0].key);
-            expect(result.odds).toBeCloseTo(expected!, 12);
+            expect(result.finds[0].key).toBe(candidates[0].key);
+            expect(result.finds[0].odds).toBeCloseTo(expected!, 12);
             await db.pool.query("DELETE FROM player_items WHERE player_id=$1", [hunter]);
             await db.pool.query("UPDATE player_scavenge_state SET next_scavenge_at=NULL WHERE player_id=$1", [hunter]);
         };

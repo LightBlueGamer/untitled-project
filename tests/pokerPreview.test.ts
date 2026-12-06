@@ -8,14 +8,14 @@ const mocks = vi.hoisted(() => ({
     invalidate: vi.fn(),
     names: [] as string[],
 }));
-vi.mock("../src/auth.js", async importOriginal => {
-    const actual = await importOriginal<typeof import("../src/auth.js")>();
+vi.mock("../src/web/auth.js", async importOriginal => {
+    const actual = await importOriginal<typeof import("../src/web/auth.js")>();
     return {
         ...actual,
         loadSession: async (cookie?: string) => cookie ? { id: cookie, username: cookie } : null,
     };
 });
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ query: mocks.query }),
     getCache: () => ({}),
 }));
@@ -27,7 +27,7 @@ vi.mock("../src/classes/Player.js", () => ({
 }));
 
 import casinoRouter from "../src/api/casino.js";
-import * as pokerBot from "../src/pokerBot.js";
+import * as pokerBot from "../src/game/casino/pokerBot.js";
 
 let server: Server;
 let url: string;

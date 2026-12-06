@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
     pool: null as pg.Pool | null,
     cache: null as ReturnType<typeof createClient> | null,
 }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => {
         if (!mocks.pool) throw new Error("Test database is not initialized");
         return mocks.pool;

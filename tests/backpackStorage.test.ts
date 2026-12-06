@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 const db = vi.hoisted(() => ({ connect: vi.fn(), query: vi.fn(), del: vi.fn() }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ connect: db.connect, query: db.query }),
     getCache: () => ({ del: db.del }),
 }));
 
-import { craftPlayerItem, getPlayerItemProfile, getPlayerScavengeState, initializeItemStorage, sellPlayerItem, sellPlayerItems } from "../src/itemStorage.js";
+import { craftPlayerItem, getPlayerItemProfile, getPlayerScavengeState, initializeItemStorage, sellPlayerItem, sellPlayerItems } from "../src/game/items/itemStorage.js";
 import { defaultPlayerData } from "../src/classes/Player.js";
 import { items } from "../src/resources/items.js";
 
@@ -14,10 +14,13 @@ afterEach(() => vi.resetAllMocks());
 
 function mockClient(options: {
     backpack?: string; inventory?: Record<string, number>; equipped?: boolean; failSave?: boolean;
+    circulation?: { item_key: string; quantity: string }[];
 } = {}) {
     const query = vi.fn(async (sql: string, values?: unknown[]) => {
         if (sql.includes("SELECT id FROM players")) return { rowCount: 1, rows: [{ id: "1" }] };
         if (sql.includes("SELECT pinned_recipes")) return { rows: [{ pinned_recipes: [], protect_items: false }] };
+        if (sql.includes("SELECT protected_items")) return { rows: [{ protected_items: [], protected_categories: [], protected_rarities: [] }] };
+        if (sql.includes("SELECT item_key, SUM(quantity)")) return { rows: options.circulation ?? [] };
         if (sql.includes("SELECT p.data")) return {
             rows: [{ data: { ...defaultPlayerData, name: "Test", balance: 100 }, companions: [] }],
         };
@@ -42,7 +45,7 @@ function mockClient(options: {
 describe("backpack crafting", () => {
     test("profile inventory reports equipped and unequipped tool effects, consumables, and items without effects", async () => {
         db.query.mockImplementation(async (sql: string) => {
-            if (sql.includes("FROM player_items")) return { rows: ["iron_pick", "moonlit_sieve", "wild_berries", "trail_rations", "fieldstone", "shoulder_bag", "retired"]
+            if (sql.includes("FROM player_items")) return { rows: ["iron_pick", "moonlit_sieve", "wild_berries", "trail_rations", "flat_xp_tome_common", "fieldstone", "shoulder_bag", "retired"]
                 .map(item_key => ({ item_key, quantity: 1 })) };
             if (sql.includes("FROM player_item_bonuses")) return { rows: [] };
             throw new Error(`Unexpected query: ${sql}`);
@@ -64,10 +67,12 @@ describe("backpack crafting", () => {
         expect(effect("moonlit_sieve")).toBe("When equipped: 1.6× chance weight for Rare and higher items.");
         expect(effect("wild_berries")).toBe("When used: Increases Rare-or-better item weights by 1.05× for 20 minutes.");
         expect(effect("trail_rations")).toBe("When used: Adds a 5% chance to find an extra item for 25 minutes.");
+        expect(effect("flat_xp_tome_common")).toBe("When used: Grants 25 base XP. Normal XP bonuses apply.");
         expect(effect("shoulder_bag")).toBe("When equipped: 20 inventory slots.");
         expect(effect("fieldstone")).toBeNull();
         expect(effect("retired")).toBeNull();
         expect(profile.items.find(item => item.key === "wild_berries")?.usable).toBe(true);
+        expect(profile.items.find(item => item.key === "flat_xp_tome_common")?.usable).toBe(true);
         expect(profile.items.find(item => item.key === "fieldstone")?.usable).toBe(false);
     });
 
@@ -87,6 +92,7 @@ describe("backpack crafting", () => {
         expect(client.query).toHaveBeenCalledWith(
             "UPDATE player_scavenge_state SET backpack_key = $2 WHERE player_id = $1", ["1", "shoulder_bag"],
         );
+        expect(client.query).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO asset_acquisitions"), ["item", "shoulder_bag", "1"]);
         expect(client.query.mock.calls.some(call => call[0].includes("INSERT INTO player_items"))).toBe(false);
         expect(client.query.mock.calls.filter(call => call[0].includes("DELETE FROM player_items"))).toHaveLength(2);
         expect(client.query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
@@ -110,6 +116,7 @@ describe("selling items", () => {
         expect(await sellPlayerItems("1", selection)).toEqual({ status: "unowned", key: "wild_berries", owned: 2 });
         expect(client.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
         expect(client.query.mock.calls.some(call => call[0].includes("DELETE FROM player_items"))).toBe(false);
+        expect(client.query.mock.calls.some(call => call[0].includes("INSERT INTO bot_shop_resale_stock"))).toBe(false);
         expect(await sellPlayerItems("1", [{ item: "iron_pick", quantity: 1 }, { item: "iron_pick", quantity: 1 }])).toEqual({ status: "invalid" });
     });
 
@@ -121,6 +128,8 @@ describe("selling items", () => {
         ] });
         const save = client.query.mock.calls.find(call => call[0].includes("INSERT INTO players"));
         expect(JSON.parse(String(save?.[1]?.[1])).balance).toBe(100 + items.iron_pick.price + 8);
+        expect(client.query.mock.calls.filter(call => call[0].includes("INSERT INTO bot_shop_resale_stock"))
+            .map(call => call[1])).toEqual([["iron_pick", 1], ["wild_berries", 2]]);
         expect(client.query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
     });
 
@@ -132,6 +141,15 @@ describe("selling items", () => {
         expect(JSON.parse(String(save?.[1]?.[1])).balance).toBe(100 + items.iron_pick.price);
         expect(client.query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
         expect(db.del).toHaveBeenCalledWith("player:1");
+    });
+
+    test("rejects a stale sale quote without changing inventory or balance", async () => {
+        const client = mockClient({ inventory: { wild_berries: 2 }, circulation: [
+            { item_key: "wild_berries", quantity: "2" }, { item_key: "fieldstone", quantity: "1000000000" },
+        ] });
+        expect(await sellPlayerItem("1", "wild_berries", 1, 4)).toEqual({ status: "price-changed" });
+        expect(client.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+        expect(client.query.mock.calls.some(call => call[0].includes("INSERT INTO bot_shop_resale_stock"))).toBe(false);
     });
 
     test("partial sales retain equipped tools", async () => {

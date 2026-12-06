@@ -2,14 +2,14 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 
-vi.mock("../src/auth.js", () => ({ loadSession: vi.fn(async (cookie?: string) => cookie ? { id: "alice" } : null) }));
-vi.mock("../src/baseStorage.js", () => {
+vi.mock("../src/web/auth.js", () => ({ loadSession: vi.fn(async (cookie?: string) => cookie ? { id: "alice" } : null) }));
+vi.mock("../src/game/base/baseStorage.js", () => {
     class BaseError extends Error { constructor(message: string, public readonly status = 400) { super(message); } }
-    return { BaseError, getBase: vi.fn(async () => ({ base: {} })), transferBase: vi.fn(async () => {}), changeBaseBuilding: vi.fn(async () => {}), changeBaseBreeding: vi.fn(async () => {}), accelerateBaseEgg: vi.fn(async () => {}) };
+    return { BaseError, getBase: vi.fn(async () => ({ base: {} })), transferBase: vi.fn(async () => {}), changeBaseBuilding: vi.fn(async () => {}), breedBaseCompanions: vi.fn(async () => ({ success: true })), changeBaseFarm: vi.fn(async () => ({ feed: 3 })), accelerateBaseEgg: vi.fn(async () => {}) };
 });
 
 import router from "../src/api/routes/base.js";
-import { accelerateBaseEgg, changeBaseBreeding, changeBaseBuilding, transferBase } from "../src/baseStorage.js";
+import { accelerateBaseEgg, breedBaseCompanions, changeBaseBuilding, changeBaseFarm, transferBase } from "../src/game/base/baseStorage.js";
 
 let server: Server;
 let url: string;
@@ -55,8 +55,16 @@ describe("base API", () => {
     });
     test("validates breeding requests and uses the authenticated owner", async () => {
         const headers = { Cookie: "session", "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" };
-        expect((await fetch(`${url}/breeding`, { method: "POST", headers, body: JSON.stringify({ action: "assign", maleId: 1, femaleId: "2" }) })).status).toBe(400);
-        expect((await fetch(`${url}/breeding`, { method: "POST", headers, body: JSON.stringify({ action: "assign", maleId: "1", femaleId: "2", user: "bob" }) })).status).toBe(200);
-        expect(changeBaseBreeding).toHaveBeenCalledWith("alice", "assign", "1", "2");
+        expect((await fetch(`${url}/breeding`, { method: "POST", headers, body: JSON.stringify({ maleId: 1, femaleId: "2" }) })).status).toBe(400);
+        const ok = await fetch(`${url}/breeding`, { method: "POST", headers, body: JSON.stringify({ maleId: "1", femaleId: "2", user: "bob" }) });
+        expect(ok.status).toBe(200);
+        expect(await ok.json()).toEqual({ ok: true, success: true });
+        expect(breedBaseCompanions).toHaveBeenCalledWith("alice", "1", "2");
+    });
+    test("validates farm requests and uses the authenticated owner", async () => {
+        const headers = { Cookie: "session", "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" };
+        expect((await fetch(`${url}/farm`, { method: "POST", headers, body: JSON.stringify({ action: "plant" }) })).status).toBe(400);
+        expect((await fetch(`${url}/farm`, { method: "POST", headers, body: JSON.stringify({ action: "harvest", user: "bob" }) })).status).toBe(200);
+        expect(changeBaseFarm).toHaveBeenCalledWith("alice", "harvest", undefined);
     });
 });

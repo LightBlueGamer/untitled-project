@@ -1,11 +1,11 @@
 import { json, Router, type Request, type Response, type NextFunction } from "express";
-import { loadSession } from "../../auth.js";
-import { BattleError, type BattleAction } from "../../companionBattle.js";
-import { BattleRequestError } from "../../companionBattleStorage.js";
+import { loadSession } from "../../web/auth.js";
+import { BattleError, type BattleAction } from "../../game/companions/companionBattle.js";
+import { BattleRequestError } from "../../game/companions/companionBattleStorage.js";
 import {
     acceptDuelChallenge, cancelDuelChallenge, createDuelChallenge, getDuel, getDuelStatus,
     joinDuelQueue, leaveDuelQueue, searchDuelPlayers, updateDuel,
-} from "../../companionDuelStorage.js";
+} from "../../game/companions/companionDuelStorage.js";
 
 const router = Router();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

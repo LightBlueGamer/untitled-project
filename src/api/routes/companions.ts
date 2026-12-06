@@ -1,10 +1,11 @@
 import { json, Router } from "express";
-import { loadSession } from "../../auth.js";
+import { loadSession } from "../../web/auth.js";
 import Player from "../../classes/Player.js";
-import { getCompanionCirculation } from "../../companionStorage.js";
+import { getCompanionCirculation } from "../../game/companions/companionStorage.js";
 import { companionCirculationDivisor, companionIdentity, companionPotentialStats, companionSelectionWeights, companionVariants, companions, getCompanion } from "../../resources/companions.js";
 import { rarityWeights } from "../../resources/rarities.js";
-import { getCompanionCollectionGroups, getProfileCompanionInstances, markCompanionInstancesSeen, renameCompanionInstance } from "../../companionInstances.js";
+import { getCompanionCollectionGroups, getCompanionFamily, getCompanionTree, getProfileCompanionInstances, markCompanionInstancesSeen, renameCompanionInstance } from "../../game/companions/companionInstances.js";
+import { getAssetHighlights } from "../../game/players/assetHighlights.js";
 import { companionAnimationData, companionImageUrl } from "../../resources/companionImages.js";
 
 const router = Router();
@@ -165,11 +166,65 @@ router.get("/player/:id/instances", async (request, response) => {
         : await getProfileCompanionInstances(request.params.id);
     response.json({ companions: copies.map(copy => {
         const companion = getCompanion(copy.key);
-        const imageUrl = companionImageUrl(copy.key, copy.gender);
+        const imageUrl = (copy.gender === "F" && copy.pregnant ? companionImageUrl(copy.key, "F", true) : undefined)
+            ?? companionImageUrl(copy.key, copy.gender);
         return { ...copy, name: copy.nickname ?? companion?.name ?? null, speciesName: companion?.name ?? null, rarity: companion?.rarity ?? null,
             stats: companion ? companionPotentialStats(companion.stats, copy.potential) : null, effect: companion?.description ?? null,
             ...(imageUrl ? { imageUrl } : {}) };
     }) });
+});
+
+router.get("/instances/:id/tree", async (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    if (!/^[1-9]\d*$/.test(request.params.id)) {
+        response.status(400).json({ error: "Invalid companion." });
+        return;
+    }
+    const user = await loadSession(request.headers.cookie);
+    const tree = await getCompanionTree(request.params.id, user?.id ?? null);
+    if (!tree) {
+        response.status(404).json({ error: "Companion not found." });
+        return;
+    }
+    response.json({
+        root: tree.root,
+        eggs: tree.eggs.map(egg => ({ ...egg, name: `${getCompanion(egg.key)?.name ?? egg.key} Egg` })),
+        members: tree.members.map(member => {
+            const companion = getCompanion(member.key);
+            const imageUrl = (member.gender === "F" && member.pregnant ? companionImageUrl(member.key, "F", true) : undefined)
+                ?? companionImageUrl(member.key, member.gender);
+            return { id: member.id, gender: member.gender, name: member.nickname ?? companion?.name ?? member.key,
+                speciesName: companion?.name ?? null, pregnant: member.pregnant, fatherId: member.fatherId,
+                motherId: member.motherId, ...(imageUrl ? { imageUrl } : {}) };
+        }),
+    });
+});
+
+router.get("/instances/:id/family", async (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    if (!/^[1-9]\d*$/.test(request.params.id)) {
+        response.status(400).json({ error: "Invalid companion." });
+        return;
+    }
+    const user = await loadSession(request.headers.cookie);
+    const family = await getCompanionFamily(request.params.id, user?.id ?? null);
+    if (!family) {
+        response.status(404).json({ error: "Companion not found." });
+        return;
+    }
+    const describe = (member: { id: string; key: string; gender: "M" | "F"; nickname: string | null; pregnant: boolean }) => {
+        const companion = getCompanion(member.key);
+        const imageUrl = (member.gender === "F" && member.pregnant ? companionImageUrl(member.key, "F", true) : undefined)
+            ?? companionImageUrl(member.key, member.gender);
+        return { id: member.id, gender: member.gender, name: member.nickname ?? companion?.name ?? member.key,
+            speciesName: companion?.name ?? null, pregnant: member.pregnant, ...(imageUrl ? { imageUrl } : {}) };
+    };
+    response.json({
+        companion: describe(family.companion),
+        father: family.father ? describe(family.father) : null, mother: family.mother ? describe(family.mother) : null,
+        fatherId: family.fatherId, motherId: family.motherId,
+        children: family.children.map(describe),
+    });
 });
 
 router.post("/instances/:id/name", async (request, response, next) => {
@@ -198,6 +253,15 @@ router.post("/instances/:id/name", async (request, response, next) => {
         return;
     }
     response.json({ nickname });
+});
+
+router.get("/wiki/:key/highlights", async (request, response) => {
+    if (!getCompanion(request.params.key)) {
+        response.status(404).json({ error: "Companion not found" });
+        return;
+    }
+    response.setHeader("Cache-Control", "no-store");
+    response.json(await getAssetHighlights("companion", request.params.key));
 });
 
 router.get("/wiki/:key", async (request, response) => {

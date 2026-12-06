@@ -11,8 +11,8 @@ class Element {
     listeners: Record<string, (event?: unknown) => void> = {};
     classList = { toggle: vi.fn(), add: vi.fn(), remove: vi.fn(), contains: vi.fn(() => false) };
     addEventListener(event: string, handler: (event?: unknown) => void) { this.listeners[event] = handler; }
-    setAttribute() {}
-    focus() {}
+    setAttribute = vi.fn();
+    focus = vi.fn();
     contains() { return false; }
 }
 
@@ -38,7 +38,7 @@ describe("Bot Shop page", () => {
         expect(readFileSync("public/store.html", "utf8")).toMatch(/id="refreshBotShop" class="[^"]*hidden/);
     });
 
-    test("restocks after confirmation and refreshes the displayed stock and history", async () => {
+    test("restocks after confirmation and refreshes the displayed stock", async () => {
         const nodes: Record<string, Element> = {};
         const node = (selector: string) => nodes[selector] ??= new Element();
         let generation = 1;
@@ -49,9 +49,8 @@ describe("Bot Shop page", () => {
             }
             if (url === "/api/bot-shop") return { ok: true, json: async () => ({
                 generation: String(generation), nextRefreshAt: "2030-01-01T00:00:00Z",
-                items: [{ key: "berries", name: `Stock ${generation}`, rarity: "Common", category: "Consumable", description: "", basePrice: 4, price: 20, quantity: 1 }],
+                items: [{ key: "berries", name: `Stock ${generation}`, rarity: "Common", category: "Consumable", description: "", basePrice: 4, price: 20, quantity: 1 }], resaleItems: [],
             }) };
-            if (url.startsWith("/api/bot-shop/history")) return { ok: true, json: async () => ({ entries: [], soldOut: [], hasMore: false }) };
             if (url.endsWith("/account")) return { ok: true, json: async () => ({ claims: [], notifications: [] }) };
             if (url.endsWith("/inventory")) return { ok: true, json: async () => ({ assets: [] }) };
             return { ok: true, json: async () => ({ auctions: [], hasMore: false }) };
@@ -70,7 +69,7 @@ describe("Bot Shop page", () => {
             method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" }, body: "{}",
         });
         expect(node("#botShopListings").innerHTML).toContain("Stock 2");
-        expect(fetch.mock.calls.filter(([url]) => url.startsWith("/api/bot-shop/history"))).toHaveLength(2);
+        expect(fetch.mock.calls.filter(([url]) => url.startsWith("/api/bot-shop/history"))).toHaveLength(0);
         expect(node("#refreshBotShop").disabled).toBe(false);
         confirm.mockReturnValue(false);
         node("#refreshBotShop").listeners.click({ currentTarget: node("#refreshBotShop") });
@@ -94,7 +93,7 @@ describe("Bot Shop page", () => {
         expect(node("#refreshBotShop").disabled).toBe(false);
     });
 
-    test("filters stock and renders history while preserving sold-out listings", async () => {
+    test("filters stock, preserves sold-out listings, and leaves an empty Mall blank", async () => {
         const nodes: Record<string, Element> = {};
         const node = (selector: string) => nodes[selector] ??= new Element();
         const responses: Record<string, object> = {
@@ -102,8 +101,7 @@ describe("Bot Shop page", () => {
             "/api/bot-shop": { generation: "1", nextRefreshAt: "2030-01-01T00:00:00Z", items: [
                 { key: "berries", name: "Wild Berries", rarity: "Common", category: "Consumable", description: "Fruit", basePrice: 4, price: 20, quantity: 3 },
                 { key: "pick", name: "Iron Pick", rarity: "Rare", category: "Tool", description: "Tool", basePrice: 30, price: 100, quantity: 0 },
-            ] },
-            "/api/bot-shop/history?page=0": { entries: [{ player_id: "buyer", player_name: "<Buyer>", item_key: "berries", name: "Wild Berries", quantity: 2, unit_price: "15", total_price: "30", purchased_at: "2029-01-01T00:00:00Z" }], hasMore: false },
+            ], resaleItems: [] },
         };
         const context = createContext({
             document: { querySelector: node, activeElement: null },
@@ -116,11 +114,12 @@ describe("Bot Shop page", () => {
         runInContext(readFileSync("public/scripts/store.js", "utf8"), context);
         await vi.waitFor(() => expect(node("#botShopListings").innerHTML).toContain("Wild Berries"));
         expect(node("#botShopListings").innerHTML).toContain("Out of stock");
-        await vi.waitFor(() => expect(node("#shopHistoryPurchases").innerHTML).toContain("$30"));
-        expect(node("#shopHistoryPurchases").innerHTML).toContain("2 × $15");
-        expect(node("#shopHistoryPurchases").innerHTML).toContain("&lt;Buyer&gt;");
-        expect(node("#shopHistoryPurchases").innerHTML).toContain("/profile?id=buyer");
-        expect(readFileSync("public/store.html", "utf8")).not.toContain("Recently sold out");
+        expect(node("#botShopResaleListings").innerHTML).toBe("");
+        const html = readFileSync("public/store.html", "utf8");
+        expect(html).toContain('id="mallTab" role="tab"');
+        expect(html).toContain('id="mallPanel" class="panel market-section hidden" role="tabpanel" aria-labelledby="mallTab"');
+        expect(html).not.toContain("Recent purchases");
+        expect(html).not.toContain("Items sold to the bot stay here");
         node("#shopSearch").value = "wild";
         node("#shopSearch").listeners.input();
         expect(node("#botShopListings").innerHTML).toContain("Wild Berries");
@@ -134,5 +133,81 @@ describe("Bot Shop page", () => {
         node("#shopType").value = "Material";
         node("#shopType").listeners.input();
         expect(node("#botShopListings").innerHTML).toContain("No items match");
+    });
+
+    test("renders, filters, and purchases player-sold stock independently of rotating stock", async () => {
+        const nodes: Record<string, Element> = {};
+        const node = (selector: string) => nodes[selector] ??= new Element();
+        let resaleQuantity = 3;
+        const fetch = vi.fn(async (url: string, options?: { method: string; body: string }) => {
+            if (url === "/api/bot-shop/buy-resale" && options?.method === "POST") {
+                expect(JSON.parse(options.body)).toEqual({ key: "wild_berries", quantity: 2, price: 4 });
+                resaleQuantity -= 2;
+                return { ok: true, json: async () => ({ ok: true }) };
+            }
+            if (url === "/api/bot-shop") return { ok: true, json: async () => ({
+                generation: "1", nextRefreshAt: "2030-01-01T00:00:00Z",
+                items: [{ key: "fieldstone", name: "Fieldstone", rarity: "Common", category: "Material", description: "", basePrice: 3, price: 30, quantity: 2 }],
+                resaleItems: [{ key: "wild_berries", name: "Wild Berries", rarity: "Common", category: "Consumable", description: "", basePrice: 4, price: 4, quantity: resaleQuantity }],
+            }) };
+            if (url.endsWith("/account")) return { ok: true, json: async () => ({ claims: [], notifications: [] }) };
+            if (url.endsWith("/inventory")) return { ok: true, json: async () => ({ assets: [] }) };
+            return { ok: true, json: async () => ({ auctions: [], hasMore: false }) };
+        });
+        const context = createContext({
+            document: { querySelector: node, activeElement: null },
+            window: { setInterval: vi.fn(), addEventListener: vi.fn() },
+            location: { hash: "#mall" }, authReady: Promise.resolve({ user: { id: "buyer" } }), fetch, encodeURIComponent,
+        });
+        runInContext(readFileSync("public/scripts/store.js", "utf8"), context);
+        await vi.waitFor(() => expect(node("#botShopResaleListings").innerHTML).toContain("Wild Berries"));
+        expect(node("#botShopResaleListings").innerHTML).toContain("Price: <strong>$4</strong>");
+        expect(node("#botShopListings").innerHTML).toContain("Fieldstone");
+        node("#mallSearch").value = "wild";
+        node("#mallSearch").listeners.input();
+        expect(node("#botShopListings").innerHTML).toContain("Fieldstone");
+        expect(node("#botShopResaleListings").innerHTML).toContain("Wild Berries");
+        node("#mallSearch").value = "stone";
+        node("#mallSearch").listeners.input();
+        expect(node("#botShopResaleListings").innerHTML).toContain("No items match");
+        node("#mallSearch").value = "wild";
+        node("#mallSearch").listeners.input();
+        const button = { disabled: false };
+        const form = {
+            dataset: { key: "wild_berries", source: "resale", price: "4" },
+            elements: { quantity: { value: "2" } }, querySelector: () => button,
+        };
+        node("#botShopResaleListings").listeners.submit({
+            target: { closest: () => form }, preventDefault: vi.fn(),
+        });
+        await vi.waitFor(() => expect(node("#mallStatus").textContent).toBe("Purchase complete."));
+        expect(node("#botShopResaleListings").innerHTML).toContain("Stock: 1");
+        expect(button.disabled).toBe(false);
+    });
+
+    test("opens The Mall directly and navigates all store tabs with the keyboard", async () => {
+        const nodes: Record<string, Element> = {};
+        const node = (selector: string) => nodes[selector] ??= new Element();
+        const fetch = vi.fn(async (url: string) => ({ ok: true, json: async () => url === "/api/bot-shop"
+            ? { generation: "1", nextRefreshAt: "2030-01-01T00:00:00Z", items: [], resaleItems: [] }
+            : { auctions: [], hasMore: false } }));
+        const context = createContext({
+            document: { querySelector: node, activeElement: null },
+            window: { setInterval: vi.fn(), addEventListener: vi.fn() },
+            location: { hash: "#mall" }, authReady: Promise.resolve({ user: null }), fetch, encodeURIComponent,
+        });
+        runInContext(readFileSync("public/scripts/store.js", "utf8"), context);
+        await vi.waitFor(() => expect(node("#mallStatus").textContent).toBe(""));
+        expect(node("#mallTab").setAttribute).toHaveBeenLastCalledWith("aria-selected", "true");
+        expect(node("#mallPanel").classList.toggle).toHaveBeenLastCalledWith("hidden", false);
+        expect(node("#botShopPanel").classList.toggle).toHaveBeenLastCalledWith("hidden", true);
+        node("#mallTab").listeners.keydown({ key: "ArrowRight", preventDefault: vi.fn() });
+        expect(node("#auctionTab").focus).toHaveBeenCalled();
+        expect(node("#auctionPanel").classList.toggle).toHaveBeenLastCalledWith("hidden", false);
+        node("#auctionTab").listeners.keydown({ key: "End", preventDefault: vi.fn() });
+        expect(node("#mallTab").focus).toHaveBeenCalled();
+        node("#mallTab").listeners.keydown({ key: "ArrowLeft", preventDefault: vi.fn() });
+        expect(node("#botShopTab").focus).toHaveBeenCalled();
+        expect(node("#botShopPanel").classList.toggle).toHaveBeenLastCalledWith("hidden", false);
     });
 });

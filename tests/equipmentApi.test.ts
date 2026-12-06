@@ -7,12 +7,12 @@ const mocks = vi.hoisted(() => ({
     equipCompanion: vi.fn(), unequipCompanion: vi.fn(),
     equipTool: vi.fn(), unequipTool: vi.fn(), state: vi.fn(),
 }));
-vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.session }));
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-vi.mock("../src/companionStorage.js", () => ({
+vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.session }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/companions/companionStorage.js", () => ({
     equipCompanion: mocks.equipCompanion, unequipCompanion: mocks.unequipCompanion,
 }));
-vi.mock("../src/itemStorage.js", () => ({
+vi.mock("../src/game/items/itemStorage.js", () => ({
     equipPlayerTool: mocks.equipTool, unequipPlayerTool: mocks.unequipTool, getPlayerScavengeState: mocks.state,
 }));
 

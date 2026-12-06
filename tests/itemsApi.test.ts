@@ -3,16 +3,28 @@ import express from "express";
 import type { Server } from "node:http";
 import { vi } from "vitest";
 
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({
-        query: vi.fn(async () => ({ rows: [{ item_key: "iron_ore", quantity: "17" }] })),
+        query: vi.fn(async (sql: string) => ({
+            rows: sql.includes("FROM item_recent_scavenge_scores")
+                ? [{ item_key: "iron_ore", score: 100 }]
+                : [{ item_key: "iron_ore", quantity: "17" }],
+        })),
     }),
 }));
 
+vi.mock("../src/game/items/itemPriceHistory.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../src/game/items/itemPriceHistory.js")>(),
+    getItemPriceHistory: vi.fn(),
+}));
+vi.mock("../src/game/players/assetHighlights.js", () => ({ getAssetHighlights: vi.fn() }));
+
 import router from "../src/api/routes/items.js";
+import { getItemPriceHistory } from "../src/game/items/itemPriceHistory.js";
+import { getAssetHighlights } from "../src/game/players/assetHighlights.js";
 import { CraftableItem, ItemCategory, items, Tool } from "../src/resources/items.js";
 import Player from "../src/classes/Player.js";
-import { calculateScavengeWeights, scavengeExperience, scavengeOdds } from "../src/itemStorage.js";
+import { calculateScavengeWeights, scavengeExperience, scavengeOdds } from "../src/game/items/itemStorage.js";
 
 let server: Server;
 let url: string;
@@ -32,6 +44,30 @@ afterAll(async () => {
 });
 
 describe("item API", () => {
+    test("serves ownership highlights for valid items", async () => {
+        const highlights = { recent: null, top: { id: "1", name: "Player", quantity: "3" } };
+        vi.mocked(getAssetHighlights).mockResolvedValueOnce(highlights);
+        const response = await fetch(`${url}/wild_berries/highlights`);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual(highlights);
+        expect(getAssetHighlights).toHaveBeenCalledWith("item", "wild_berries");
+        expect((await fetch(`${url}/missing/highlights`)).status).toBe(404);
+    });
+    test("validates and serves item price history without caching", async () => {
+        const history = { range: "1w" as const, startedAt: null, samples: [] };
+        vi.mocked(getItemPriceHistory).mockResolvedValueOnce(history);
+        const response = await fetch(`${url}/iron_ore/price-history?range=1w`);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual(history);
+        expect(getItemPriceHistory).toHaveBeenCalledWith("iron_ore", "1w");
+        expect((await fetch(`${url}/missing/price-history`)).status).toBe(404);
+        expect((await fetch(`${url}/iron_ore/price-history?range=bad`)).status).toBe(400);
+        expect((await fetch(`${url}/iron_ore/price-history?range=1h&range=1d`)).status).toBe(400);
+        vi.mocked(getItemPriceHistory).mockResolvedValueOnce({ ...history, range: "1d" });
+        expect((await fetch(`${url}/iron_ore/price-history`)).status).toBe(200);
+        expect(getItemPriceHistory).toHaveBeenLastCalledWith("iron_ore", "1d");
+    });
     test("serializes the public item catalog, categories, recipes and tool rules", async () => {
         const response = await fetch(url);
         expect(response.status).toBe(200);
@@ -48,13 +84,13 @@ describe("item API", () => {
         expect(data.items.find(item => item.key === "iron_pick").circulation).toBe("0");
         const candidates = Object.entries(items).filter(([, item]) => item.canScavenge)
             .map(([key, item]) => ({ key, item }));
-        const weights = calculateScavengeWeights(candidates, new Map([["iron_ore", 17]]), [], new Player("Test", "1"), []);
+        const weights = calculateScavengeWeights(candidates, new Map([["iron_ore", 17]]), [], new Player("Test", "1"), [], new Map([["iron_ore", 100]]));
         const ironIndex = candidates.findIndex(candidate => candidate.key === "iron_ore");
         expect(data.items.find(item => item.key === "iron_ore").odds).toBeCloseTo(scavengeOdds(weights)[ironIndex]!);
         expect(data.items.find(item => item.key === "iron_pick").odds).toBeNull();
-        expect(data.items.find(item => item.key === "small_pouch")).toMatchObject({ source: "Starter", capacity: 10, recipe: [] });
+        expect(data.items.find(item => item.key === "small_pouch")).toMatchObject({ source: "Starter", capacity: 10, circulation: null, recipe: [] });
         expect(data.items.find(item => item.key === "shoulder_bag")).toMatchObject({
-            source: "Crafted", capacity: 20, recipe: expect.arrayContaining([{ key: "small_pouch", name: "Small Pouch", quantity: 1 }]),
+            source: "Crafted", capacity: 20, circulation: null, recipe: expect.arrayContaining([{ key: "small_pouch", name: "Small Pouch", quantity: 1 }]),
         });
         expect(data.items.find(item => item.key === "iron_ore")).not.toHaveProperty("weight");
         expect(data.items.find(item => item.key === "healing_balm")).toMatchObject({
@@ -70,6 +106,10 @@ describe("item API", () => {
             .toContain("Bonus effect: Increases Rare-or-better item weights by 1.1× for 30 minutes.");
         expect(data.items.find(item => item.key === "trail_rations").description)
             .toContain("Adds a 5% chance to find an extra item");
+        expect(data.items.find(item => item.key === "current_xp_tome_common")).toMatchObject({
+            experienceConsumable: { type: "current", amount: 5 },
+            description: expect.stringContaining("5% of current level progress"),
+        });
         expect(data.items.find(item => item.key === "hatch_crystal_common")).toMatchObject({
             category: ItemCategory.Consumable, canScavenge: true, recipe: [],
             description: expect.stringContaining("Use on an egg in your base Hatchery"),
@@ -115,16 +155,19 @@ describe("item API", () => {
         expect(normal).not.toHaveProperty("rawDetails");
         const detail = await (await fetch(`${url}/iron_ore?details=1`)).json();
         const candidates = Object.entries(items).filter(([, item]) => item.canScavenge).map(([key, item]) => ({ key, item }));
-        const weights = calculateScavengeWeights(candidates, new Map([["iron_ore", 17]]), [], new Player("Test", "1"), []);
+        const weights = calculateScavengeWeights(candidates, new Map([["iron_ore", 17]]), [], new Player("Test", "1"), [], new Map([["iron_ore", 100]]));
         const weight = weights[candidates.findIndex(candidate => candidate.key === "iron_ore")];
         expect(detail.rawDetails).toMatchObject({
-            key: "iron_ore", baseWeight: 1, adjustedWeight: weight,
+            key: "iron_ore", basePrice: 18, baseWeight: 1, recentDropScore: 100, adjustedWeight: weight,
             totalWeight: weights.reduce((sum, value) => sum + value, 0),
-            baseScavengeExperience: scavengeExperience(items.iron_ore, 1),
+            baseScavengeExperience: scavengeExperience(items.iron_ore, 1, detail.price),
         });
+        expect(detail.price).not.toBe(detail.rawDetails.basePrice);
         expect(detail.rawDetails.probabilityPercent).toBeCloseTo(100 / detail.odds);
+        const tome = await (await fetch(`${url}/required_xp_tome_rare?details=1`)).json();
+        expect(tome.rawDetails.experienceConsumable).toEqual({ type: "required", amount: 3 });
         const crafted = await (await fetch(`${url}/iron_pick?details=1`)).json();
-        expect(crafted.rawDetails).toMatchObject({ adjustedWeight: 0, probabilityPercent: 0, baseScavengeExperience: null });
+        expect(crafted.rawDetails).toMatchObject({ basePrice: items.iron_pick.price, recentDropScore: null, adjustedWeight: 0, probabilityPercent: 0, baseScavengeExperience: null });
         expect(crafted.rawDetails.toolBonus).toEqual(items.iron_pick.bonus);
     });
 

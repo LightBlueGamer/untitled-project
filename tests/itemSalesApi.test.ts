@@ -2,14 +2,22 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import express from "express";
 import type { Server } from "node:http";
 
-const mocks = vi.hoisted(() => ({ session: null as { id: string } | null, sell: vi.fn(), sellBatch: vi.fn(), consume: vi.fn() }));
-vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.session }));
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-vi.mock("../src/itemStorage.js", async importOriginal => ({
-    ...await importOriginal<typeof import("../src/itemStorage.js")>(),
+const mocks = vi.hoisted(() => ({ session: null as { id: string } | null, sell: vi.fn(), sellBatch: vi.fn(), consume: vi.fn(),
+    getAutoSell: vi.fn(), setAutoSell: vi.fn(), getProtection: vi.fn(), setProtection: vi.fn(),
+    scavenge: vi.fn(), scavengeState: vi.fn() }));
+vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.session }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/items/itemStorage.js", async importOriginal => ({
+    ...await importOriginal<typeof import("../src/game/items/itemStorage.js")>(),
     sellPlayerItem: mocks.sell,
     sellPlayerItems: mocks.sellBatch,
     consumePlayerItem: mocks.consume,
+    getAutoSellSetting: mocks.getAutoSell,
+    setAutoSellSetting: mocks.setAutoSell,
+    getSaleProtections: mocks.getProtection,
+    setSaleProtection: mocks.setProtection,
+    scavengeForPlayer: mocks.scavenge,
+    getPlayerScavengeState: mocks.scavengeState,
 }));
 
 import router from "../src/api/routes/items.js";
@@ -37,6 +45,115 @@ beforeEach(() => {
     mocks.sell.mockReset();
     mocks.sellBatch.mockReset();
     mocks.consume.mockReset();
+    mocks.getAutoSell.mockReset();
+    mocks.setAutoSell.mockReset();
+    mocks.getProtection.mockReset();
+    mocks.setProtection.mockReset();
+    mocks.scavenge.mockReset();
+    mocks.scavengeState.mockReset();
+});
+
+describe("website scavenging API", () => {
+    const endpoint = () => url.replace(/\/sell$/, "/scavenge");
+    const post = (body: object, headers = { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" }) =>
+        fetch(endpoint(), { method: "POST", headers, body: JSON.stringify(body) });
+
+    test("requires a session and a same-origin JSON request, using only the session owner", async () => {
+        mocks.session = null;
+        expect((await fetch(endpoint())).status).toBe(401);
+        expect((await post({})).status).toBe(401);
+        mocks.session = { id: "owner" };
+        expect((await post({}, { "Content-Type": "application/json", "X-Requested-With": "" })).status).toBe(400);
+        expect(mocks.scavenge).not.toHaveBeenCalled();
+        mocks.scavengeState.mockResolvedValue({ nextScavengeAt: "2030-01-01T00:00:00.000Z" });
+        const state = await fetch(endpoint());
+        expect(state.headers.get("cache-control")).toBe("no-store");
+        expect(await state.json()).toEqual({ nextScavengeAt: "2030-01-01T00:00:00.000Z", serverTime: expect.any(Number) });
+        expect(mocks.scavengeState).toHaveBeenCalledWith("owner");
+        mocks.scavenge.mockResolvedValue({ status: "cooldown", nextScavengeAt: "2030-01-01T00:00:00.000Z", remainingMs: 1000 });
+        const cooldown = await post({ playerId: "other" });
+        expect(cooldown.status).toBe(409);
+        expect(await cooldown.json()).toMatchObject({ status: "cooldown", nextScavengeAt: "2030-01-01T00:00:00.000Z", serverTime: expect.any(Number) });
+        expect(mocks.scavenge).toHaveBeenCalledWith("owner");
+    });
+
+    test("reports found rewards, autosale and full backpacks", async () => {
+        mocks.scavenge.mockResolvedValueOnce({
+            status: "found", finds: [{ key: "wild_berries", item: items.wild_berries, quantity: 2, price: 4, odds: 20,
+                pinnedIngredient: true, autoSale: { status: "sold", proceeds: 8 } }],
+            experienceAwarded: 32, progression: { levelsGained: 1, skillPointsGained: 1 },
+            nextScavengeAt: "2030-01-01T00:00:00.000Z",
+        }).mockResolvedValueOnce({ status: "full", used: 10, capacity: 10 });
+        const found = await post({});
+        expect(await found.json()).toMatchObject({
+            status: "found", finds: [{ item: { key: "wild_berries", name: "Wild Berries" }, quantity: 2,
+                pinnedIngredient: true, autoSale: { status: "sold", proceeds: 8 } }],
+            experienceAwarded: 32, levelsGained: 1,
+            serverTime: expect.any(Number),
+        });
+        const full = await post({});
+        expect(full.status).toBe(409);
+        expect(await full.json()).toEqual({ status: "full", used: 10, capacity: 10 });
+    });
+});
+
+describe("sale protections API", () => {
+    const endpoint = () => url.replace(/\/sell$/, "/sale-protections");
+    const put = (body: object, headers = { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" }) =>
+        fetch(endpoint(), { method: "PUT", headers, body: JSON.stringify(body) });
+
+    test("requires login, validates selections and always uses the session owner", async () => {
+        mocks.session = null;
+        expect((await fetch(endpoint())).status).toBe(401);
+        expect((await put({ kind: "item", value: "fieldstone", enabled: true })).status).toBe(401);
+        mocks.session = { id: "owner" };
+        expect((await put({ kind: "item", value: "fieldstone", enabled: true }, { "Content-Type": "application/json", "X-Requested-With": "" })).status).toBe(400);
+        for (const body of [
+            { kind: "item", value: "__proto__", enabled: true },
+            { kind: "category", value: "Invalid", enabled: true },
+            { kind: "rarity", value: "Invalid", enabled: true },
+            { kind: "other", value: "Common", enabled: true },
+            { kind: "item", value: "fieldstone", enabled: "yes" },
+        ]) expect((await put(body)).status).toBe(400);
+        expect(mocks.setProtection).not.toHaveBeenCalled();
+        mocks.getProtection.mockResolvedValue({ items: ["fieldstone"], categories: [], rarities: [] });
+        const get = await fetch(endpoint());
+        expect(get.headers.get("cache-control")).toBe("no-store");
+        expect(await get.json()).toMatchObject({ items: ["fieldstone"], catalog: expect.arrayContaining([expect.objectContaining({ key: "fieldstone" })]) });
+        expect(mocks.getProtection).toHaveBeenCalledWith("owner");
+        mocks.setProtection.mockResolvedValue({ items: ["fieldstone"], categories: ["Material"], rarities: [] });
+        expect((await put({ kind: "category", value: "Material", enabled: true, playerId: "other" })).status).toBe(200);
+        expect(mocks.setProtection).toHaveBeenCalledWith("owner", "category", "Material", true);
+    });
+});
+
+describe("auto-sell settings API", () => {
+    const endpoint = () => url.replace(/\/sell$/, "/auto-sell");
+    const put = (body: object, headers = { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" }) =>
+        fetch(endpoint(), { method: "PUT", headers, body: JSON.stringify(body) });
+
+    test("requires authentication and a same-origin JSON update", async () => {
+        mocks.session = null;
+        expect((await fetch(endpoint())).status).toBe(401);
+        expect((await put({ enabled: true })).status).toBe(401);
+        mocks.session = { id: "owner" };
+        expect((await put({ enabled: true }, { "Content-Type": "application/json", "X-Requested-With": "" })).status).toBe(400);
+        expect((await put({ enabled: "true" })).status).toBe(400);
+        expect(mocks.setAutoSell).not.toHaveBeenCalled();
+    });
+
+    test("reads and updates only the session owner's setting and enforces the unlock", async () => {
+        mocks.getAutoSell.mockResolvedValue({ unlocked: true, enabled: false });
+        const get = await fetch(endpoint());
+        expect(get.headers.get("cache-control")).toBe("no-store");
+        expect(await get.json()).toEqual({ unlocked: true, enabled: false });
+        expect(mocks.getAutoSell).toHaveBeenCalledWith("owner");
+        mocks.setAutoSell.mockResolvedValueOnce("locked").mockResolvedValueOnce({ unlocked: true, enabled: true });
+        expect((await put({ enabled: true, playerId: "other" })).status).toBe(409);
+        const saved = await put({ enabled: true, playerId: "other" });
+        expect(await saved.json()).toEqual({ unlocked: true, enabled: true });
+        expect(mocks.setAutoSell).toHaveBeenCalledWith("owner", true);
+    });
 });
 
 describe("website item use and bulk sales", () => {
@@ -53,14 +170,26 @@ describe("website item use and bulk sales", () => {
     });
 
     test("uses a consumable for the logged-in user and reports stale inventory", async () => {
-        mocks.consume.mockResolvedValueOnce("used").mockResolvedValueOnce("unowned");
+        mocks.consume.mockResolvedValueOnce({ status: "used", bonus: { type: "scavengeRarity", multiplier: 1.06, durationMinutes: 25 } }).mockResolvedValueOnce("unowned");
         const result = await post("/use", { item: "wild_berries", playerId: "other" });
         expect(result.status).toBe(200);
-        expect(await result.json()).toMatchObject({ item: "Wild Berries", effect: expect.stringContaining("1.05×"), durationMinutes: 20 });
+        expect(await result.json()).toMatchObject({ item: "Wild Berries", effect: expect.stringContaining("1.06×"), durationMinutes: 25 });
         expect(mocks.consume).toHaveBeenCalledWith("owner", "wild_berries");
         expect((await post("/use", { item: "wild_berries" })).status).toBe(409);
         expect((await post("/use", { item: "iron_ore" })).status).toBe(400);
         expect((await post("/use", { item: "__proto__" })).status).toBe(400);
+    });
+
+    test("reports the XP and level changes from an XP consumable", async () => {
+        mocks.consume.mockResolvedValue({
+            status: "xp", experienceAwarded: 175,
+            progression: { currentLevel: 3, levelsGained: 2, skillPointsGained: 2 },
+        });
+        const result = await post("/use", { item: "flat_xp_tome_common" });
+        expect(result.status).toBe(200);
+        expect(await result.json()).toEqual({
+            item: "Common XP Tome", experienceAwarded: 175, level: 3, levelsGained: 2, skillPointsGained: 2,
+        });
     });
 
     test("sells a selection for the session owner and reports failures without partial success", async () => {
@@ -102,7 +231,7 @@ describe("website item sales", () => {
         const result = await sell({ playerId: "another-player", item: "iron_pick", quantity: 1 });
         expect(result.status).toBe(200);
         expect(result.headers.get("cache-control")).toBe("no-store");
-        expect(mocks.sell).toHaveBeenCalledWith("owner", "iron_pick", 1);
+        expect(mocks.sell).toHaveBeenCalledWith("owner", "iron_pick", 1, undefined);
         expect(await result.json()).toEqual({ item: "Iron Pick", quantity: 1, proceeds: 50, unequipped: true });
     });
 
@@ -132,6 +261,21 @@ describe("website item sales", () => {
         const batch = await fetch(url.replace(/\/sell$/, "/sell-batch"), {
             method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
             body: JSON.stringify({ items: [{ item: "iron_ore", quantity: 1 }] }),
+        });
+        expect(batch.status).toBe(409);
+        expect((await batch.json()).error).toContain("Nothing was sold");
+    });
+
+    test("reports stale prices without selling single or batch selections", async () => {
+        mocks.sell.mockResolvedValue({ status: "price-changed" });
+        const single = await sell({ item: "iron_ore", quantity: 1, expectedPrice: 18 });
+        expect(single.status).toBe(409);
+        expect((await single.json()).error).toContain("price changed");
+        expect(mocks.sell).toHaveBeenCalledWith("owner", "iron_ore", 1, 18);
+        mocks.sellBatch.mockResolvedValue({ status: "price-changed", key: "iron_ore" });
+        const batch = await fetch(url.replace(/\/sell$/, "/sell-batch"), {
+            method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+            body: JSON.stringify({ items: [{ item: "iron_ore", quantity: 1, expectedPrice: 18 }] }),
         });
         expect(batch.status).toBe(409);
         expect((await batch.json()).error).toContain("Nothing was sold");

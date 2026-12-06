@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { allInEquityNeeded, applyHouseBotMove, createHousePonder, houseAnticipations, housePonderRunouts, ponderHouseRound, emptyProfile, estimateHouseStrength, thinkHouseMove, houseDebugEstimate, houseGameView, houseOpponentRange, houseLearningRates, houseLearningTactics, isRecoverableHouseGame, requiredCertainty, newHouseGame, nextHouseHand, playHouseAction } from "../src/houseLearnsGame.js";
-import { bestHand, HAND_NAMES, POKER_RANKS, POKER_SUITS } from "../src/pokerHands.js";
-import { decayRecent, recordAction, recordCompletedHand } from "../src/houseLearnsLearning.js";
+import { allInEquityNeeded, applyHouseBotMove, createHousePonder, houseAnticipations, housePonderRunouts, ponderHouseRound, emptyProfile, estimateHouseStrength, thinkHouseMove, houseDebugEstimate, houseGameView, houseOpponentRange, houseLearningRates, houseLearningTactics, isRecoverableHouseGame, requiredCertainty, newHouseGame, nextHouseHand, playHouseAction } from "../src/game/casino/houseLearnsGame.js";
+import { bestHand, HAND_NAMES, POKER_RANKS, POKER_SUITS } from "../src/game/casino/pokerHands.js";
+import { decayRecent, recordAction, recordCompletedHand } from "../src/game/casino/houseLearnsLearning.js";
 import { flatDecision, planFlat, planSpot } from "./houseLearnsTestUtils.js";
 
 describe("The House Learns tournament", () => {

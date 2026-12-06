@@ -3,15 +3,15 @@ import express from "express";
 import type { Server } from "node:http";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), query: vi.fn(), lRange: vi.fn(), refreshShop: vi.fn() }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getCache: () => ({ get: mocks.get, lRange: mocks.lRange }),
     getPool: () => ({ query: mocks.query }),
 }));
-vi.mock("../src/botShop.js", () => ({ refreshBotShop: mocks.refreshShop }));
+vi.mock("../src/game/economy/botShop.js", () => ({ refreshBotShop: mocks.refreshShop }));
 
-import { authApiRouter, requireDeveloper } from "../src/auth.js";
+import { authApiRouter, isDeveloper, requireDeveloper } from "../src/web/auth.js";
 import developerRouter from "../src/api/developer.js";
-import { emptyProfile, houseGameView, newHouseGame } from "../src/houseLearnsGame.js";
+import { emptyProfile, houseGameView, newHouseGame } from "../src/game/casino/houseLearnsGame.js";
 
 let server: Server;
 let url: string;
@@ -36,6 +36,7 @@ afterAll(async () => {
 
 beforeEach(() => {
     vi.stubEnv("DEVELOPER_ID", "developer");
+    vi.stubEnv("DEVELOPERS", "");
     mocks.get.mockReset().mockResolvedValue(null);
     mocks.query.mockReset().mockResolvedValue({ rowCount: 0 });
     mocks.lRange.mockReset().mockResolvedValue([]);
@@ -47,6 +48,26 @@ function login(id: string) {
 }
 
 describe("developer dashboard authorization", () => {
+    test("allows each additional developer on the dashboard without changing other developer privileges", async () => {
+        vi.stubEnv("DEVELOPERS", " extra-one, ,extra-two  ");
+        expect((await fetch(`${url}/developer`)).status).toBe(401);
+        for (const id of ["developer", "extra-one", "extra-two"]) {
+            login(id);
+            expect((await fetch(`${url}/developer`, { headers: { cookie } })).status).toBe(200);
+            expect((await fetch(`${url}/api/developer`, { headers: { cookie } })).status).toBe(200);
+            expect(await (await fetch(`${url}/api/auth/me`, { headers: { cookie } })).json())
+                .toMatchObject({ isDeveloper: true });
+        }
+        expect(isDeveloper({ id: "extra-one" })).toBe(false);
+        login("extra");
+        expect((await fetch(`${url}/developer`, { headers: { cookie } })).status).toBe(403);
+        expect(await (await fetch(`${url}/api/auth/me`, { headers: { cookie } })).json())
+            .toMatchObject({ isDeveloper: false });
+        vi.stubEnv("DEVELOPER_ID", "");
+        login("extra-two");
+        expect((await fetch(`${url}/developer`, { headers: { cookie } })).status).toBe(200);
+    });
+
     test("protects the live game and hides the player's hand and deck", async () => {
         const path = `${url}/api/developer/house-learns/players/123/live`;
         expect((await fetch(path)).status).toBe(401);

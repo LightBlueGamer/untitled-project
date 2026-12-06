@@ -1,11 +1,51 @@
 import { describe, expect, test } from "vitest";
 import Player from "../src/classes/Player.js";
-import { calculateScavengeWeights, getScavengeCooldownMs, scavengeCooldownMs, scavengeExperience, scavengeOdds } from "../src/itemStorage.js";
+import { calculateScavengeWeights, getScavengeCooldownMs, scavengeCooldownMs, scavengeExperience, scavengeOdds } from "../src/game/items/itemStorage.js";
 import { items, tools } from "../src/resources/items.js";
 import { Rarity } from "../src/resources/rarities.js";
 import { formatRemaining } from "../src/bot/commands/scavenge.js";
+import { itemPrices } from "../src/game/items/itemPricing.js";
+
+describe("circulation-based item prices", () => {
+    test("uses same-rarity supply, with zero and one copy priced equally", () => {
+        const price = (own: number, others: number) => itemPrices(new Map([
+            ["iron_ore", String(own)], ["moonleaf", String(others)],
+        ])).get("iron_ore");
+        expect(price(0, 10)).toBe(price(1, 10));
+        expect(price(1, 10)).toBe(20);
+        expect(price(10, 1)).toBe(16);
+        expect(price(1000000000, 1)).toBe(1);
+        expect(itemPrices(new Map()).get("small_pouch")).toBe(0);
+    });
+
+    test("other rarities increase prices less than same-rarity scarcity and affect scavenging XP", () => {
+        const baseline = itemPrices(new Map([["iron_ore", "10"], ["moonleaf", "1"]])).get("iron_ore")!;
+        const otherRarity = itemPrices(new Map([["iron_ore", "10"], ["moonleaf", "1"], ["wild_berries", "10000"]])).get("iron_ore")!;
+        const scarce = itemPrices(new Map([["iron_ore", "1"], ["moonleaf", "10"]])).get("iron_ore")!;
+        expect(otherRarity).toBeGreaterThan(baseline);
+        expect(otherRarity).toBeLessThan(scarce);
+        expect(scavengeExperience(items.iron_ore, 1, scarce)).toBeGreaterThan(scavengeExperience(items.iron_ore, 1, baseline));
+    });
+});
 
 describe("scavenging", () => {
+    test("uses the larger of recent drops and current circulation without changing rarity totals", () => {
+        const candidates = [
+            { key: "wild_berries", item: items.wild_berries },
+            { key: "fieldstone", item: items.fieldstone },
+        ];
+        const player = new Player("Test", "1");
+        const weights = (circulation: number, score: number) => calculateScavengeWeights(
+            candidates, new Map([["wild_berries", circulation]]), [], player, [], new Map([["wild_berries", score]]),
+        );
+        const base = weights(0, 0);
+        const recent = weights(10, 100);
+        expect(recent[0] / recent[1]).toBeCloseTo(base[0] / base[1] / Math.sqrt(11));
+        expect(recent).toEqual(weights(100, 10));
+        expect(recent).toEqual(weights(100, 0));
+        expect(recent[0] + recent[1]).toBeCloseTo(base[0] + base[1]);
+        expect(weights(0, 100_000)).toEqual(weights(9_900, 0));
+    });
     test("weights are reduced by circulation and improved by rarity skills and tools", () => {
         const player = new Player("Test", "1");
         const candidates = [
@@ -114,6 +154,27 @@ describe("scavenging", () => {
             durationMinutes: 25,
         });
         expect(items.moonleaf.consumableBonus?.type).toBe("scavengeRarity");
+    });
+
+    test("XP consumables reject rewards beyond supported precision", () => {
+        const player = new Player("Test", "1", { experience: 1, totalExperience: 1 });
+        expect(() => player.addConsumableExperience(Number.MAX_SAFE_INTEGER)).toThrow("supported precision");
+        expect(() => player.addConsumableExperience(Infinity)).toThrow("Invalid consumable XP reward");
+        expect(player.experience).toBe(1);
+    });
+
+    test("scavenging XP uses the rarity bonus per item while preserving the price contribution", () => {
+        const bonuses = [
+            [Rarity.Common, 0], [Rarity.Uncommon, 15], [Rarity.Rare, 40],
+            [Rarity.Epic, 100], [Rarity.Legendary, 250], [Rarity.Mythic, 600], [Rarity.Eternal, 1500],
+        ] as const;
+        for (const [rarity, bonus] of bonuses) {
+            const item = { ...items.wild_berries, rarity };
+            expect(scavengeExperience(item, 1, 100)).toBe(15 + bonus + 30);
+            expect(scavengeExperience(item, 2, 100)).toBe(2 * (15 + bonus + 30));
+        }
+        expect(scavengeExperience({ ...items.wild_berries, rarity: Rarity.Eternal }, 1, 1_000_000))
+            .toBe(15 + 1500 + 1000);
     });
 
     test("odds use normalized actual weights and scavenging XP scales with rarity, price and quantity", () => {

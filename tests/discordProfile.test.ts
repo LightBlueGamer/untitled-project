@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 const cache = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
-vi.mock("../src/database.js", () => ({ getCache: () => cache }));
-import { getDiscordProfile } from "../src/discordProfile.js";
+vi.mock("../src/core/database.js", () => ({ getCache: () => cache }));
+import { getDiscordProfile } from "../src/web/discordProfile.js";
 
 const id = "123456789012345678";
 afterEach(() => {
@@ -18,11 +18,11 @@ describe("Discord profile lookup", () => {
         vi.stubEnv("DISCORD_TOKEN", "test-token");
         cache.get.mockResolvedValue(null);
         const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
-            id, username: "alice", avatar: `a_${"a".repeat(32)}`, discriminator: "0",
+            id, username: "alice", global_name: "Alice Example", avatar: `a_${"a".repeat(32)}`, discriminator: "0",
         }) });
         vi.stubGlobal("fetch", fetch);
         const result = await getDiscordProfile(id);
-        expect(result).toEqual({ username: "alice", avatarUrl: `https://cdn.discordapp.com/avatars/${id}/a_${"a".repeat(32)}.gif?size=256` });
+        expect(result).toEqual({ username: "alice", displayName: "Alice Example", avatarUrl: `https://cdn.discordapp.com/avatars/${id}/a_${"a".repeat(32)}.gif?size=256` });
         expect(cache.set).toHaveBeenCalledWith(`discord-profile:${id}`, JSON.stringify(result), { EX: 3600 });
         cache.get.mockResolvedValue(JSON.stringify(result));
         expect(await getDiscordProfile(id)).toEqual(result);
@@ -36,8 +36,20 @@ describe("Discord profile lookup", () => {
             id, username: "alice", avatar: null, discriminator: "0",
         }) }));
         expect(await getDiscordProfile(id)).toEqual({
-            username: "alice", avatarUrl: `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(id) >> 22n) % 6n)}.png`,
+            username: "alice", displayName: "alice", avatarUrl: `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(id) >> 22n) % 6n)}.png`,
         });
+    });
+
+    test("refreshes cached profiles that predate display names", async () => {
+        vi.stubEnv("DISCORD_TOKEN", "test-token");
+        cache.get.mockResolvedValue(JSON.stringify({ username: "old", avatarUrl: "old-avatar" }));
+        const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+            id, username: "alice", global_name: "Alice", avatar: null, discriminator: "0",
+        }) });
+        vi.stubGlobal("fetch", fetch);
+        expect(await getDiscordProfile(id)).toMatchObject({ username: "alice", displayName: "Alice" });
+        expect(fetch).toHaveBeenCalledOnce();
+        expect(cache.set).toHaveBeenCalledOnce();
     });
 
     test("handles missing credentials and reports Discord errors", async () => {

@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ButtonInteraction, Message } from "discord.js";
 
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: vi.fn(),
     getCache: vi.fn(),
 }));
 const diagnostics = vi.hoisted(() => ({ debugLog: vi.fn(), isDebugEnabled: vi.fn() }));
-vi.mock("../src/debugSettings.js", () => diagnostics);
-vi.mock("../src/lootboxStorage.js", () => ({
+vi.mock("../src/web/debugSettings.js", () => diagnostics);
+vi.mock("../src/game/items/lootboxStorage.js", () => ({
     getLootboxBonuses: vi.fn(async () => ({ lootboxDrop: 1, lootboxRarity: 1, lootboxReward: 1, lootboxFind: 1 })),
     savePlayerWithLootbox: vi.fn(async (player: Player) => player.save()),
 }));
@@ -15,11 +15,11 @@ vi.mock("../src/resources/lootboxes.js", async importOriginal => ({
     ...await importOriginal<typeof import("../src/resources/lootboxes.js")>(),
     lootboxDropChance: vi.fn(() => 0),
 }));
-vi.mock("../src/guildLevelStorage.js", () => ({
+vi.mock("../src/game/guilds/guildLevelStorage.js", () => ({
     awardGuildMessageXp: vi.fn(),
     getGuildLevelSettings: vi.fn(),
 }));
-vi.mock("../src/voteStorage.js", () => ({
+vi.mock("../src/game/players/voteStorage.js", () => ({
     getVoteMultiplier: vi.fn(async () => 1),
 }));
 
@@ -27,10 +27,10 @@ import Player, { PlayerConflictError } from "../src/classes/Player.js";
 import messageEvent from "../src/bot/events/messageCreate.js";
 import buttonEvent from "../src/bot/events/buttonInteraction.js";
 import { PrestigeBuffs } from "../src/resources/prestigeBuffs.js";
-import { getLootboxBonuses, savePlayerWithLootbox } from "../src/lootboxStorage.js";
+import { getLootboxBonuses, savePlayerWithLootbox } from "../src/game/items/lootboxStorage.js";
 import { lootboxDropChance } from "../src/resources/lootboxes.js";
-import { awardGuildMessageXp, getGuildLevelSettings } from "../src/guildLevelStorage.js";
-import { getVoteMultiplier } from "../src/voteStorage.js";
+import { awardGuildMessageXp, getGuildLevelSettings } from "../src/game/guilds/guildLevelStorage.js";
+import { getVoteMultiplier } from "../src/game/players/voteStorage.js";
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -270,7 +270,7 @@ describe("progression events", () => {
         const announcement = send.mock.calls[0][0];
         expect(announcement.components[0].toJSON().components[0].url).toMatch(/\/skills$/);
         const sentMessage = await send.mock.results[0].value;
-        await vi.advanceTimersByTimeAsync(29_999);
+        await vi.advanceTimersByTimeAsync(119_999);
         expect(sentMessage.delete).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(1);
         expect(sentMessage.delete).toHaveBeenCalledOnce();

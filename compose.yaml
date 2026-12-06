@@ -74,6 +74,24 @@ services:
     command: ["node", "dist/adminLogRunner.js", "api"]
     volumes:
       - application_logs:/var/log/prestigious
+      - type: bind
+        source: ./public
+        target: /app/public
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./private
+        target: /app/private
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./CHANGELOG.md
+        target: /app/CHANGELOG.md
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "3001:3000"
     environment:
@@ -86,6 +104,9 @@ services:
       DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI}
       DEVELOPER_ID: ${DEVELOPER_ID}
       NODE_ENV: development
+      DEVELOPERS: ${DEVELOPERS:-}
+      ARTIST_ID: ${ARTIST_ID:-}
+      PROFILE_ART_MODERATOR_IDS: ${PROFILE_ART_MODERATOR_IDS:-}
     depends_on:
       log-permissions:
         condition: service_completed_successfully

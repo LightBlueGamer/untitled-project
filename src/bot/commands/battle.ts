@@ -1,7 +1,7 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
-import { BattleError } from "../../companionBattle.js";
-import { BattleRequestError, getBattle, startBattle } from "../../companionBattleStorage.js";
-import { createDuelChallenge, MAX_DUEL_WAGER } from "../../companionDuelStorage.js";
+import { BattleError } from "../../game/companions/companionBattle.js";
+import { BattleRequestError, getBattle, startBattle } from "../../game/companions/companionBattleStorage.js";
+import { createDuelChallenge, MAX_DUEL_WAGER } from "../../game/companions/companionDuelStorage.js";
 import { ensurePracticeBoard, publishDuelStatus, syncDiscordDuels } from "../companionDuels.js";
 
 export default {

@@ -1,8 +1,8 @@
 import { Router } from "express";
-import { loadSession } from "../../auth.js";
+import { loadSession } from "../../web/auth.js";
 import Player from "../../classes/Player.js";
 import { skills, skillPrerequisiteKeys } from "../../resources/skills.js";
-import { unlockSkill } from "../../skillStorage.js";
+import { unlockSkill } from "../../game/players/skillStorage.js";
 
 const router = Router();
 const entries = Object.entries(skills);

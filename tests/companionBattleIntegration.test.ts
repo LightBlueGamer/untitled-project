@@ -5,22 +5,22 @@ import type { Server } from "node:http";
 import type { ButtonInteraction, ChatInputCommandInteraction } from "discord.js";
 
 const mocks = vi.hoisted(() => ({ pool: null as pg.Pool | null }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => {
         if (!mocks.pool) throw new Error("Battle test database is not initialized");
         return mocks.pool;
     },
 }));
-vi.mock("../src/auth.js", () => ({ loadSession: async () => ({ id: "pve" }) }));
+vi.mock("../src/web/auth.js", () => ({ loadSession: async () => ({ id: "pve" }) }));
 
-import { initializeCompanionStorage } from "../src/companionStorage.js";
-import { initializeAuctionStorage } from "../src/auctionStorage.js";
-import { initializeCompanionInstances } from "../src/companionInstances.js";
+import { initializeCompanionStorage } from "../src/game/companions/companionStorage.js";
+import { initializeAuctionStorage } from "../src/game/economy/auctionStorage.js";
+import { initializeCompanionInstances } from "../src/game/companions/companionInstances.js";
 import {
     getBattle, getDiscordPracticeMessages, initializeCompanionBattles, startBattle,
     trackDiscordPracticeMessage, updateBattle,
-} from "../src/companionBattleStorage.js";
-import { initializeCompanionDuels } from "../src/companionDuelStorage.js";
+} from "../src/game/companions/companionBattleStorage.js";
+import { initializeCompanionDuels } from "../src/game/companions/companionDuelStorage.js";
 import battleRouter from "../src/api/routes/battles.js";
 import battleCommand from "../src/bot/commands/battle.js";
 import { handlePracticeButton, syncDiscordDuels } from "../src/bot/companionDuels.js";

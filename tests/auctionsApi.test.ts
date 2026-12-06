@@ -3,8 +3,8 @@ import express from "express";
 import type { Server } from "node:http";
 
 const mocks = vi.hoisted(() => ({ session: null as { id: string } | null, create: vi.fn(), bid: vi.fn(), account: vi.fn(), list: vi.fn(), detail: vi.fn() }));
-vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.session }));
-vi.mock("../src/auctionStorage.js", () => ({
+vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.session }));
+vi.mock("../src/game/economy/auctionStorage.js", () => ({
     AuctionError: class AuctionError extends Error { constructor(message: string, public status = 400) { super(message); } },
     createAuction: mocks.create, bidAuction: mocks.bid, auctionAccount: mocks.account,
     auctionDetail: mocks.detail, auctionInventory: vi.fn(), claimAuction: vi.fn(), endAuction: vi.fn(),

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Companion Wiki | Prestigious Ledger</title>
+    <title>Companion Wiki | Prestigious</title>
     <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
     <script src="/scripts/theme.js"></script>
     <link rel="stylesheet" href="/styles/main.css">
@@ -43,6 +43,8 @@
               <div><dt>Chance when a companion appears</dt><dd id="wikiChance"></dd></div>
             </dl>
             <p class="status">Odds are approximate and based on current species circulation, without player bonuses or the channel aura. The normal page shows species odds; variant pages include the separate variant roll. Actual odds can be affected by the channel aura and the triggering player's skill and prestige bonuses.</p>
+            <section id="wikiHighlights" class="asset-highlights" aria-label="Companion ownership highlights" aria-live="polite"></section>
+            <p class="status">Acquisition tracking starts with new activity. Ownership includes all variants, base companions, and assets in trades or auctions; ties show one player.</p>
             <section id="wikiRawSection" class="hidden">
               <h3>Detailed encounter breakdown</h3>
               <p class="status">Baseline selection weights with no player bonuses. The percentage is conditional on a companion appearing.</p>
@@ -58,6 +60,7 @@
     </div>
     <script src="/scripts/nav.js"></script>
     <script src="/scripts/detailed-overview.js"></script>
+    <script src="/scripts/asset-highlights.js"></script>
     <script src="/scripts/companion-wiki.js"></script>
   </body>
 </html>

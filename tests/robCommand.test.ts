@@ -1,11 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { ChatInputCommandInteraction } from "discord.js";
 
-vi.mock("../src/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
-vi.mock("../src/robStorage.js", () => ({ robPlayer: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/game/economy/robStorage.js", () => ({ robPlayer: vi.fn() }));
 
 import command from "../src/bot/commands/rob.js";
-import { robPlayer } from "../src/robStorage.js";
+import { robPlayer } from "../src/game/economy/robStorage.js";
 
 afterEach(() => vi.resetAllMocks());
 

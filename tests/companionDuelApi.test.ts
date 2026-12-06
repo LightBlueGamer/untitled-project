@@ -8,15 +8,15 @@ const mocks = vi.hoisted(() => ({
     update: vi.fn(),
     status: vi.fn(),
 }));
-vi.mock("../src/auth.js", () => ({ loadSession: async () => mocks.user }));
-vi.mock("../src/companionDuelStorage.js", () => ({
+vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.user }));
+vi.mock("../src/game/companions/companionDuelStorage.js", () => ({
     getDuel: mocks.get, updateDuel: mocks.update, getDuelStatus: mocks.status,
     acceptDuelChallenge: vi.fn(), cancelDuelChallenge: vi.fn(), createDuelChallenge: vi.fn(),
     joinDuelQueue: vi.fn(), leaveDuelQueue: vi.fn(), searchDuelPlayers: vi.fn(),
 }));
 
 import router from "../src/api/routes/duels.js";
-import { BattleRequestError } from "../src/companionBattleStorage.js";
+import { BattleRequestError } from "../src/game/companions/companionBattleStorage.js";
 
 const id = "c9075a97-286d-4c5f-9f62-80de812de3c0";
 let server: Server;

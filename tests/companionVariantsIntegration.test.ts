@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import pg from "pg";
 
 const mocks = vi.hoisted(() => ({ pool: null as pg.Pool | null }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => {
         if (!mocks.pool) throw new Error("Test database is not initialized");
         return mocks.pool;
@@ -12,11 +12,13 @@ vi.mock("../src/database.js", () => ({
 }));
 
 import Player, { PlayerConflictError } from "../src/classes/Player.js";
-import { catchCompanionEncounter, createCompanionEncounter, equipCompanion, getCompanionCirculation, initializeCompanionStorage, obtainCompanion, setEncounterMessage } from "../src/companionStorage.js";
-import { initializeItemStorage } from "../src/itemStorage.js";
-import { openLootbox } from "../src/lootboxStorage.js";
-import { auctionAccount, auctionDetail, bidAuction, claimAuction, createAuction, endAuction, initializeAuctionStorage } from "../src/auctionStorage.js";
-import { initializeCompanionInstances } from "../src/companionInstances.js";
+import { catchCompanionEncounter, createCompanionEncounter, equipCompanion, getCompanionCirculation, initializeCompanionStorage, obtainCompanion, setEncounterMessage } from "../src/game/companions/companionStorage.js";
+import { initializeItemStorage } from "../src/game/items/itemStorage.js";
+import { openLootbox } from "../src/game/items/lootboxStorage.js";
+import { auctionAccount, auctionDetail, bidAuction, claimAuction, createAuction, endAuction, initializeAuctionStorage } from "../src/game/economy/auctionStorage.js";
+import { initializeCompanionInstances } from "../src/game/companions/companionInstances.js";
+import { initializeAssetHighlights } from "../src/game/players/assetHighlights.js";
+import { initializeTradeStorage } from "../src/game/economy/tradeStorage.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const integration = databaseUrl ? describe : describe.skip;
@@ -30,10 +32,12 @@ integration("companion variants with PostgreSQL", () => {
         await admin.query(`CREATE SCHEMA ${schema}`);
         mocks.pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
         await mocks.pool.query("CREATE TABLE players (id TEXT PRIMARY KEY, data JSONB NOT NULL)");
+        await initializeAssetHighlights();
         await initializeCompanionStorage();
         await initializeItemStorage();
         await initializeAuctionStorage();
         await initializeCompanionInstances();
+        await initializeTradeStorage();
         await mocks.pool.query(`INSERT INTO players (id, data) VALUES
             ('owner', '{"name":"Owner","balance":1000}'), ('buyer', '{"name":"Buyer","balance":1000}'),
             ('points', '{"name":"Points"}'), ('carry', '{"name":"Carry"}')`);

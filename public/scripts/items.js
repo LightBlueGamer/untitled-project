@@ -18,6 +18,7 @@ function renderItems() {
   const rows = [...filtered].sort((a, b) => {
     let comparison;
     if (itemSort.key === 'circulation') {
+      if ((a.category === 'Backpack') !== (b.category === 'Backpack')) return a.category === 'Backpack' ? 1 : -1;
       const left = BigInt(a.circulation ?? 0);
       const right = BigInt(b.circulation ?? 0);
       comparison = left < right ? -1 : left > right ? 1 : 0;
@@ -49,7 +50,7 @@ function renderItems() {
       item.rarity,
       `$${Number(item.price).toLocaleString()}`,
       item.odds == null ? '—' : `1 in ${Math.round(item.odds).toLocaleString()}`,
-      BigInt(item.circulation ?? 0).toLocaleString(),
+      item.category === 'Backpack' ? 'Not tracked' : BigInt(item.circulation ?? 0).toLocaleString(),
       item.source,
     ].forEach(value => {
       const cell = document.createElement('td');

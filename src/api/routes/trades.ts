@@ -1,11 +1,11 @@
 import { json, Router, type ErrorRequestHandler } from "express";
-import { loadSession } from "../../auth.js";
-import { searchDuelPlayers } from "../../companionDuelStorage.js";
+import { loadSession } from "../../web/auth.js";
+import { searchDuelPlayers } from "../../game/companions/companionDuelStorage.js";
 import { companionImageUrl } from "../../resources/companionImages.js";
 import {
     TradeError, acceptTrade, addTradeAsset, cancelTrade, claimTradeAsset, confirmTrade, createTrade,
     getTrade, listTrades, removeTradeAsset, setTradeReady, tradeInventory,
-} from "../../tradeStorage.js";
+} from "../../game/economy/tradeStorage.js";
 
 const router = Router();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

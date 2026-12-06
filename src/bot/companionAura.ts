@@ -1,5 +1,5 @@
 import Player, { type Data } from "../classes/Player.js";
-import { getCache, getPool } from "../database.js";
+import { getCache, getPool } from "../core/database.js";
 import { getCompanion } from "../resources/companions.js";
 
 const activityWindowMs = 5 * 60 * 1000;

@@ -1,10 +1,10 @@
 import { Router } from "express";
-import { debugTopics, getDebugLogs, isCasinoViewEnabled, isDebugEnabled, setCasinoViewEnabled, setDebugSetting } from "../debugSettings.js";
-import { refreshBotShop } from "../botShop.js";
-import { getPool } from "../database.js";
-import { emptyProfile, houseDebugEstimate, houseGameView, houseLearningTactics, type HouseGame, type PlayerProfile } from "../houseLearnsGame.js";
-import { houseBotLive, houseBotPondering, houseBotThinking } from "../houseLearnsStorage.js";
-import { contextualTactics, contextKey, showdownKey, type LearningStreet, type Observation } from "../houseLearnsLearning.js";
+import { debugTopics, getDebugLogs, isCasinoViewEnabled, isDebugEnabled, setCasinoViewEnabled, setDebugSetting } from "../web/debugSettings.js";
+import { refreshBotShop } from "../game/economy/botShop.js";
+import { getPool } from "../core/database.js";
+import { emptyProfile, houseDebugEstimate, houseGameView, houseLearningTactics, type HouseGame, type PlayerProfile } from "../game/casino/houseLearnsGame.js";
+import { houseBotLive, houseBotPondering, houseBotThinking } from "../game/casino/houseLearnsStorage.js";
+import { contextualTactics, contextKey, showdownKey, type LearningStreet, type Observation } from "../game/casino/houseLearnsLearning.js";
 
 const router = Router();
 

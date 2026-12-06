@@ -3,16 +3,16 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 const databaseUrl = process.env.ROB_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("robbery on PostgreSQL", () => {
-    let db: typeof import("../src/database.js");
-    let rob: typeof import("../src/robStorage.js");
+    let db: typeof import("../src/core/database.js");
+    let rob: typeof import("../src/game/economy/robStorage.js");
     const ids = Array.from({ length: 8 }, () => `rob-${randomUUID()}`);
     const [first, second, victim, failed, next, otherVictim, broke, lastVictim] = ids;
 
     beforeAll(async () => {
         process.env.POSTGRES_URL = databaseUrl;
         process.env.REDIS_URL = process.env.ROB_TEST_REDIS_URL ?? "redis://127.0.0.1:19865";
-        db = await import("../src/database.js");
-        rob = await import("../src/robStorage.js");
+        db = await import("../src/core/database.js");
+        rob = await import("../src/game/economy/robStorage.js");
         const { default: Player } = await import("../src/classes/Player.js");
         vi.spyOn(Player, "invalidate").mockResolvedValue();
         await db.initDatabase();

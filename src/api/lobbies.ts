@@ -1,13 +1,13 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { Router } from "express";
-import { getPool } from "../database.js";
+import { getPool } from "../core/database.js";
 import Player from "../classes/Player.js";
 import { adjustBalance, applyHousePayoutBonus, recordBets } from "./casino.js";
-import { profileNameEvents } from "../profileNameEvents.js";
-import { isCasinoViewEnabled } from "../debugSettings.js";
-import { bestHand, compareScores, currentHandName, estimatePokerEquity, HAND_NAMES, showdownWinners } from "../pokerHands.js";
-import { decidePokerBot, POKER_BOT_STYLES, type PokerBotStyle } from "../pokerBot.js";
-import type { Observation } from "../houseLearnsLearning.js";
+import { profileNameEvents } from "../web/profileNameEvents.js";
+import { isCasinoViewEnabled } from "../web/debugSettings.js";
+import { bestHand, compareScores, currentHandName, estimatePokerEquity, HAND_NAMES, showdownWinners } from "../game/casino/pokerHands.js";
+import { decidePokerBot, POKER_BOT_STYLES, type PokerBotStyle } from "../game/casino/pokerBot.js";
+import type { Observation } from "../game/casino/houseLearnsLearning.js";
 
 // Multiplayer lobbies live in memory, so they are lost if the server restarts.
 

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
     query: vi.fn(),
     get: vi.fn(),
 }));
-vi.mock("../src/database.js", () => ({
+vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ query: mocks.query }),
     getCache: () => ({ get: mocks.get }),
 }));

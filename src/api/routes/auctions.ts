@@ -1,6 +1,6 @@
 import { json, Router, type Request, type Response, type NextFunction } from "express";
-import { loadSession } from "../../auth.js";
-import { AuctionError, auctionAccount, auctionDetail, auctionInventory, bidAuction, claimAuction, createAuction, endAuction, listAuctions, promoteAuction, readAuctionNotifications } from "../../auctionStorage.js";
+import { loadSession } from "../../web/auth.js";
+import { AuctionError, auctionAccount, auctionDetail, auctionInventory, bidAuction, claimAuction, createAuction, endAuction, listAuctions, promoteAuction, readAuctionNotifications } from "../../game/economy/auctionStorage.js";
 import { companionImageUrl } from "../../resources/companionImages.js";
 
 const router = Router();

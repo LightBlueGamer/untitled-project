@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
-import { profilePages } from "../src/profilePages.js";
+import { profilePages } from "../src/web/profilePages.js";
 
 describe("profile and leaderboard pages", () => {
     let server: Server;
