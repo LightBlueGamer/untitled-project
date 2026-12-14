@@ -1,5 +1,157 @@
-import { EmbedBuilder, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
+import {
+    ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder,
+    StringSelectMenuBuilder, type ChatInputCommandInteraction, type StringSelectMenuInteraction,
+} from "discord.js";
 import { websiteUrl } from "../website.js";
+
+interface HelpTopic {
+    value: string;
+    label: string;
+    optionDescription: string;
+    title: string;
+    description: string;
+    fields: { name: string; value: string }[];
+}
+
+const topics: HelpTopic[] = [
+    {
+        value: "overview",
+        label: "Getting started",
+        optionDescription: "Your first steps in Prestigious",
+        title: "Welcome to Prestigious",
+        description: "Choose a topic from the menu to learn about a part of the game.",
+        fields: [
+            { name: "1. Check your progress", value: "Use `/profile` to see your level, money, skills, and collection." },
+            { name: "2. Earn rewards", value: "Chat in your server to earn rewards, or try `/scavenge` to find items." },
+            { name: "3. Build your team", value: "Use `/companion list` to see your companions and `/team view` to see your battle team." },
+        ],
+    },
+    {
+        value: "progression",
+        label: "Progression",
+        optionDescription: "XP, skills, prestige, and rankings",
+        title: "Progression",
+        description: "Grow your character through conversation and activities.",
+        fields: [
+            { name: "Useful commands", value: "`/profile` · `/skills` · `/prestige` · `/leaderboard` · `/server-level`" },
+            { name: "How it works", value: "Earn XP and money as you chat. Spend skill points to specialize, and prestige when you meet the level requirement for lasting bonuses." },
+        ],
+    },
+    {
+        value: "companions",
+        label: "Companions",
+        optionDescription: "Collect, equip, and battle with companions",
+        title: "Companions",
+        description: "Wild companions can appear as your community chats. Build a collection and choose a team.",
+        fields: [
+            { name: "Collection and team", value: "`/companion list` · `/companion equip` · `/companion unequip` · `/team view` · `/team add` · `/team remove`" },
+            { name: "Battles", value: "Use `/battle practice` to train against a computer opponent, or `/battle challenge` to challenge another player." },
+            { name: "Good to know", value: "Your battle team is separate from equipped companions; only equipped companions grant their bonuses." },
+        ],
+    },
+    {
+        value: "items",
+        label: "Items",
+        optionDescription: "Scavenge, craft, use, and sell items",
+        title: "Items and scavenging",
+        description: "Find materials, craft tools, and manage your inventory.",
+        fields: [
+            { name: "Useful commands", value: "`/scavenge` · `/tool equip` · `/craft` · `/use` · `/sell` · `/compendium`" },
+            { name: "Tip", value: "Crafting and selling can help make room in your inventory. The compendium explains items and companions." },
+        ],
+    },
+    {
+        value: "lootboxes",
+        label: "Lootboxes",
+        optionDescription: "View and open your lootboxes",
+        title: "Lootboxes",
+        description: "Lootboxes can come from rewarded messages, prestige, and voting.",
+        fields: [
+            { name: "Useful commands", value: "`/lootbox list` · `/lootbox open` · `/lootbox boost`" },
+            { name: "Tip", value: "Check `/lootbox list` to see what you have before opening one." },
+        ],
+    },
+    {
+        value: "trading",
+        label: "Trading",
+        optionDescription: "Make a safe trade with another player",
+        title: "Trading",
+        description: "Invite another player, build both offers, and confirm the trade together.",
+        fields: [
+            { name: "Useful commands", value: "`/trade invite` · `/trade add` · `/trade remove` · `/trade list`" },
+            { name: "Confirm safely", value: "Both players must mark the trade ready and confirm it. Changing an offer resets both players' ready and confirmation states." },
+        ],
+    },
+    {
+        value: "robbery",
+        label: "Robbery",
+        optionDescription: "Learn how `/rob` works",
+        title: "Robbery",
+        description: "`/rob` attempts to take money from another player's wallet.",
+        fields: [
+            { name: "Command", value: "`/rob`" },
+            { name: "Keep money safe", value: "Money stored in your base vault is safe from robbery." },
+            { name: "Details", value: "The game guide explains robbery chances, amounts, and cooldowns." },
+        ],
+    },
+    {
+        value: "voting",
+        label: "Voting",
+        optionDescription: "Vote rewards, streaks, and milestones",
+        title: "Voting",
+        description: "Voting gives temporary boosts and helps support the bot.",
+        fields: [
+            { name: "Useful command", value: "`/vote` shows your streak, rewards, and voting links." },
+            { name: "Rewards", value: "Voting can grant temporary XP and chat cash boosts, plus Vote Crates and streak milestones." },
+        ],
+    },
+];
+
+export function createHelpEmbed(topicValue = "overview"): EmbedBuilder {
+    const topic = topics.find(entry => entry.value === topicValue);
+    if (!topic) throw new Error(`Unknown help topic: ${topicValue}`);
+    return new EmbedBuilder()
+        .setTitle(topic.title)
+        .setDescription(topic.description)
+        .addFields(topic.fields)
+        .setFooter({ text: "Choose another topic below, or open the full game guide." });
+}
+
+export function createHelpComponents() {
+    const menu = new StringSelectMenuBuilder()
+        .setCustomId("help:topic")
+        .setPlaceholder("Choose a help topic")
+        .addOptions(topics.map(topic => ({
+            label: topic.label,
+            description: topic.optionDescription,
+            value: topic.value,
+        })));
+    return [
+        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu),
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder()
+                .setLabel("Open full game guide")
+                .setStyle(ButtonStyle.Link)
+                .setURL(websiteUrl("/wiki")),
+        ),
+    ];
+}
+
+export async function handleHelpTopic(interaction: StringSelectMenuInteraction): Promise<void> {
+    if (interaction.customId !== "help:topic") return;
+    const topicValue = interaction.values[0];
+    if (!topicValue || !topics.some(topic => topic.value === topicValue)) {
+        await interaction.reply({
+            content: "That help topic is no longer available. Run `/help` to open a fresh guide.",
+            flags: [MessageFlags.Ephemeral],
+        });
+        return;
+    }
+    await interaction.update({
+        embeds: [createHelpEmbed(topicValue)],
+        components: createHelpComponents(),
+    });
+}
 
 export default {
     devMode: false,
@@ -8,18 +160,9 @@ export default {
         .setDescription("Learn how to play and find the game guide.")
         .toJSON(),
     async execute(interaction: ChatInputCommandInteraction) {
-        const embed = new EmbedBuilder()
-            .setTitle("Prestigious Help")
-            .setDescription(`Earn XP and money by chatting, spend skill points in your skill tree, catch companions, and prestige to gain powerful buffs.\n\n[Open the full game guide](${websiteUrl("/wiki")})`)
-            .addFields(
-                { name: "Progression", value: "`/profile` — view a profile. `/leaderboard` — browse the global rankings. `/server-level` — view server-specific levels and rankings. `/skills` — view and unlock available skills. `/prestige` — prestige when you meet the level requirement." },
-                { name: "Companions", value: "Catch companions randomly in chat and use `/companion list`, `/companion equip`, and `/companion unequip` — manage your collection. Use `/team` to manage your team, `/battle practice` to fight a computer, or `/battle challenge` to battle another player." },
-                { name: "Scavenging", value: "`/scavenge` to find items, `/tool equip` to use a tool, `/craft` to make equipment or upgrade your 10-slot pouch, `/use` to activate consumables, and `/sell` to free inventory space. Use `/compendium` to look up items and companions." },
-                { name: "Lootboxes", value: "Find lootboxes from rewarded messages or prestige, and earn Vote Crates by voting. Use `/lootbox list`, `/lootbox open`, and `/lootbox boost` to manage them." },
-                { name: "Trading", value: "Use `/trade invite` to trade with another player. Add assets with `/trade add`, then both players press Ready and Confirm. The same trade is available on the website." },
-                { name: "Robbery", value: "`/rob` attempts to take money from another player's wallet. Money stored in your base vault is safe. See the guide for the amount, chance, and cooldowns." },
-                { name: "Voting", value: "Vote on Top.gg for a temporary XP boost to chat, scavenging, and XP items, a chat cash boost, and a Vote Crate. Use `/vote` to see your streak and voting links; your profile shows streak rewards and milestones." },
-            );
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({
+            embeds: [createHelpEmbed()],
+            components: createHelpComponents(),
+        });
     },
 };

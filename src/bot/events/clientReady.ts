@@ -6,6 +6,7 @@ import { startGuildRewardWorker } from "../guildRewardWorker.js";
 import { startDiscordTradeUpdates } from "../tradeUpdates.js";
 import { getCache } from "../../core/database.js";
 import { adminStatusChannel, botHeartbeatKey } from "../../admin/adminStatus.js";
+import { botActivityText } from "../activityText.js";
 
 export default {
     name: "clientReady",
@@ -93,18 +94,21 @@ export default {
             }
         }, 15 * 60 * 1000);
 
-        setInterval(() => {
+        const updateActivity = () => {
             client.user?.setPresence({
                 status: "online",
                 activities: [
                     {
                         name: `CustomStatus`,
                         type: ActivityType.Custom,
-                        state: `Watching ${client.guilds.cache.size} worlds with ${client.guilds.cache.reduce((acc, g) => acc + g.memberCount, 0)} players!`,
+                        state: botActivityText(client.guilds.cache.size,
+                            client.guilds.cache.reduce((total, guild) => total + guild.memberCount, 0)),
                     },
                 ],
             });
-        }, 1000 * 15);
+        };
+        updateActivity();
+        setInterval(updateActivity, 1000 * 15);
 
         console.log(`Bot is running as ${client.user.username}.`);
     },

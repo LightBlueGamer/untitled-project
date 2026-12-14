@@ -371,7 +371,8 @@ describe("image leaderboard command", () => {
         expect(emit).toHaveBeenCalledWith("chatInputCommandInteraction", interaction);
         const button = {
             user: { id: "123", bot: false }, client: { emit }, customId: "leaderboard:123:0:mine", type: InteractionType.MessageComponent,
-            isChatInputCommand: () => false, isAutocomplete: () => false, isContextMenuCommand: () => false, isButton: () => true,
+            isChatInputCommand: () => false, isAutocomplete: () => false, isContextMenuCommand: () => false,
+            isStringSelectMenu: () => false, isButton: () => true,
         } as unknown as BaseInteraction;
         await interactionEvent.execute(button);
         expect(emit).toHaveBeenCalledWith("buttonInteraction", button);
