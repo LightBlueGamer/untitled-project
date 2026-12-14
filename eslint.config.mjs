@@ -42,20 +42,33 @@ export default defineConfig(
     },
   },
   {
+    files: ['public/notification-worker.js'],
+    languageOptions: {
+      globals: { clients: 'readonly', self: 'readonly', URL: 'readonly' },
+    },
+  },
+  {
     files: ['public/scripts/**/*.js'],
     languageOptions: {
       globals: {
+        AbortController: 'readonly',
+        atob: 'readonly',
         document: 'readonly',
         fetch: 'readonly',
         getComputedStyle: 'readonly',
+        history: 'readonly',
         location: 'readonly',
         localStorage: 'readonly',
         console: 'readonly',
+        navigator: 'readonly',
+        Notification: 'readonly',
         URLSearchParams: 'readonly',
+        URL: 'readonly',
         window: 'readonly',
         performance: 'readonly',
         requestAnimationFrame: 'readonly',
         setTimeout: 'readonly',
+        setInterval: 'readonly',
         AudioContext: 'readonly',
         authReady: 'readonly',
         setNavCurrent: 'readonly',

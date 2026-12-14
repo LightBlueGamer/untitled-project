@@ -4,8 +4,10 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install
 
+RUN apk add --no-cache ffmpeg
+
 COPY . .
-RUN npm run build
+RUN npm run build && node scripts/generate-companion-thumbnails.mjs
 
 FROM node:27.0.0-alpha.0.1.1-alpine3.23
 WORKDIR /app

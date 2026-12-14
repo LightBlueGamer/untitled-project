@@ -41,8 +41,15 @@ function renderCompanions() {
       if (companion.imageUrl) {
         const image = document.createElement('img');
         image.className = 'companion-thumbnail';
-        image.src = companion.imageUrl;
+        image.src = companion.thumbnailUrl || companion.imageUrl;
         image.alt = '';
+        image.loading = 'lazy';
+        if (companion.thumbnailUrl) {
+          image.addEventListener('error', () => {
+            console.error('Companion thumbnail failed to load; using the original image.');
+            image.src = companion.imageUrl;
+          }, { once: true });
+        }
         link.prepend(image);
       }
       nameCell.appendChild(link);

@@ -310,7 +310,8 @@ function comparePlayers(a, b) {
 
 async function loadPlayers(fresh = false) {
   try {
-    const r = fresh ? await fetch(API_BASE, { cache: 'no-store' }) : await fetch(API_BASE);
+    const url = `${API_BASE}?view=leaderboard`;
+    const r = fresh ? await fetch(url, { cache: 'no-store' }) : await fetch(url);
     if (!r.ok) throw new Error(`Request failed (${r.status})`);
     const data = await r.json();
     allPlayers = Array.isArray(data) ? data : (data.players ?? []);
@@ -668,9 +669,8 @@ async function loadProfile(id, fresh = false) {
     $('#openSkillTree').href = ownProfile ? '/skills' : `/skills?player=${encodeURIComponent(p.id)}`;
     $('#openSkillTree').textContent = ownProfile ? 'Open skill tree' : 'View skill tree';
     $('#openSkillTree').classList.remove('hidden');
-    await loadProfileCompanions(id, companionLoad);
+    await Promise.all([loadProfileCompanions(id, companionLoad), loadProfileItems(id)]);
     if (profileId !== id || companionLoad !== companionRequest) return;
-    await loadProfileItems(id);
   } catch (e) {
     if (profileId === id && companionLoad === companionRequest) {
       $('#profilePageStatus').textContent = `Could not load profile. ${e.message}`;
@@ -1735,7 +1735,7 @@ function renderProfileCompanions() {
         const rarity = String(companion.rarity ?? '').toLowerCase();
         const isNew = currentUser?.id === profileId && companion.newCount > 0;
         return `<li class="profile-collection-card profile-companion-summary${companion.imageUrl ? ' has-image' : ''} rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}${isNew ? ' companion-new' : ''}">
-          ${companionPortrait(companion.imageUrl)}
+          ${companionPortrait(companion.imageUrl, companion.thumbnailUrl)}
           ${label}
           ${isNew ? `<span class="companion-new-badge">${fmt(companion.newCount)} new</span>` : ''}
           <span class="profile-collection-kind" title="${esc(companion.rarity ?? 'Retired')}">${esc(companion.rarity ?? 'Retired')}</span>
@@ -1807,7 +1807,7 @@ function renderProfileCompanionInstances() {
       const isNew = currentUser?.id === profileId && copy.isNew;
       const potential = companionPotentialTotal(copy);
       return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}${copy.equipped ? ' companion-equipped' : ''}${copy.teamSlot ? ' companion-on-team' : ''}${isNew ? ' companion-new' : ''}">
-        ${companionPortrait(copy.imageUrl)}
+        ${companionPortrait(copy.imageUrl, copy.thumbnailUrl)}
         <div class="profile-companion-card-heading">
         <span class="profile-collection-name">${esc(name)} #${esc(copy.id)}</span>
         ${copy.equipped || copy.teamSlot || isNew || copy.inBase || copy.pregnant ? `<div class="profile-companion-badges">
@@ -1938,8 +1938,17 @@ function formatCompanionStats(stats) {
   return stats ? Object.entries(stats).map(([name, value]) => `${esc(name)} ${esc(value)}`).join(' · ') : 'Unavailable';
 }
 
-function companionPortrait(url) {
-  return url ? `<img class="companion-card-image" src="${esc(url)}" alt="" loading="lazy">` : '';
+function companionPortrait(url, thumbnailUrl) {
+  return url ? `<img class="companion-card-image" src="${esc(thumbnailUrl || url)}"${thumbnailUrl ? ` data-companion-original="${esc(url)}"` : ''} alt="" loading="lazy">` : '';
+}
+
+function fallbackCompanionPortrait(event) {
+  const image = event.target;
+  if (!image.matches('img[data-companion-original]')) return;
+  const original = image.dataset.companionOriginal;
+  delete image.dataset.companionOriginal;
+  console.error('Companion thumbnail failed to load; using the original image.');
+  image.src = original;
 }
 
 async function loadProfileTeam(id) {
@@ -1968,7 +1977,7 @@ async function loadProfileTeam(id) {
       const label = member.name ? `<a class="profile-collection-name" href="/companion?key=${encodeURIComponent(member.key)}">${name}</a>` : `<span class="profile-collection-name">${name}</span>`;
       const stats = formatCompanionStats(member.stats);
       return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
-        ${companionPortrait(member.imageUrl)}
+        ${companionPortrait(member.imageUrl, member.thumbnailUrl)}
         ${label}<span class="profile-collection-kind">${esc(member.rarity ?? 'Retired')} · Slot ${member.slot}</span>
         <p class="profile-collection-effect">${stats}</p>
         ${own ? `<button type="button" class="btn secondary-btn" data-team-remove="${member.slot}" data-team-key="${esc(member.key)}">Remove from team</button>` : ''}
@@ -2113,6 +2122,7 @@ if (!isProfilePage) {
   $('#sellSelectedItems').addEventListener('click', sellSelectedProfileItems);
   document.addEventListener('keydown', selectAllSaleItems);
   $('#profileCompanions').addEventListener('click', changeProfileEquipment);
+  $('#profileCompanions').addEventListener('error', fallbackCompanionPortrait, true);
   $('#profileCompanions').addEventListener('click', changeProfileTeam);
   $('#profileCompanions').addEventListener('click', sendProfileCompanionToBase);
   $('#profileCompanions').addEventListener('submit', renameProfileCompanion);
@@ -2194,6 +2204,7 @@ if (!isProfilePage) {
     });
   });
   $('#profileTeamContent').addEventListener('click', changeProfileTeam);
+  $('#profileTeamContent').addEventListener('error', fallbackCompanionPortrait, true);
   $('#refreshProfileTeam').addEventListener('click', () => {
     if (profileId) void loadProfileTeam(profileId);
   });

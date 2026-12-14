@@ -19,6 +19,32 @@ class Element {
 }
 
 describe("Bot Shop page", () => {
+    test("uses listing thumbnails and falls back without changing animated listings", async () => {
+        const nodes: Record<string, Element> = {};
+        const node = (selector: string) => nodes[selector] ??= new Element();
+        const log = { error: vi.fn() };
+        const context = createContext({
+            document: { querySelector: node, activeElement: null }, console: log,
+            window: { setInterval: vi.fn(), addEventListener: vi.fn() }, location: { hash: "" },
+            authReady: Promise.resolve({ user: null, isDeveloper: false }), encodeURIComponent,
+            fetch: vi.fn(async () => ({ ok: true, json: async () => ({ hasMore: false, auctions: [
+                { id: "1", title: "Normal", asset: { kind: "companion", name: "One", quantity: 1,
+                    imageUrl: "/original", thumbnailUrl: "/thumbnail" }, starting_price: 1, seller_name: "Seller", ends_at: "2030-01-01" },
+                { id: "2", title: "Variant", asset: { kind: "companion", name: "Two", quantity: 1,
+                    imageUrl: "/animated" }, starting_price: 1, seller_name: "Seller", ends_at: "2030-01-01" },
+            ] }) })),
+        });
+        runInContext(readFileSync("public/scripts/store.js", "utf8"), context);
+        await vi.waitFor(() => expect(node("#marketListings").innerHTML).toContain('src="/thumbnail"'));
+        expect(node("#marketListings").innerHTML).toContain('data-companion-original="/original"');
+        expect(node("#marketListings").innerHTML).toContain('src="/animated"');
+        const image = { src: "/thumbnail", dataset: { companionOriginal: "/original" } };
+        node("#marketListings").listeners.error({ target: image });
+        expect(image.src).toBe("/original");
+        expect(image.dataset).toEqual({});
+        node("#marketListings").listeners.error({ target: image });
+        expect(log.error).toHaveBeenCalledOnce();
+    });
     test.each([
         ["guest", null, false],
         ["player", { id: "player" }, false],

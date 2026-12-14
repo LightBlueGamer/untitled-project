@@ -1,0 +1,48 @@
+# Repository guide for coding agents
+
+## Project map
+
+- `src/api/`: Express API routes and HTTP handlers.
+- `src/game/`: game rules and domain logic.
+- `src/bot/`: Discord bot commands and events.
+- `src/resources/`: shared game data and asset handling.
+- `src/web/`: website serving and asset versioning.
+- `public/`: website pages, styles, and browser scripts.
+- `tests/`: Vitest unit, API, and integration tests.
+
+TypeScript is strict and uses Node's ESM resolution. Keep `.js` suffixes on
+relative imports in TypeScript source files.
+
+## Validation
+
+- Build and type-check: `npm run build`
+- Run focused tests: `npx vitest run tests/<name>.test.ts`
+- Run the full test suite: `npm test`
+- Run the interactive test watcher: `npm run test:watch`
+- Lint the repository: `npm run lint`
+- Run build, lint, and tests: `npm run check`
+- Lint only changed files: `npx eslint <file-or-directory>...`
+- Check patch whitespace: `git diff --check`
+
+For manual or browser-based testing that needs a local server, use port 6969.
+If it is already occupied, report the conflict instead of silently choosing a
+different port. In VS Code Remote, forward port 6969 when the user needs to
+access the server. Automated tests that use ephemeral ports can keep doing so.
+
+Prefer focused tests for the changed behavior; run broader checks when the
+change affects shared code or targeted checks indicate regressions. There is
+currently no formatter check.
+
+PostgreSQL-backed notification integration tests are skipped unless
+`NOTIFICATION_TEST_DATABASE_URL` is set. Use a disposable test database, never
+a production database. The Compose PostgreSQL service does not publish a host
+port; use an approved local connection method when running those tests.
+Run database integration test files serially to avoid initialization races.
+
+## Change and deployment practices
+
+- Make small, focused changes and follow nearby code and test patterns.
+- Add or update tests for behavior changes; do not edit generated `dist/` output.
+- Do not print or commit credentials from `.env` or other secret sources.
+- Do not restart or recreate deployed API or bot services without explicit user
+  approval. Building an image alone does not deploy it.

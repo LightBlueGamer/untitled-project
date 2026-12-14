@@ -9,8 +9,17 @@
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
+  container.addEventListener('error', event => {
+    const image = event.target;
+    const original = image.dataset?.companionOriginal;
+    if (!original) return;
+    delete image.dataset.companionOriginal;
+    console.error('Companion thumbnail failed to load; using the original image.');
+    image.src = original;
+  }, true);
+
   function person(member, parents) {
-    const image = member.imageUrl ? `<img src="${esc(member.imageUrl)}" alt="" loading="lazy">` : '';
+    const image = member.imageUrl ? `<img src="${esc(member.thumbnailUrl || member.imageUrl)}"${member.thumbnailUrl ? ` data-companion-original="${esc(member.imageUrl)}"` : ''} alt="" loading="lazy">` : '';
     const cls = `family-person ${member.gender === 'F' ? 'family-female' : 'family-male'}${member.id === id ? ' family-root' : ''}`;
     const description = `${member.name} number ${member.id}${parents ? `; parents: ${parents}` : ''}`;
     return `<a class="${cls}" href="/family?id=${encodeURIComponent(member.id)}" aria-label="${esc(description)}">

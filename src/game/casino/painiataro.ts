@@ -13,35 +13,57 @@ export const PAINIATARO_SUITS = ["♠", "♥", "♦", "♣"] as const;
 export type PainiataroRank = (typeof PAINIATARO_RANKS)[number];
 export type PainiataroSuit = (typeof PAINIATARO_SUITS)[number];
 export type PainiataroCard = { id: string; rank: PainiataroRank; suit: PainiataroSuit };
-export const PAINIATARO_POWER_CARDS = {
-    burrowbuck: { name: "Burrowbuck", rarity: Rarity.Common, ability: "Each scored card adds 14 points after the hand multiplier.", active: false },
-    rippletail: { name: "Rippletail", rarity: Rarity.Common, ability: "Activate to lower this round's quota by 100, then the next two by 50 and 10. Vanishes afterward.", active: true },
-    sootsqueak: { name: "Sootsqueak", rarity: Rarity.Common, ability: "Activate to discard one selected card for free once per round.", active: true },
-    shellbit: { name: "Shellbit", rarity: Rarity.Common, ability: "Adds 30 chips to each spade played.", active: false },
-    acornip: { name: "Acornip", rarity: Rarity.Common, ability: "Adds 30 chips to each club played.", active: false },
-    drizzletoad: { name: "Drizzletoad", rarity: Rarity.Common, ability: "Adds 30 chips to each diamond played.", active: false },
-    snugglemole: { name: "Snugglemole", rarity: Rarity.Common, ability: "Adds 30 chips to each heart played.", active: false },
-    lichenling: { name: "Lichenling", rarity: Rarity.Common, ability: "Adds 30 chips to each face card played.", active: false },
-    daisydot: { name: "Daisydot", rarity: Rarity.Common, ability: "Adds 30 chips to each ace played.", active: false },
-    cloverhop: { name: "Cloverhop", rarity: Rarity.Common, ability: "Adds 3 random clubs to your deck for the run.", active: false },
-    spriggle: { name: "Spriggle", rarity: Rarity.Common, ability: "Adds 3 random spades to your deck for the run.", active: false },
-    fuzzlet: { name: "Fuzzlet", rarity: Rarity.Common, ability: "Adds 3 random hearts to your deck for the run.", active: false },
-    pebblepup: { name: "Pebblepup", rarity: Rarity.Common, ability: "Adds 3 random diamonds to your deck for the run.", active: false },
-    coinling: { name: "Coinling", rarity: Rarity.Uncommon, ability: "Multiplies the final hand score by 1.2, rounded down.", active: false },
-    saffronnewt: { name: "Saffronnewt", rarity: Rarity.Uncommon, ability: "Each scoring spade adds 5 mult.", active: false },
-    willowisp: { name: "Willowisp", rarity: Rarity.Uncommon, ability: "Each scoring club adds 5 mult.", active: false },
-    glintscale: { name: "Glintscale", rarity: Rarity.Uncommon, ability: "Each scoring diamond adds 5 mult.", active: false },
-    petaldrift: { name: "Petaldrift", rarity: Rarity.Uncommon, ability: "Each scoring heart adds 5 mult.", active: false },
-    cindermink: { name: "Cindermink", rarity: Rarity.Uncommon, ability: "Each scoring face card adds 5 mult.", active: false },
-    runnelotter: { name: "Runnelotter", rarity: Rarity.Uncommon, ability: "Each scoring ace adds 5 mult.", active: false },
-    crestbeak: { name: "Crestbeak", rarity: Rarity.Uncommon, ability: "Each scoring spade contributes double its chip value.", active: false },
-    marbleback: { name: "Marbleback", rarity: Rarity.Uncommon, ability: "Each scoring club contributes double its chip value.", active: false },
-    lanternmidge: { name: "Lanternmidge", rarity: Rarity.Uncommon, ability: "Each scoring diamond contributes double its chip value.", active: false },
-    nectaroo: { name: "Nectaroo", rarity: Rarity.Uncommon, ability: "Each scoring heart contributes double its chip value.", active: false },
-    whisperwing: { name: "Whisperwing", rarity: Rarity.Uncommon, ability: "Each scoring face card contributes double its chip value.", active: false },
-    tidepincer: { name: "Tidepincer", rarity: Rarity.Uncommon, ability: "Each scoring ace contributes double its chip value.", active: false },
-} as const;
-export type PainiataroPowerKey = keyof typeof PAINIATARO_POWER_CARDS;
+type PowerCardMatch = { suit: PainiataroSuit } | { rank: "face" | "A" };
+type PowerEffect =
+    | { kind: "score-add"; amount: number }
+    | { kind: "quota-reduction" }
+    | { kind: "free-discard" }
+    | { kind: "chip-bonus"; match: PowerCardMatch; amount: number }
+    | { kind: "add-deck-cards"; suit: PainiataroSuit; count: number }
+    | { kind: "score-multiplier"; multiplier: number }
+    | { kind: "mult-bonus"; match: PowerCardMatch; amount: number }
+    | { kind: "double-chips"; match: PowerCardMatch };
+type PowerDefinition = {
+    name: string;
+    rarity: Rarity;
+    ability: string;
+    active: boolean;
+    effect: PowerEffect;
+};
+const PAINIATARO_POWER_DEFINITIONS = {
+    burrowbuck: { name: "Burrowbuck", rarity: Rarity.Common, ability: "Each scored card adds 14 points after the hand multiplier.", active: false, effect: { kind: "score-add", amount: 14 } },
+    rippletail: { name: "Rippletail", rarity: Rarity.Common, ability: "Activate to lower this round's quota by 100, then the next two by 50 and 10. Vanishes afterward.", active: true, effect: { kind: "quota-reduction" } },
+    sootsqueak: { name: "Sootsqueak", rarity: Rarity.Common, ability: "Activate to discard one selected card for free once per round.", active: true, effect: { kind: "free-discard" } },
+    shellbit: { name: "Shellbit", rarity: Rarity.Common, ability: "Adds 30 chips to each spade played.", active: false, effect: { kind: "chip-bonus", match: { suit: "♠" }, amount: 30 } },
+    acornip: { name: "Acornip", rarity: Rarity.Common, ability: "Adds 30 chips to each club played.", active: false, effect: { kind: "chip-bonus", match: { suit: "♣" }, amount: 30 } },
+    drizzletoad: { name: "Drizzletoad", rarity: Rarity.Common, ability: "Adds 30 chips to each diamond played.", active: false, effect: { kind: "chip-bonus", match: { suit: "♦" }, amount: 30 } },
+    snugglemole: { name: "Snugglemole", rarity: Rarity.Common, ability: "Adds 30 chips to each heart played.", active: false, effect: { kind: "chip-bonus", match: { suit: "♥" }, amount: 30 } },
+    lichenling: { name: "Lichenling", rarity: Rarity.Common, ability: "Adds 30 chips to each face card played.", active: false, effect: { kind: "chip-bonus", match: { rank: "face" }, amount: 30 } },
+    daisydot: { name: "Daisydot", rarity: Rarity.Common, ability: "Adds 30 chips to each ace played.", active: false, effect: { kind: "chip-bonus", match: { rank: "A" }, amount: 30 } },
+    cloverhop: { name: "Cloverhop", rarity: Rarity.Common, ability: "Adds 3 random clubs to your deck for the run.", active: false, effect: { kind: "add-deck-cards", suit: "♣", count: 3 } },
+    spriggle: { name: "Spriggle", rarity: Rarity.Common, ability: "Adds 3 random spades to your deck for the run.", active: false, effect: { kind: "add-deck-cards", suit: "♠", count: 3 } },
+    fuzzlet: { name: "Fuzzlet", rarity: Rarity.Common, ability: "Adds 3 random hearts to your deck for the run.", active: false, effect: { kind: "add-deck-cards", suit: "♥", count: 3 } },
+    pebblepup: { name: "Pebblepup", rarity: Rarity.Common, ability: "Adds 3 random diamonds to your deck for the run.", active: false, effect: { kind: "add-deck-cards", suit: "♦", count: 3 } },
+    coinling: { name: "Coinling", rarity: Rarity.Uncommon, ability: "Multiplies the final hand score by 1.2, rounded down.", active: false, effect: { kind: "score-multiplier", multiplier: 1.2 } },
+    saffronnewt: { name: "Saffronnewt", rarity: Rarity.Uncommon, ability: "Each scoring spade adds 5 mult.", active: false, effect: { kind: "mult-bonus", match: { suit: "♠" }, amount: 5 } },
+    willowisp: { name: "Willowisp", rarity: Rarity.Uncommon, ability: "Each scoring club adds 5 mult.", active: false, effect: { kind: "mult-bonus", match: { suit: "♣" }, amount: 5 } },
+    glintscale: { name: "Glintscale", rarity: Rarity.Uncommon, ability: "Each scoring diamond adds 5 mult.", active: false, effect: { kind: "mult-bonus", match: { suit: "♦" }, amount: 5 } },
+    petaldrift: { name: "Petaldrift", rarity: Rarity.Uncommon, ability: "Each scoring heart adds 5 mult.", active: false, effect: { kind: "mult-bonus", match: { suit: "♥" }, amount: 5 } },
+    cindermink: { name: "Cindermink", rarity: Rarity.Uncommon, ability: "Each scoring face card adds 5 mult.", active: false, effect: { kind: "mult-bonus", match: { rank: "face" }, amount: 5 } },
+    runnelotter: { name: "Runnelotter", rarity: Rarity.Uncommon, ability: "Each scoring ace adds 5 mult.", active: false, effect: { kind: "mult-bonus", match: { rank: "A" }, amount: 5 } },
+    crestbeak: { name: "Crestbeak", rarity: Rarity.Uncommon, ability: "Each scoring spade contributes double its chip value.", active: false, effect: { kind: "double-chips", match: { suit: "♠" } } },
+    marbleback: { name: "Marbleback", rarity: Rarity.Uncommon, ability: "Each scoring club contributes double its chip value.", active: false, effect: { kind: "double-chips", match: { suit: "♣" } } },
+    lanternmidge: { name: "Lanternmidge", rarity: Rarity.Uncommon, ability: "Each scoring diamond contributes double its chip value.", active: false, effect: { kind: "double-chips", match: { suit: "♦" } } },
+    nectaroo: { name: "Nectaroo", rarity: Rarity.Uncommon, ability: "Each scoring heart contributes double its chip value.", active: false, effect: { kind: "double-chips", match: { suit: "♥" } } },
+    whisperwing: { name: "Whisperwing", rarity: Rarity.Uncommon, ability: "Each scoring face card contributes double its chip value.", active: false, effect: { kind: "double-chips", match: { rank: "face" } } },
+    tidepincer: { name: "Tidepincer", rarity: Rarity.Uncommon, ability: "Each scoring ace contributes double its chip value.", active: false, effect: { kind: "double-chips", match: { rank: "A" } } },
+} as const satisfies Record<string, PowerDefinition>;
+export type PainiataroPowerKey = keyof typeof PAINIATARO_POWER_DEFINITIONS;
+export const PAINIATARO_POWER_CARDS = Object.fromEntries(
+    Object.entries(PAINIATARO_POWER_DEFINITIONS).map(([key, { effect: _effect, ...card }]) => [key, card]),
+) as {
+    [Key in PainiataroPowerKey]: Omit<(typeof PAINIATARO_POWER_DEFINITIONS)[Key], "effect">
+};
 export type PainiataroPower = { key: PainiataroPowerKey; rippleRound?: number; usedRound?: number };
 export type PainiataroBossKind =
     | "short-hands"
@@ -98,25 +120,13 @@ const POWER_COSTS: Record<Rarity, number> = {
     [Rarity.Common]: 5, [Rarity.Uncommon]: 10, [Rarity.Rare]: 15,
     [Rarity.Epic]: 20, [Rarity.Legendary]: 25, [Rarity.Mythic]: 35, [Rarity.Eternal]: 45,
 };
-const POWER_SUITS: Partial<Record<PainiataroPowerKey, PainiataroSuit>> = {
-    shellbit: "♠", acornip: "♣", drizzletoad: "♦", snugglemole: "♥",
-};
 const SUIT_COLORS: Record<PainiataroSuit, string> = {
     "♠": "black", "♥": "red", "♦": "orange", "♣": "green",
-};
-const MULT_SUITS: Partial<Record<PainiataroPowerKey, PainiataroSuit>> = {
-    saffronnewt: "♠", willowisp: "♣", glintscale: "♦", petaldrift: "♥",
-};
-const DOUBLE_CHIP_SUITS: Partial<Record<PainiataroPowerKey, PainiataroSuit>> = {
-    crestbeak: "♠", marbleback: "♣", lanternmidge: "♦", nectaroo: "♥",
 };
 const POWER_SHOP_WEIGHTS: Readonly<Record<Rarity, number>> = {
     [Rarity.Common]: 3, [Rarity.Uncommon]: 1,
     [Rarity.Rare]: 0, [Rarity.Epic]: 0, [Rarity.Legendary]: 0,
     [Rarity.Mythic]: 0, [Rarity.Eternal]: 0,
-};
-const DECK_SUITS: Partial<Record<PainiataroPowerKey, PainiataroSuit>> = {
-    cloverhop: "♣", spriggle: "♠", fuzzlet: "♥", pebblepup: "♦",
 };
 export type PainiataroHandName =
     | "High Card"
@@ -220,27 +230,34 @@ export function painiataroCardValue(card: PainiataroCard): number {
     return CARD_VALUES[card.rank];
 }
 
+function powerMatchesCard(match: PowerCardMatch, card: PainiataroCard): boolean {
+    if ("suit" in match) return card.suit === match.suit;
+    return match.rank === "face"
+        ? ["J", "Q", "K"].includes(card.rank)
+        : card.rank === match.rank;
+}
+
 function powerChipBonus(card: PainiataroCard, powers: readonly PainiataroPower[]): number {
-    return powers.reduce((bonus, power) => bonus + (
-        POWER_SUITS[power.key] === card.suit
-        || (power.key === "lichenling" && ["J", "Q", "K"].includes(card.rank))
-        || (power.key === "daisydot" && card.rank === "A") ? 30 : 0
-    ), 0);
+    return powers.reduce((bonus, power) => {
+        const effect = PAINIATARO_POWER_DEFINITIONS[power.key].effect;
+        return bonus + (effect.kind === "chip-bonus" && powerMatchesCard(effect.match, card)
+            ? effect.amount : 0);
+    }, 0);
 }
 
 function powerDoublesChips(card: PainiataroCard, powers: readonly PainiataroPower[]): boolean {
-    return powers.some(power =>
-        DOUBLE_CHIP_SUITS[power.key] === card.suit
-        || (power.key === "whisperwing" && ["J", "Q", "K"].includes(card.rank))
-        || (power.key === "tidepincer" && card.rank === "A"));
+    return powers.some(power => {
+        const effect = PAINIATARO_POWER_DEFINITIONS[power.key].effect;
+        return effect.kind === "double-chips" && powerMatchesCard(effect.match, card);
+    });
 }
 
 function powerMultBonus(scoringCards: readonly PainiataroCard[], powers: readonly PainiataroPower[]): number {
-    return scoringCards.reduce((total, card) => total + powers.reduce((bonus, power) => bonus + (
-        MULT_SUITS[power.key] === card.suit
-        || (power.key === "cindermink" && ["J", "Q", "K"].includes(card.rank))
-        || (power.key === "runnelotter" && card.rank === "A") ? 5 : 0
-    ), 0), 0);
+    return scoringCards.reduce((total, card) => total + powers.reduce((bonus, power) => {
+        const effect = PAINIATARO_POWER_DEFINITIONS[power.key].effect;
+        return bonus + (effect.kind === "mult-bonus" && powerMatchesCard(effect.match, card)
+            ? effect.amount : 0);
+    }, 0), 0);
 }
 
 export function scorePainiataroCards(
@@ -322,10 +339,13 @@ export function scorePainiataroCards(
     let score = blocked
         ? 0
         : (formula.base + cardTotal) * totalMultiplier
-        + powers.filter(power => power.key === "burrowbuck").length * scoringCards.length * 14;
-    const coinlingCount = powers.filter(power => power.key === "coinling").length;
-    for (let index = 0; index < coinlingCount; index++) {
-        score = Math.floor(score * 1.2);
+        + powers.reduce((bonus, power) => {
+            const effect = PAINIATARO_POWER_DEFINITIONS[power.key].effect;
+            return bonus + (effect.kind === "score-add" ? scoringCards.length * effect.amount : 0);
+        }, 0);
+    for (const power of powers) {
+        const effect = PAINIATARO_POWER_DEFINITIONS[power.key].effect;
+        if (effect.kind === "score-multiplier") score = Math.floor(score * effect.multiplier);
     }
     if (boss?.kind === "half-score") score = Math.floor(score / 2);
     return {
@@ -457,6 +477,16 @@ export function painiataroSkinCost(state: PainiataroState): number {
     return Math.ceil(painiataroPayout(state) / 2);
 }
 
+function extraCardsForPower(key: PainiataroPowerKey, startIndex: number): PainiataroCard[] {
+    const effect = PAINIATARO_POWER_DEFINITIONS[key].effect;
+    if (effect.kind !== "add-deck-cards") return [];
+    return Array.from({ length: effect.count }, (_, index) => ({
+        id: `extra-${startIndex + index}`,
+        rank: PAINIATARO_RANKS[randomInt(PAINIATARO_RANKS.length)],
+        suit: effect.suit,
+    }));
+}
+
 export function skinPainiataroPower(state: PainiataroState, key: unknown): void {
     if (!painiataroSkinAvailable(state)) {
         throw new Error("Skinning is available once per run from round 30 while you own a companion");
@@ -482,15 +512,10 @@ export function skinPainiataroPower(state: PainiataroState, key: unknown): void 
     }
     state.powers = (state.powers ?? []).filter(power => power.key !== key);
     state.peltUsed = true;
-    const suit = DECK_SUITS[key];
-    if (suit) {
+    const added = extraCardsForPower(key, state.extraCards?.length ?? 0);
+    if (added.length) {
         state.extraCards ??= [];
-        const added: PainiataroCard[] = [];
-        for (let index = 0; index < 3; index++) {
-            const card = { id: `extra-${state.extraCards.length}`, rank: PAINIATARO_RANKS[randomInt(PAINIATARO_RANKS.length)], suit };
-            state.extraCards.push(card);
-            added.push(card);
-        }
+        state.extraCards.push(...added);
         if (state.phase === "playing") {
             const deckCards = state.deckCards ?? [...state.hand, ...state.deck, ...state.discarded];
             state.deck = shufflePainiataroCards([...state.deck, ...added]);
@@ -552,12 +577,10 @@ export function buyPainiataroPower(state: PainiataroState, key: unknown, replace
     if (powers.length >= 5 && typeof replaceSlot === "number") powers[replaceSlot] = { key: powerKey };
     else powers.push({ key: powerKey });
     state.powers = powers;
-    const suit = DECK_SUITS[powerKey];
-    if (suit) {
+    const added = extraCardsForPower(powerKey, state.extraCards?.length ?? 0);
+    if (added.length) {
         state.extraCards ??= [];
-        for (let index = 0; index < 3; index++) {
-            state.extraCards.push({ id: `extra-${state.extraCards.length}`, rank: PAINIATARO_RANKS[randomInt(PAINIATARO_RANKS.length)], suit });
-        }
+        state.extraCards.push(...added);
     }
     state.shopResolved = true;
 }
@@ -683,7 +706,9 @@ export function activatePainiataroPower(state: PainiataroState, key: unknown, ca
     const power = state.powers?.find(entry => entry.key === key);
     const peltCount = (state.pelts ?? []).filter(pelt => pelt === key).length;
     if (!power && !peltCount) throw new Error("You do not own that power card");
-    if (key === "sootsqueak") {
+    if (!isPainiataroPowerKey(key)) throw new Error("This power card is passive");
+    const effect = PAINIATARO_POWER_DEFINITIONS[key].effect;
+    if (effect.kind === "free-discard") {
         const peltUsesThisRound = state.peltUsedRound === state.round ? state.peltUsesUsed ?? 0 : 0;
         if ((!power || power.usedRound === state.round) && peltUsesThisRound >= peltCount) {
             throw new Error("Sootsqueak has already been used this round");
@@ -695,7 +720,7 @@ export function activatePainiataroPower(state: PainiataroState, key: unknown, ca
             state.peltUsedRound = state.round;
             state.peltUsesUsed = peltUsesThisRound + 1;
         }
-    } else if (key === "rippletail") {
+    } else if (effect.kind === "quota-reduction") {
         if (power?.rippleRound !== undefined || state.peltRippleUsed) {
             throw new Error("Rippletail is already active");
         }

@@ -2,6 +2,7 @@
 /* global $, api, format, cell, setBalance, refreshBalance, sound, setCasinoPayoutMultiplier */
 (() => {
   const POLL_MS = 1000;
+  const LIST_POLL_MS = 5000;
   const FACES = { circle: '⚪', star: '⭐', left: '⬅️', right: '➡️' };
   const STAGES = { preflop: 'Pre-flop', flop: 'Flop', turn: 'Turn', river: 'River' };
 
@@ -20,6 +21,7 @@
   let clockOffset = 0;
   let raiseTo = 0;
   let busy = false;
+  let lastPollAt = 0;
   let heardPokerActions = null;
   let pokerSoundUntil = 0;
   const dealer = window.pokerCards.dealer(() => sound.card(), isPanelVisible);
@@ -567,8 +569,17 @@
   }
 
   window.setInterval(() => {
-    if (!busy) poll();
+    if (busy || document.hidden) return;
+    const delay = current ? POLL_MS : LIST_POLL_MS;
+    if (Date.now() - lastPollAt < delay) return;
+    lastPollAt = Date.now();
+    poll();
   }, POLL_MS);
+  document.addEventListener?.('visibilitychange', () => {
+    if (document.hidden) return;
+    lastPollAt = 0;
+    if (!busy) poll();
+  });
   window.setInterval(updateTimer, 500);
 
   $('#lobbyCreate').addEventListener('click', create);

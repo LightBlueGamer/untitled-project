@@ -690,8 +690,70 @@ locally; select **Disconnect / edit connection** before changing hosts.
 The Compose API service mounts `public/`, `private/`, and `CHANGELOG.md`
 read-only from the project directory. After applying this Compose change once,
 updates to those files do not require rebuilding the image. Existing open tabs
-automatically reload after changes to `public/` or `private/`; refresh manually
-to see changelog-only edits.
+automatically reload after changes to `public/` or `private/`. Hidden tabs pause
+update checks and check immediately when visible again; refresh manually to see
+changelog-only edits.
+Update checks reuse per-file hashes while file metadata is unchanged, and
+recalculate changed files. Deploying this optimization changes the version
+format, so existing tabs reload once.
+
+Website pages include versioned script and stylesheet URLs with long-lived browser
+caching. Unversioned assets are revalidated on each request; keep the version
+injected by the API when changing page asset links.
+The Cloudflare cache rule `Prestigious static assets respect origin cache` scopes
+this policy to the Prestigious hostname and its static paths, with Browser TTL
+set to Respect origin. Update the rule if additional static paths are added.
+
+To compare leaderboard payloads and lobby persistence locally, run
+`npm run build` followed by `node scripts/benchmark-performance.mjs` with
+`POSTGRES_URL` and `REDIS_URL` configured. It reads player records and uses a
+temporary PostgreSQL table for synthetic lobby writes. If PostgreSQL runs in
+Compose without a host port, set `BENCHMARK_POSTGRES_HOST` to its container IP.
+`node scripts/benchmark-read-endpoints.mjs` measures warm homepage and ownership
+highlight requests against the local API (or an optional URL argument).
+Player totals are cached for ten seconds and ownership highlights for five;
+Discord membership statistics remain independently refreshed.
+Companion catalog image bytes are fetched on startup and only reloaded when a
+row's edit time changes. Profile item and companion requests load concurrently.
+Trade polling refreshes inventory on startup, on demand, or after trade changes;
+it polls an open trade every five seconds and the idle trade list every 15
+seconds. Lobby lists poll every five seconds, while active games remain at one
+second. These page polls pause while the browser tab is hidden and refresh when
+it becomes visible again.
+The homepage totals query disables PostgreSQL JIT only within its read-only
+transaction. After `npm run build`, `node scripts/benchmark-home-cold.mjs` measures cold homepage
+requests against the configured PostgreSQL and Redis; for Compose-only
+connections, set `BENCHMARK_POSTGRES_HOST` and `BENCHMARK_REDIS_HOST` to their
+container IPs.
+The companion circulation list and profile collection groups use cached,
+104-pixel WebP thumbnails for PNG and JPEG artwork. Individual profile copies
+and team, battle, marketplace listing and family-tree portraits use 288-pixel
+thumbnails with their selected appearance. Trade and Painiataro portraits use
+104-pixel thumbnails. If a thumbnail fails to load, the original is used.
+Animated variants, GIF, WebP and animated PNG sources retain their original
+format. Full-size artwork remains available on companion detail pages. Docker
+builds precompute thumbnails for bundled artwork; other artwork is generated
+with FFmpeg on first request. Changed artwork invalidates the cached thumbnail.
+Unchanged catalog refreshes retain cached variant animations; changing artwork
+invalidates cached images only for that species.
+To precompute bundled thumbnails locally after building, run
+`node scripts/generate-companion-thumbnails.mjs`. After building,
+`node scripts/benchmark-companion-thumbnails.mjs`
+measures local circulation image transfers using the configured database
+(`BENCHMARK_POSTGRES_HOST` can override its host).
+`node scripts/benchmark-profile-portraits.mjs original` and the `thumbnail`
+mode compare representative profile and team image transfers.
+`node scripts/benchmark-battle-portraits.mjs` measures active and switch-menu
+portraits selected by the current battle view against the local API.
+`node scripts/benchmark-screen-portraits.mjs original` and `thumbnail` compare
+representative marketplace, trade, family-tree and Painiataro image transfers.
+`node scripts/benchmark-companion-animation-cache.mjs` measures local AVIF
+generation and cache lookups after simulated unchanged catalog refreshes.
+`node scripts/benchmark-request-efficiency.mjs before` and `after` compare
+catalog refresh cost, simulated profile request latency, and request rates
+derived from the trade and lobby polling schedules.
+`node scripts/benchmark-site-version.mjs` measures website version checks after
+the five-second cache expires; build first.
 
 To apply the mounts to an existing deployment, run
 `docker compose up -d --no-deps --no-build api`. This recreates the API container

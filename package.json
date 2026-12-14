@@ -8,6 +8,9 @@
     "main": "dist/server.js",
     "scripts": {
         "build": "tsc",
+        "test": "vitest run",
+        "lint": "eslint .",
+        "check": "npm run build && npm run lint && npm test",
         "start:api": "npm run build && node dist/server.js",
         "start:server": "node dist/server.js",
         "start:bot": "node dist/index.js",

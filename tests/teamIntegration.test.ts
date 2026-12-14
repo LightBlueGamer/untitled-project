@@ -82,11 +82,20 @@ integration("companion teams with PostgreSQL", () => {
         expect((await post({ action: "add", key: "mossprout~gold" })).status).toBe(200);
         const response = await fetch(`${url}/owner`);
         expect(response.headers.get("cache-control")).toBe("no-store");
-        expect(await response.json()).toMatchObject({ capacity: 5, members: [
+        const team = await response.json();
+        expect(team).toMatchObject({ capacity: 5, members: [
             { slot: 1, key: "mossprout", name: "Mossprout" },
             { slot: 2, key: "mossprout", name: "Mossprout" },
             { slot: 3, key: "mossprout~gold", name: "Gold Mossprout" },
         ] });
+        for (const member of team.members.slice(0, 2)) {
+            expect(member.imageUrl).toContain("/api/companions/image/mossprout");
+            expect(member.thumbnailUrl).toBe(member.gender === "M"
+                ? "/api/companions/thumbnail/mossprout?gender=M&size=288"
+                : "/api/companions/thumbnail/mossprout?size=288");
+        }
+        expect(team.members[2].imageUrl).toContain("mossprout~gold");
+        expect(team.members[2]).not.toHaveProperty("thumbnailUrl");
         const gold = (await getIndividualCompanionTeam("owner"))[2];
         expect((await (await fetch(`${url}/owner`)).json()).members[2].stats)
             .toEqual(companionPotentialStats(getCompanion(gold.key)!.stats, gold.potential));

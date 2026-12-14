@@ -7,7 +7,7 @@
   let checking = false;
   let reloading = false;
   async function checkForUpdate() {
-    if (checking || reloading) return;
+    if (document.visibilityState !== 'visible' || checking || reloading) return;
     checking = true;
     try {
       const response = await fetch('/api/site-version', { cache: 'no-store' });

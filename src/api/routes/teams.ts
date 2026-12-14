@@ -2,7 +2,7 @@ import { json, Router } from "express";
 import { loadSession } from "../../web/auth.js";
 import Player from "../../classes/Player.js";
 import { changeCompanionTeam, describeCompanionTeam, getIndividualCompanionTeam, teamCapacity } from "../../game/companions/teamStorage.js";
-import { companionImageUrl } from "../../resources/companionImages.js";
+import { companionImageUrl, companionThumbnailUrl } from "../../resources/companionImages.js";
 
 const router = Router();
 
@@ -15,7 +15,8 @@ router.get("/:id", async (request, response) => {
     }
     response.json({ members: describeCompanionTeam(await getIndividualCompanionTeam(player.id)).map(member => {
         const imageUrl = companionImageUrl(member.key, member.gender);
-        return { ...member, ...(imageUrl ? { imageUrl } : {}) };
+        const thumbnailUrl = imageUrl ? companionThumbnailUrl(member.key, member.gender, false, 288) : undefined;
+        return { ...member, ...(imageUrl ? { imageUrl } : {}), ...(thumbnailUrl ? { thumbnailUrl } : {}) };
     }), capacity: teamCapacity });
 });
 

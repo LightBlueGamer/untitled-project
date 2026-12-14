@@ -8,6 +8,8 @@ vi.mock("../src/classes/Player.js", () => ({ default: { findById: vi.fn() } }));
 vi.mock("../src/game/companions/companionStorage.js", () => ({ getCompanionCirculation: vi.fn().mockResolvedValue([]) }));
 vi.mock("../src/game/companions/companionInstances.js", () => ({ getProfileCompanionInstances: vi.fn(), renameCompanionInstance: vi.fn() }));
 vi.mock("../src/resources/companionImages.js", () => ({
+    companionThumbnailData: (key: string) => key === "sootsqueak"
+        ? { data: Buffer.from("thumbnail"), extension: "webp" } : undefined,
     companionAnimationData: (key: string, format: string, gender?: string, pregnant?: boolean) => {
         if (key === "sootsqueak~gold" && format === "avif") throw new Error("encoder unavailable");
         return key === "sootsqueak~silver" || key === "sootsqueak~gold"
@@ -18,6 +20,8 @@ vi.mock("../src/resources/companionImages.js", () => ({
     },
     companionImageUrl: (key: string, gender?: string, pregnant?: boolean) => key.startsWith("sootsqueak")
         ? `/api/companions/image/${encodeURIComponent(key)}${pregnant ? "?gender=F&appearance=pregnant" : gender === "M" ? "?gender=M" : ""}` : undefined,
+    companionThumbnailUrl: (key: string, gender?: string, pregnant?: boolean, size = 104) => key === "sootsqueak"
+        ? `/api/companions/thumbnail/${key}${pregnant ? "?gender=F&appearance=pregnant" : gender === "M" ? "?gender=M" : size === 288 ? "?size=288" : ""}${size === 288 && (pregnant || gender === "M") ? "&size=288" : ""}` : undefined,
 }));
 
 import router from "../src/api/routes/companions.js";
@@ -50,9 +54,19 @@ describe("companion image API", () => {
         const catalog = await (await fetch(`${url}/circulation`)).json();
         expect(catalog.companions.find((entry: { key: string }) => entry.key === "sootsqueak").imageUrl)
             .toBe("/api/companions/image/sootsqueak");
+        expect(catalog.companions.find((entry: { key: string }) => entry.key === "sootsqueak").thumbnailUrl)
+            .toBe("/api/companions/thumbnail/sootsqueak");
         expect(catalog.companions.find((entry: { key: string }) => entry.key === "mossprout")).not.toHaveProperty("imageUrl");
         const variant = await (await fetch(`${url}/wiki/sootsqueak~silver`)).json();
         expect(variant.imageUrl).toBe("/api/companions/image/sootsqueak~silver");
+    });
+
+    test("serves thumbnails without changing original image URLs", async () => {
+        const thumbnail = await fetch(`${url}/thumbnail/sootsqueak`);
+        expect(thumbnail.headers.get("content-type")).toContain("image/webp");
+        expect(thumbnail.headers.get("cache-control")).toBe("no-cache");
+        expect(await thumbnail.text()).toBe("thumbnail");
+        expect((await fetch(`${url}/thumbnail/missing`)).status).toBe(404);
     });
 
     test.each([
@@ -109,6 +123,9 @@ describe("companion image API", () => {
         const data = await (await fetch(`${url}/player/owner/instances`)).json();
         expect(data.companions.map((copy: { imageUrl: string }) => copy.imageUrl)).toEqual([
             "/api/companions/image/sootsqueak?gender=M", "/api/companions/image/sootsqueak",
+        ]);
+        expect(data.companions.map((copy: { thumbnailUrl: string }) => copy.thumbnailUrl)).toEqual([
+            "/api/companions/thumbnail/sootsqueak?gender=M&size=288", "/api/companions/thumbnail/sootsqueak?size=288",
         ]);
     });
 });

@@ -7,6 +7,10 @@
   let userId = null;
   let assets = [];
   let busy = false;
+  let refreshPromise = null;
+  let refreshAgain = false;
+  let refreshInventoryAgain = false;
+  let lastRefreshAt = 0;
 
   function node(tag, text) {
     const element = document.createElement(tag);
@@ -55,6 +59,19 @@
   function assetValue(asset) {
     return `${asset.kind}:${asset.instanceId || asset.key}`;
   }
+  function assetImage(asset) {
+    const image = node('img');
+    if (asset.thumbnailUrl) {
+      image.addEventListener('error', () => {
+        console.error('Companion thumbnail failed to load; using the original image.');
+        image.src = asset.imageUrl;
+      }, { once: true });
+    }
+    image.src = asset.thumbnailUrl || asset.imageUrl;
+    image.alt = '';
+    image.loading = 'lazy';
+    return image;
+  }
   function showPreview() {
     const preview = $('#tradeAssetPreview');
     preview.replaceChildren();
@@ -64,11 +81,7 @@
       return;
     }
     if (asset.imageUrl) {
-      const image = node('img');
-      image.src = asset.imageUrl;
-      image.alt = '';
-      image.loading = 'lazy';
-      preview.append(image);
+      preview.append(assetImage(asset));
     }
     preview.append(node('span', asset.name));
   }
@@ -76,11 +89,7 @@
     const card = node('div');
     card.className = 'trade-asset';
     if (asset.imageUrl) {
-      const image = node('img');
-      image.src = asset.imageUrl;
-      image.alt = '';
-      image.loading = 'lazy';
-      card.append(image);
+      card.append(assetImage(asset));
     }
     card.append(node('span', assetDescription(asset)));
     if (owner === userId && trade.status === 'active')
@@ -138,58 +147,80 @@
     select.value = [...select.options].some(option => option.value === previous) ? previous : '';
     showPreview();
   }
-  async function refresh() {
-    const account = await request('');
-    const list = $('#tradeList');
-    list.replaceChildren();
-    if (!account.trades.length) list.append(node('p', 'No trades.'));
-    for (const entry of account.trades) {
-      const row = node('div');
-      row.className = 'trade-list-entry';
-      const text = node('div');
-      const incoming = entry.invitee === userId;
-      const other = incoming ? entry.inviter_name || entry.inviter : entry.invitee_name || entry.invitee;
-      text.append(node('strong', entry.status === 'invited' ? incoming ? `Invitation from ${other}` : `Invitation sent to ${other}` : `Trade with ${other}`));
-      text.append(node('p', entry.status === 'invited' ? incoming ? 'Waiting for your response' : 'Waiting for acceptance' : entry.status));
-      row.append(text);
-      const controls = node('div');
-      controls.className = 'trade-list-actions';
-      if (entry.status === 'invited') {
-        if (incoming) controls.append(button('Accept invitation', () => perform(async () => {
-          await request(`/${entry.id}/accept`, {});
-          tradeId = entry.id;
-          history.replaceState(null, '', `/trade?id=${encodeURIComponent(tradeId)}`);
-        })));
-        controls.append(button(incoming ? 'Decline' : 'Cancel invitation', () => perform(async () => {
-          await request(`/${entry.id}/cancel`, {});
-          if (tradeId === entry.id) {
-            tradeId = null;
-            history.replaceState(null, '', '/trade');
+  function refresh(refreshInventory = true) {
+    if (refreshPromise) {
+      refreshAgain = true;
+      refreshInventoryAgain ||= refreshInventory;
+      return refreshPromise.then(async () => {
+          if (!refreshAgain) return;
+          const includeInventory = refreshInventoryAgain;
+          refreshAgain = false;
+          refreshInventoryAgain = false;
+          await refresh(includeInventory);
+        }, error => {
+          refreshAgain = false;
+          refreshInventoryAgain = false;
+          throw error;
+        });
+    }
+    const operation = (async () => {
+      try {
+        const [account, current, inventory] = await Promise.all([
+          request(''),
+          tradeId ? request(`/${tradeId}`) : Promise.resolve(null),
+          tradeId && refreshInventory ? request('/inventory') : Promise.resolve(null),
+        ]);
+        const list = $('#tradeList');
+        list.replaceChildren();
+        if (!account.trades.length) list.append(node('p', 'No trades.'));
+        for (const entry of account.trades) {
+          const row = node('div');
+          row.className = 'trade-list-entry';
+          const text = node('div');
+          const incoming = entry.invitee === userId;
+          const other = incoming ? entry.inviter_name || entry.inviter : entry.invitee_name || entry.invitee;
+          text.append(node('strong', entry.status === 'invited' ? incoming ? `Invitation from ${other}` : `Invitation sent to ${other}` : `Trade with ${other}`));
+          text.append(node('p', entry.status === 'invited' ? incoming ? 'Waiting for your response' : 'Waiting for acceptance' : entry.status));
+          row.append(text);
+          const controls = node('div');
+          controls.className = 'trade-list-actions';
+          if (entry.status === 'invited') {
+            if (incoming) controls.append(button('Accept invitation', () => perform(async () => {
+              await request(`/${entry.id}/accept`, {});
+              tradeId = entry.id;
+              history.replaceState(null, '', `/trade?id=${encodeURIComponent(tradeId)}`);
+            })));
+            controls.append(button(incoming ? 'Decline' : 'Cancel invitation', () => perform(async () => {
+              await request(`/${entry.id}/cancel`, {});
+              if (tradeId === entry.id) {
+                tradeId = null;
+                history.replaceState(null, '', '/trade');
+              }
+            })));
+          } else {
+            controls.append(button('Open', () => perform(async () => {
+              tradeId = entry.id;
+              history.replaceState(null, '', `/trade?id=${encodeURIComponent(tradeId)}`);
+            })));
           }
-        })));
-      } else {
-        controls.append(button('Open', () => perform(async () => {
-          tradeId = entry.id;
-          history.replaceState(null, '', `/trade?id=${encodeURIComponent(tradeId)}`);
-        })));
-      }
-      row.append(controls);
-      list.append(row);
-    }
-    const claims = $('#tradeClaims');
-    claims.replaceChildren();
-    if (!account.claims.length) claims.append(node('p', 'No claims.'));
-    for (const asset of account.claims) {
-      const row = node('p', `${assetDescription(asset, 'claim')} `);
-      row.append(button('Claim', () => perform(() => request(`/claims/${asset.id}`, {}))));
-      claims.append(row);
-    }
-    if (tradeId) {
-      const [current, inventory] = await Promise.all([request(`/${tradeId}`), request('/inventory')]);
-      trade = current.trade;
-      assets = inventory.assets;
-    } else trade = null;
-    render();
+          row.append(controls);
+          list.append(row);
+        }
+        const claims = $('#tradeClaims');
+        claims.replaceChildren();
+        if (!account.claims.length) claims.append(node('p', 'No claims.'));
+        for (const asset of account.claims) {
+          const row = node('p', `${assetDescription(asset, 'claim')} `);
+          row.append(button('Claim', () => perform(() => request(`/claims/${asset.id}`, {}))));
+          claims.append(row);
+        }
+        trade = current?.trade ?? null;
+        if (inventory) assets = inventory.assets;
+        render();
+      } finally { lastRefreshAt = Date.now(); }
+    })();
+    refreshPromise = operation.finally(() => { refreshPromise = null; });
+    return refreshPromise;
   }
   $('#tradeSearch').addEventListener('submit', event => {
     event.preventDefault();
@@ -233,8 +264,13 @@
       userId = auth.user.id;
       await refresh();
       setInterval(() => {
-        if (!busy) void refresh().catch(error => { status.textContent = error.message; });
-      }, 5000);
+        const delay = tradeId ? 5000 : 15000;
+        if (document.hidden || busy || refreshPromise || Date.now() - lastRefreshAt < delay) return;
+        void refresh(false).catch(error => { status.textContent = error.message; });
+      }, 1000);
+      document.addEventListener?.('visibilitychange', () => {
+        if (!document.hidden && !busy) void refresh().catch(error => { status.textContent = error.message; });
+      });
     } catch (error) { status.textContent = error.message; }
   })();
 })();

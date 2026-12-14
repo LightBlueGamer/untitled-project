@@ -3,7 +3,7 @@ import { Collection, REST, Routes } from "discord.js";
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Command } from "../classes/Command.js";
+import type { Command, CommandName } from "../classes/Command.js";
 import { isGuildOnlyCommand, publicCommandData } from "./commandRegistration.js";
 
 const token = process.env.DISCORD_TOKEN;
@@ -15,8 +15,8 @@ if (!token || !clientId || !supportId) {
 const commandFiles = readdirSync(join(dirname(fileURLToPath(import.meta.url)), "commands"))
     .filter(file => file.endsWith(".js"));
 const rest = new REST({ version: "10" }).setToken(token);
-const commands = new Collection<Command.Data.Name, Command>();
-const devCommands = new Collection<Command.Data.Name, Command>();
+const commands = new Collection<CommandName, Command>();
+const devCommands = new Collection<CommandName, Command>();
 
 for (const file of commandFiles) {
     console.log(file);

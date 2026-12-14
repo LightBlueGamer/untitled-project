@@ -17,11 +17,11 @@ vi.mock("../src/game/items/itemPriceHistory.js", async (importOriginal) => ({
     ...await importOriginal<typeof import("../src/game/items/itemPriceHistory.js")>(),
     getItemPriceHistory: vi.fn(),
 }));
-vi.mock("../src/game/players/assetHighlights.js", () => ({ getAssetHighlights: vi.fn() }));
+vi.mock("../src/game/players/assetHighlights.js", () => ({ getCachedAssetHighlights: vi.fn() }));
 
 import router from "../src/api/routes/items.js";
 import { getItemPriceHistory } from "../src/game/items/itemPriceHistory.js";
-import { getAssetHighlights } from "../src/game/players/assetHighlights.js";
+import { getCachedAssetHighlights } from "../src/game/players/assetHighlights.js";
 import { CraftableItem, ItemCategory, items, Tool } from "../src/resources/items.js";
 import Player from "../src/classes/Player.js";
 import { calculateScavengeWeights, scavengeExperience, scavengeOdds } from "../src/game/items/itemStorage.js";
@@ -46,11 +46,11 @@ afterAll(async () => {
 describe("item API", () => {
     test("serves ownership highlights for valid items", async () => {
         const highlights = { recent: null, top: { id: "1", name: "Player", quantity: "3" } };
-        vi.mocked(getAssetHighlights).mockResolvedValueOnce(highlights);
+        vi.mocked(getCachedAssetHighlights).mockResolvedValueOnce(highlights);
         const response = await fetch(`${url}/wild_berries/highlights`);
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(await response.json()).toEqual(highlights);
-        expect(getAssetHighlights).toHaveBeenCalledWith("item", "wild_berries");
+        expect(getCachedAssetHighlights).toHaveBeenCalledWith("item", "wild_berries");
         expect((await fetch(`${url}/missing/highlights`)).status).toBe(404);
     });
     test("validates and serves item price history without caching", async () => {

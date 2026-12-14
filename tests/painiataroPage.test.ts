@@ -8,6 +8,7 @@ class Element {
     disabled = false;
     value = "20";
     type = "";
+    src = "";
     innerHTML = "";
     style = { setProperty: vi.fn() } as unknown as Record<string, string> & {
         setProperty: ReturnType<typeof vi.fn>;
@@ -49,7 +50,8 @@ describe("Painiataro score controls", () => {
             quotaMultiplier: 1.4, prizeMultiplier: 1.11, payout: 111, roundScore: 300,
             handsRemaining: 2, discardsRemaining: 3, hand: [], discarded: 0, deckRemaining: 44,
             balance: 900, powers: [], shopResolved: false,
-            powerOffers: [{ key: "burrowbuck", name: "Burrowbuck", rarity: "Common", ability: "Each scored card adds 14 points after the hand multiplier.", active: false, cost: 6 }],
+            powerOffers: [{ key: "burrowbuck", name: "Burrowbuck", rarity: "Common", ability: "Each scored card adds 14 points after the hand multiplier.", active: false, cost: 6,
+                imageUrl: "/original", thumbnailUrl: "/thumbnail" }],
         };
         let rejectPurchase!: (error: Error) => void;
         const purchase = new Promise((_resolve, reject) => { rejectPurchase = reject; });
@@ -63,6 +65,7 @@ describe("Painiataro score controls", () => {
             localStorage: { getItem: vi.fn(), setItem: vi.fn() },
             document: {
                 createElement: () => new Element(),
+                createTextNode: (text: string) => { const element = new Element(); element.textContent = text; return element; },
                 querySelectorAll: () => [],
                 querySelector: () => new Element(),
             },
@@ -77,6 +80,13 @@ describe("Painiataro score controls", () => {
         expect(node("#painiataroContinue").disabled).toBe(true);
         expect(node("#painiataroCheckpointQuota").textContent).toContain("529");
         const offer = node("#painiataroOffers").children[0];
+        const artwork = offer.children[0].children[0].children[0];
+        const image = artwork.children[0];
+        expect(image.src).toBe("/thumbnail");
+        image.listeners.error();
+        expect(image.src).toBe("/original");
+        image.listeners.error();
+        expect(artwork.children[0].textContent).toBe("Burrowbuck");
         expect(offer.children[1].textContent).toContain("Each scored card adds 14 points");
         expect(offer.children[2].textContent).toBe("Buy $6");
         expect(offer.children[2].disabled).toBe(false);

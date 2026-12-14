@@ -8,7 +8,9 @@ test("family graph shows each companion and egg once while retaining all parent 
         nodes[name] = { innerHTML: "", textContent: "", classList: { add: vi.fn() }, addEventListener: vi.fn() };
     }
     const member = (id: string, gender: string, fatherId: string | null = null, motherId: string | null = null) =>
-        ({ id, gender, name: "Burrowbuck", fatherId, motherId });
+        ({ id, gender, name: "Burrowbuck", fatherId, motherId,
+            ...(id === "14" ? { imageUrl: "/original", thumbnailUrl: "/thumbnail" } : {}),
+            ...(id === "15" ? { imageUrl: "/animated" } : {}) });
     const data = {
         root: "14",
         members: [member("14", "M"), member("15", "F"), member("74", "M", "14", "15"), member("75", "F", "14", "15")],
@@ -17,14 +19,25 @@ test("family graph shows each companion and egg once while retaining all parent 
             { id: "2", name: "Burrowbuck Egg", fatherId: "14", motherId: "75" },
         ],
     };
+    const log = { error: vi.fn() };
     const context = createContext({
         document: { querySelector: (selector: string) => nodes[selector.slice(1)], title: "" },
-        location: { search: "?id=14" }, history: { length: 1 }, URLSearchParams, setTimeout,
+        location: { search: "?id=14" }, history: { length: 1 }, URLSearchParams, setTimeout, console: log,
         fetch: vi.fn().mockResolvedValue({ ok: true, json: async () => data }),
     });
     runInContext(readFileSync("public/scripts/family.js", "utf8"), context);
     await vi.waitFor(() => expect(nodes.familyStatus.classList.add).toHaveBeenCalledWith("hidden"));
     const html = nodes.familyTree.innerHTML;
+    expect(html).toContain('src="/thumbnail" data-companion-original="/original"');
+    expect(html).toContain('src="/animated"');
+    const image = { src: "/thumbnail", dataset: { companionOriginal: "/original" } };
+    const errorHandler = nodes.familyTree.addEventListener.mock.calls.find(([event]) => event === "error")?.[1];
+    expect(errorHandler).toBeDefined();
+    errorHandler({ target: image });
+    expect(image.src).toBe("/original");
+    expect(image.dataset).toEqual({});
+    errorHandler({ target: image });
+    expect(log.error).toHaveBeenCalledOnce();
     for (const id of ["14", "15", "74", "75"]) {
         expect(html.match(new RegExp(`href="/family\\?id=${id}"`, "g"))).toHaveLength(1);
     }

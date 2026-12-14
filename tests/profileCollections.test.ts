@@ -114,6 +114,32 @@ const response = (data: object, ok = true, status = 200) => ({
     ok, status, json: async () => "nextScavengeAt" in data && !("serverTime" in data) ? { ...data, serverTime: Date.now() } : data,
 });
 
+test("loads profile inventory and companions concurrently", async () => {
+    let finishCompanions!: (value: ReturnType<typeof response>) => void;
+    let finishItems!: (value: ReturnType<typeof response>) => void;
+    const companions = new Promise<ReturnType<typeof response>>(resolve => { finishCompanions = resolve; });
+    const items = new Promise<ReturnType<typeof response>>(resolve => { finishItems = resolve; });
+    const fetch = vi.fn((url: string) => {
+        if (url === "/api/players?view=leaderboard") return Promise.resolve(response([]));
+        if (url === "/api/players/me") return Promise.resolve(response({ id: "me", name: "Player" }));
+        if (url === "/api/companions/player/me") return companions;
+        if (url === "/api/items/player/me") return items;
+        throw new Error(`Unexpected request: ${url}`);
+    });
+    const { context } = createPage(fetch, null);
+    const loading = runInContext('loadProfile("me")', context) as Promise<void>;
+    await vi.waitFor(() => {
+        expect(fetch).toHaveBeenCalledWith("/api/companions/player/me", expect.any(Object));
+        expect(fetch).toHaveBeenCalledWith("/api/items/player/me", expect.any(Object));
+    });
+    finishCompanions(response({ companions: [] }));
+    finishItems(response({
+        items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+        lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
+    }));
+    await loading;
+});
+
 function saleSelection(item: string, quantity: string, maximum: string, price: number, selected = true) {
     let pressed = selected;
     const form = { dataset: { item, price: String(price), tool: item === "iron_pick" ? "true" : "false" },
@@ -128,6 +154,50 @@ function saleSelection(item: string, quantity: string, maximum: string, price: n
 }
 
 describe("profile collections", () => {
+    test("uses profile and team thumbnails with a one-time original-image fallback", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === "/api/teams/other") return response({ members: [{
+                key: "mossprout", name: "Mossprout", slot: 1, imageUrl: "/original-team",
+                thumbnailUrl: "/thumbnail-team",
+            }], capacity: 5 });
+            if (url === "/api/players?view=leaderboard") return response([]);
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, null);
+        runInContext(`profileId = "other";
+            profileCompanions = [{ key: "mossprout", name: "Mossprout", quantity: 1,
+                imageUrl: "/original-group", thumbnailUrl: "/thumbnail-group" }];
+            renderProfileCompanions()`, context);
+        expect(getNode("#profileCompanions").innerHTML).toContain('src="/thumbnail-group" data-companion-original="/original-group"');
+        runInContext(`profileCompanionGroup = "mossprout";
+            profileCompanionInstances = [{ id: "1", key: "mossprout", name: "Mossprout",
+                imageUrl: "/original-copy", thumbnailUrl: "/thumbnail-copy", gender: "M", potential: {} }];
+            renderProfileCompanions()`, context);
+        expect(getNode("#profileCompanions").innerHTML).toContain('src="/thumbnail-copy" data-companion-original="/original-copy"');
+        await runInContext('loadProfileTeam("other")', context);
+        expect(getNode("#profileTeamContent").innerHTML).toContain('src="/thumbnail-team" data-companion-original="/original-team"');
+        expect(runInContext('companionPortrait("/animated")', context)).toContain('src="/animated"');
+        expect(runInContext('companionPortrait("/animated")', context)).not.toContain("data-companion-original");
+
+        const handlers = getNode("#profileCompanions").addEventListener.mock.calls;
+        const errorHandler = handlers.find(([type]: [string]) => type === "error");
+        expect(errorHandler?.[2]).toBe(true);
+        const image = {
+            src: "/thumbnail-copy",
+            dataset: { companionOriginal: "/original-copy" },
+            matches: () => Boolean(image.dataset.companionOriginal),
+        };
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            errorHandler![1]({ target: image });
+            expect(image.src).toBe("/original-copy");
+            errorHandler![1]({ target: image });
+            expect(log).toHaveBeenCalledOnce();
+        } finally {
+            log.mockRestore();
+        }
+    });
+
     test("notification settings load and failed saves restore the previous choice", async () => {
         const fetch = vi.fn(async (url: string) => url === "/api/notifications/preferences"
             ? response({ preferences: Object.fromEntries([
@@ -642,7 +712,7 @@ describe("profile collections", () => {
             setItem: (key: string, value: string) => { values.set(key, value); },
         };
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -683,7 +753,7 @@ describe("profile collections", () => {
             setItem: (key: string, value: string) => { values.set(key, value); },
         };
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -716,7 +786,7 @@ describe("profile collections", () => {
     test.each(["settings", "unknown-tab"])("ignores inaccessible or invalid saved tabs on another profile: %s", async saved => {
         const storage = { getItem: vi.fn(() => saved), setItem: vi.fn() };
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/other") return response({ id: "other", name: "Other" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -734,7 +804,7 @@ describe("profile collections", () => {
     test.each(["settings", "skills"])("restores the owner's %s section and initializes its content", async saved => {
         const storage = { getItem: () => saved, setItem: vi.fn() };
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({ id: "me", name: "Player" });
             if (url === "/api/players/me/settings") return response({ detailedOverview: true });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
@@ -757,7 +827,7 @@ describe("profile collections", () => {
                 setItem: () => { throw new Error("storage blocked"); },
             };
             const fetch = vi.fn(async (url: string) => {
-                if (url === "/api/players") return response([]);
+                if (url === "/api/players?view=leaderboard") return response([]);
                 if (url === "/api/players/me") return response({ id: "me", name: "Player" });
                 if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
                 if (url.startsWith("/api/items/player/")) return response({
@@ -781,7 +851,7 @@ describe("profile collections", () => {
         ["public profile", null, "?id=other", "other"],
     ])("initializes %s on its own page", async (_label, user, search, expectedId) => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([{ id: expectedId, name: "Player" }]);
+            if (url === "/api/players?view=leaderboard") return response([{ id: expectedId, name: "Player" }]);
             if (url === `/api/players/${expectedId}`) return response({ id: expectedId, name: "Player" });
             if (url === `/api/companions/player/${expectedId}`) return response({ companions: [] });
             if (url === `/api/items/player/${expectedId}`) return response({
@@ -826,7 +896,7 @@ describe("profile collections", () => {
 
     test("a profile stays accessible when leaderboard rank data is unavailable", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response({}, false, 503);
+            if (url === "/api/players?view=leaderboard") return response({}, false, 503);
             if (url === "/api/players/other") return response({ id: "other", name: "Player" });
             if (url === "/api/companions/player/other") return response({ companions: [] });
             if (url === "/api/items/player/other") return response({
@@ -843,7 +913,7 @@ describe("profile collections", () => {
         let nickname: string | null = null;
         let failRefresh = false;
         const fetch = vi.fn(async (url: string, options?: { body?: string }) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.endsWith("/instances")) return failRefresh ? response({}, false, 500) : response({ companions: [{
                 id: "123", key: "mossprout", name: nickname ?? "Mossprout", speciesName: "Mossprout", nickname,
@@ -899,7 +969,7 @@ describe("profile collections", () => {
         let finish!: (value: ReturnType<typeof response>) => void;
         const pending = new Promise<ReturnType<typeof response>>(resolve => { finish = resolve; });
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -937,7 +1007,7 @@ describe("profile collections", () => {
             equipped: index === 12, teamSlot: index === 13 ? 1 : index === 12 ? 2 : null,
         }));
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.endsWith("/instances")) return response({ companions: copies });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [
@@ -986,7 +1056,7 @@ describe("profile collections", () => {
 
     test("shows total Potential and sorts individual copies without changing group sorting", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.endsWith("/instances")) return response({ companions: [
                 { id: "1", key: "moss", name: "Moss", gender: "M", potential: { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 } },
@@ -1039,7 +1109,7 @@ describe("profile collections", () => {
                 owned = false;
                 return response({ ok: true });
             }
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.endsWith("/instances")) return response({ companions: owned ? [copy] : [] });
             if (url.startsWith("/api/companions/player/")) return response({ companions: owned ? [{ key: "scout", name: "Scout", quantity: 1 }] : [] });
@@ -1073,7 +1143,7 @@ describe("profile collections", () => {
 
     test("equipment replacement keeps the selected individual copy in the confirmation request", async () => {
         const fetch = vi.fn(async (url: string, options?: { body?: string }) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -1099,7 +1169,7 @@ describe("profile collections", () => {
 
     test("paginates companion cards and resets the page when filtering", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: Array.from({ length: 14 }, (_, index) => ({
                 key: `companion${index}`, name: `Companion ${index}`, rarity: "Common", quantity: 1,
@@ -1133,7 +1203,7 @@ describe("profile collections", () => {
         let members = [{ slot: 1, key: "mossprout", name: "Mossprout", rarity: "Common", stats: { HP: 45 } }];
         let rejectAdd = false;
         const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [
                 { key: "mossprout", name: "Mossprout", rarity: "Common", quantity: 2 },
@@ -1189,7 +1259,7 @@ describe("profile collections", () => {
     test("grouped cards open individual companions and only owners can add specific copies", async () => {
         let error = "";
         const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.endsWith("/instances")) return response({ companions: [
                 { id: "12", key: "mossprout~gold", name: "Gold Mossprout", rarity: "Common", gender: "F", potential: { HP: 8, DMG: 2 }, stats: { HP: 56, DMG: 15 } },
@@ -1249,7 +1319,7 @@ describe("profile collections", () => {
 
     test("filters and sorts grouped companions without displaying individual controls", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [
                 { key: "moss", name: "Moss", rarity: "Common", quantity: 1, stats: { HP: 45, DMG: 4, DEF: 3, SPD: 2, CRIT: 1 } },
@@ -1313,7 +1383,7 @@ describe("profile collections", () => {
         let resolveCompanions!: (value: ReturnType<typeof response>) => void;
         const pending = new Promise<ReturnType<typeof response>>(resolve => { resolveCompanions = resolve; });
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.startsWith("/api/companions/player/")) return pending;
             if (url.startsWith("/api/items/player/")) return response({
@@ -1340,7 +1410,7 @@ describe("profile collections", () => {
         const old = new Promise<ReturnType<typeof response>>(resolve => { resolveOld = resolve; });
         let companionLoads = 0;
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.startsWith("/api/companions/player/")) {
                 if (++companionLoads === 1) return old;
@@ -1369,7 +1439,7 @@ describe("profile collections", () => {
         let resolveOther!: (value: ReturnType<typeof response>) => void;
         const otherTeam = new Promise<ReturnType<typeof response>>(resolve => { resolveOther = resolve; });
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -1394,7 +1464,7 @@ describe("profile collections", () => {
 
     test("marks pinned ingredients, hides protected sale controls, and fails closed if pins cannot load", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({ id: "me", name: "Player" });
             if (url === "/api/companions/player/me") return response({ companions: [] });
             if (url === "/api/items/player/me") return response({
@@ -1427,7 +1497,7 @@ describe("profile collections", () => {
 
     test("updates ingredient protection and unpins recipes on the owner profile", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({ id: "me", name: "Player" });
             if (url === "/api/companions/player/me") return response({ companions: [] });
             if (url === "/api/items/player/me") return response({
@@ -1462,7 +1532,7 @@ describe("profile collections", () => {
         let enabled = false;
         let fail = false;
         const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me/settings") {
                 if (options?.method === "PUT") {
                     if (fail) return response({ error: "offline" }, false, 500);
@@ -1511,7 +1581,7 @@ describe("profile collections", () => {
 
     test("shows Discord identity and saves a name only on the owner's profile", async () => {
         const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
-            if (url === "/api/players") return response([{ id: "me", name: "Old" }]);
+            if (url === "/api/players?view=leaderboard") return response([{ id: "me", name: "Old" }]);
             if (url === "/api/players/me/name" && options?.method === "PUT") {
                 expect(JSON.parse(options.body!)).toEqual({ name: "New name" });
                 return response({ name: "New name" });
@@ -1528,7 +1598,7 @@ describe("profile collections", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
         const { context, getNode } = createPage(fetch, { id: "me" });
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players?view=leaderboard"));
         await runInContext('loadProfile("me")', context);
         expect(getNode("#profileUsername").textContent).toBe("@discorduser");
         expect(getNode("#profileAvatar").src).toBe("https://cdn.discordapp.com/avatar.png");
@@ -1547,7 +1617,7 @@ describe("profile collections", () => {
 
     test("preserves every overview value in its appropriate group", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({
                 id: "me", name: "Player", balance: 1234, skillPoints: 7, companionSlots: 2, toolSlots: 3,
                 experienceMultiplier: 1.5, balanceMultiplier: 2, prestigeExperienceFlat: 9, prestigeBalanceFlat: 10,
@@ -1587,7 +1657,7 @@ describe("profile collections", () => {
         const types = ["scavengeRarity", "extraFindChance", "lootboxDrop", "lootboxRarity", "lootboxReward", "lootboxFind"];
         const bonuses = types.map(type => ({ type, multiplier: type === "extraFindChance" ? 0.03 : 1.5, expiresAt: new Date(now + 60000).toISOString() }));
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({ id: "me", name: "Me", votes: vote, profileBonuses: {
                 prestige: [{ name: "Prestige XP", description: "Adds 3 XP" }],
                 skills: [{ name: "Experience Gain I", description: "Adds 10 XP" }],
@@ -1625,7 +1695,7 @@ describe("profile collections", () => {
         const now = 1_800_000_000_000;
         let expired = false;
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({
                 id: "me", name: "Me",
                 votes: { boost: expired ? null : { multiplier: 1.5, expiresAt: new Date(now + 1000).toISOString() },
@@ -1715,7 +1785,7 @@ describe("profile collections", () => {
         const old = new Promise<ReturnType<typeof response>>(resolve => { resolveOld = resolve; });
         let delayed = false;
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url === "/api/items/player/other" && delayed) return old;
@@ -1752,7 +1822,7 @@ describe("profile collections", () => {
         let experience = 10;
         let requiredXP = 0;
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player", experience, requiredXP });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -1762,7 +1832,7 @@ describe("profile collections", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
         const { context, getNode } = createPage(fetch, { id: "me" });
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players?view=leaderboard"));
         await runInContext('loadProfile("me")', context);
         expect(getNode("#profileProgressText").textContent).toBe("10 / 0 XP · 0.0%");
         expect(getNode("#profileProgressFill").style.width).toBe("0%");
@@ -1775,7 +1845,7 @@ describe("profile collections", () => {
 
     test("switches tabs, embeds the correct skill tree, and hides settings for other profiles", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({
                 id: url.split("/").at(-1), name: "Player", prestige: 2, level: 13, experience: 395, requiredXP: 974,
             });
@@ -1787,7 +1857,7 @@ describe("profile collections", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
         const { context, getNode } = createPage(fetch, { id: "me" });
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players?view=leaderboard"));
         await runInContext('loadProfile("me")', context);
         expect(getNode("#profileProgressLevel").textContent).toBe("Prestige 2 · Level 13");
         expect(getNode("#profileProgressText").textContent).toBe("395 / 974 XP · 40.6%");
@@ -1841,7 +1911,7 @@ describe("profile collections", () => {
             { id: "last", name: "Last", prestige: 1, level: 1 },
         ];
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response(players);
+            if (url === "/api/players?view=leaderboard") return response(players);
             throw new Error(`Unexpected request: ${url}`);
         });
         const { getNode } = createPage(fetch, { id: "me" }, undefined, "leaderboard");
@@ -1867,7 +1937,7 @@ describe("profile collections", () => {
             { id: "xp-3", name: "XP Three", prestige: 1, balance: 300, experience: 700 },
         ];
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response(players);
+            if (url === "/api/players?view=leaderboard") return response(players);
             throw new Error(`Unexpected request: ${url}`);
         });
         const { getNode } = createPage(fetch, null, undefined, "leaderboard");
@@ -1882,7 +1952,7 @@ describe("profile collections", () => {
         expect(rowFor("artist")).not.toContain('title="Artist"');
 
         const profileFetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response(players);
+            if (url === "/api/players?view=leaderboard") return response(players);
             if (url === "/api/players/developer") return response({
                 id: "developer", name: "Developer", badges: { developer: true, artist: true, moneyRank: 2, xpRank: 3 },
             });
@@ -1909,7 +1979,7 @@ describe("profile collections", () => {
 
     test("shows another player's read-only tree and named companions", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/other") return response({ id: "other", name: "Other", balance: 0, experience: 1234, requiredXP: 5678 });
             if (url === "/api/companions/player/other") return response({ companions: [
                 { key: "mossprout", name: "Mossprout", rarity: "Common", quantity: 3, equipped: true,
@@ -1923,7 +1993,7 @@ describe("profile collections", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
         const { context, getNode } = createPage(fetch, { id: "me" });
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players?view=leaderboard"));
         await runInContext('loadProfile("other")', context);
         expect(getNode("#openSkillTree").href).toBe("/skills?player=other");
         expect(getNode("#openSkillTree").textContent).toBe("View skill tree");
@@ -1946,7 +2016,7 @@ describe("profile collections", () => {
 
     test("collection cards show escaped effects for companions, tools, and consumables on any profile", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.endsWith("/instances")) return response({ companions: [
                 { id: "1", key: "mossprout", name: "Mossprout", gender: "M", potential: { HP: 1 }, effect: "Grants 5% more XP <bonus>." },
@@ -1985,7 +2055,7 @@ describe("profile collections", () => {
         let equippedTool = false;
         let equippedCompanion = "mossprout";
         const fetch = vi.fn(async (url: string, options?: { body?: string }) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [
                 { key: "mossprout", name: "Mossprout", quantity: 1, equipped: equippedCompanion === "mossprout" },
@@ -2043,7 +2113,7 @@ describe("profile collections", () => {
     test("owner can use a consumable and sell selected items together", async () => {
         let used = false;
         const fetch = vi.fn(async (url: string, options?: { body?: string }) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -2089,7 +2159,7 @@ describe("profile collections", () => {
 
     test("reports XP and level-ups after using an XP consumable", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -2113,7 +2183,7 @@ describe("profile collections", () => {
     test("bulk sale rejects invalid selections, suppresses duplicates, and reports stale inventory", async () => {
         let resolveSale!: (value: ReturnType<typeof response>) => void;
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -2142,7 +2212,7 @@ describe("profile collections", () => {
 
     test("bulk selection excludes tools from the sale total", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: "me", name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -2177,7 +2247,7 @@ describe("profile collections", () => {
 
     test("Ctrl+A and Cmd+A select all only in the owner's Items tab and outside editable fields", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -2223,7 +2293,7 @@ describe("profile collections", () => {
         let delayed = false;
         let resolveUse!: (value: ReturnType<typeof response>) => void;
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -2256,7 +2326,7 @@ describe("profile collections", () => {
         let resolveEquipment!: (value: ReturnType<typeof response>) => void;
         let delayed = false;
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url.startsWith("/api/players/")) return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -2290,7 +2360,7 @@ describe("profile collections", () => {
     test("own inventory has sale controls and refreshes after a successful sale", async () => {
         let sold = false;
         const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({ id: "me", name: "Me", balance: sold ? 18 : 0 });
             if (url === "/api/companions/player/me") return response({ companions: [] });
             if (url === "/api/items/player/me") return response({
@@ -2306,7 +2376,7 @@ describe("profile collections", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
         const { context, getNode } = createPage(fetch, { id: "me" });
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players?view=leaderboard"));
         await runInContext('loadProfile("me")', context);
         expect(getNode("#profileItems").innerHTML).toContain('class="profile-sell-form"');
         expect(getNode("#profileItems").innerHTML).toContain("Sell for $18 each");
@@ -2327,7 +2397,7 @@ describe("profile collections", () => {
 
     test("tool sales require browser confirmation and send explicit confirmation", async () => {
         const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({ id: "me", name: "Me", balance: 50 });
             if (url === "/api/companions/player/me") return response({ companions: [] });
             if (url === "/api/items/player/me") return response({
@@ -2360,7 +2430,7 @@ describe("profile collections", () => {
 
     test("invalid quantities and another player's profile cannot submit sales", async () => {
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me" || url === "/api/players/other") return response({ id: url.split("/").at(-1), name: "Player" });
             if (url.startsWith("/api/companions/player/")) return response({ companions: [] });
             if (url.startsWith("/api/items/player/")) return response({
@@ -2371,7 +2441,7 @@ describe("profile collections", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
         const { context, getNode } = createPage(fetch, { id: "me" });
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players?view=leaderboard"));
         await runInContext('loadProfile("me")', context);
         const event = { preventDefault: vi.fn(), target: { matches: () => true,
             elements: { quantity: { value: "2.5", max: "2" } }, dataset: { item: "iron_ore" } } };
@@ -2388,7 +2458,7 @@ describe("profile collections", () => {
         let resolveSale!: (value: ReturnType<typeof response>) => void;
         const delayedSale = new Promise<ReturnType<typeof response>>(resolve => { resolveSale = resolve; });
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({ id: "me", name: "Me" });
             if (url === "/api/companions/player/me") return response({ companions: [] });
             if (url === "/api/items/player/me") return response({
@@ -2400,7 +2470,7 @@ describe("profile collections", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
         const { context, getNode } = createPage(fetch, { id: "me" });
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players?view=leaderboard"));
         await runInContext('loadProfile("me")', context);
         const button = { disabled: false };
         context.saleEvent = { preventDefault: vi.fn(), target: { matches: () => true,
@@ -2418,7 +2488,7 @@ describe("profile collections", () => {
     test("own profile links to editable tree and reports empty inventory or load failures", async () => {
         let failed = false;
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/me") return response({ id: "me", name: "Me", balance: 0 });
             if (url === "/api/companions/player/me") return failed
                 ? response({}, false, 503) : response({ companions: [] });
@@ -2426,7 +2496,7 @@ describe("profile collections", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
         const { context, getNode } = createPage(fetch, { id: "me" });
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players?view=leaderboard"));
         await runInContext('loadProfile("me")', context);
         expect(getNode("#openSkillTree").href).toBe("/skills");
         expect(getNode("#profileCompanions").innerHTML).toContain("No companions yet");
@@ -2439,7 +2509,7 @@ describe("profile collections", () => {
         let resolveOther!: (value: ReturnType<typeof response>) => void;
         const delayed = new Promise<ReturnType<typeof response>>(resolve => { resolveOther = resolve; });
         const fetch = vi.fn(async (url: string) => {
-            if (url === "/api/players") return response([]);
+            if (url === "/api/players?view=leaderboard") return response([]);
             if (url === "/api/players/other") return response({ id: "other", name: "Other", balance: 0 });
             if (url === "/api/players/me") return response({ id: "me", name: "Me", balance: 0 });
             if (url === "/api/companions/player/other") return delayed;
@@ -2450,7 +2520,7 @@ describe("profile collections", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
         const { context, getNode } = createPage(fetch, { id: "me" });
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players"));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/players?view=leaderboard"));
         const other = runInContext('loadProfile("other")', context) as Promise<void>;
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/companions/player/other", { cache: "no-store" }));
         await runInContext('loadProfile("me")', context);

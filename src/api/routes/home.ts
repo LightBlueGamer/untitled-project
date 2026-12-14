@@ -2,6 +2,7 @@ import { Router } from "express";
 import { getCache, getPool } from "../../core/database.js";
 import { websiteDiscordStatsKey } from "../../web/websiteStats.js";
 import { botInviteUrl } from "../../web/discordInvite.js";
+import { createTimedCache } from "../../core/timedCache.js";
 
 const router = Router();
 const statsMaxAgeMs = 45 * 60 * 1000;
@@ -24,11 +25,19 @@ interface DiscordStats {
     updatedAt: string;
 }
 
+const cachedPlayerStats = createTimedCache<"players", HomeStatsRow>(10_000, 1);
+
 router.get("/", async (_request, response) => {
     try {
         // The lifetime XP fallback intentionally uses the legacy curve, matching Player's historical estimate.
-        const [result, cachedDiscordStats] = await Promise.all([
-            getPool().query<HomeStatsRow>(`
+        const [totals, cachedDiscordStats] = await Promise.all([
+            cachedPlayerStats("players", async () => {
+                const client = await getPool().connect();
+                let discardClient = false;
+                try {
+                    await client.query("BEGIN READ ONLY");
+                    await client.query("SET LOCAL jit = off");
+                    const result = await client.query<HomeStatsRow>(`
                 WITH totals AS (
                     SELECT
                         COALESCE(SUM(COALESCE((data->>'balance')::numeric, 0)), 0)::text AS total_balance,
@@ -82,11 +91,25 @@ router.get("/", async (_request, response) => {
                 )
                 SELECT totals.total_balance, totals.total_experience, top_players.players AS top_players
                 FROM totals CROSS JOIN top_players
-            `),
+                `);
+                    const row = result.rows[0];
+                    if (!row) throw new Error("Home statistics query returned no result");
+                    await client.query("COMMIT");
+                    return row;
+                } catch (error) {
+                    try {
+                        await client.query("ROLLBACK");
+                    } catch (rollbackError) {
+                        discardClient = true;
+                        throw new AggregateError([error, rollbackError], "Home statistics query and rollback failed");
+                    }
+                    throw error;
+                } finally {
+                    client.release(discardClient);
+                }
+            }),
             getCache().get(websiteDiscordStatsKey),
         ]);
-        const totals = result.rows[0];
-        if (!totals) throw new Error("Home statistics query returned no result");
 
         let discordStats: DiscordStats | null = null;
         if (cachedDiscordStats) {

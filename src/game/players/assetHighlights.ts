@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { getPool } from "../../core/database.js";
 import { companionIdentity, companionVariants } from "../../resources/companions.js";
 import { backpacks } from "../../resources/items.js";
+import { createTimedCache } from "../../core/timedCache.js";
 
 type AssetKind = "item" | "companion";
 type HighlightRow = { id: string; name: string | null; quantity?: string; acquired_at?: Date };
@@ -112,4 +113,11 @@ export async function getAssetHighlights(kind: AssetKind, key: string) {
         recent: recentRow ? { id: recentRow.id, name: recentRow.name || recentRow.id, acquiredAt: recentRow.acquired_at!.toISOString() } : null,
         top: topRow ? { id: topRow.id, name: topRow.name || topRow.id, quantity: topRow.quantity! } : null,
     };
+}
+
+const cachedHighlights = createTimedCache<string, Awaited<ReturnType<typeof getAssetHighlights>>>(5_000, 256);
+
+export function getCachedAssetHighlights(kind: AssetKind, key: string) {
+    const canonicalKey = kind === "companion" ? companionIdentity(key)?.baseKey ?? key : key;
+    return cachedHighlights(`${kind}:${canonicalKey}`, () => getAssetHighlights(kind, key));
 }

@@ -11,6 +11,7 @@ const __dirname = dirname(__filename);
 
 import {
     Command,
+    type CommandName,
 } from "./classes/Command.js";
 
 import {
@@ -45,7 +46,7 @@ export const commandFiles = readdirSync(
 ).filter((file) => file.endsWith(".js"));
 
 export const events = new Collection<string, unknown>();
-export const commands = new Collection<Command.Data.Name, Command>();
+export const commands = new Collection<CommandName, Command>();
 
 async function loadCommands(): Promise<void> {
     for (const file of commandFiles) {

@@ -73,6 +73,64 @@ beforeEach(() => {
 });
 
 describe("developer poker view", () => {
+    test("coalesces overlapping saves and batches changed lobbies", async () => {
+        const query = mocks.query.getMockImplementation()!;
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        let blocked = false;
+        mocks.query.mockImplementation(async (sql: string, params: unknown[]) => {
+            if (sql.includes("INSERT INTO casino_lobbies") && !blocked) {
+                blocked = true;
+                await gate;
+            }
+            return query(sql, params);
+        });
+        const create = (user: string) => request(user, "", { game: "poker", bet: 200, maxPlayers: 2, bots: 0 });
+        const first = create("batch-first");
+        await vi.waitFor(() => expect(blocked).toBe(true));
+        const second = create("batch-second");
+        const third = create("batch-third");
+        await vi.waitFor(() => {
+            const balanceUpdates = mocks.query.mock.calls.filter(([sql]: [string]) => sql.includes("UPDATE players"));
+            expect(balanceUpdates.length).toBeGreaterThanOrEqual(3);
+        });
+        await new Promise(resolve => setTimeout(resolve, 50));
+        release();
+        const created = await Promise.all([first, second, third]);
+        const ids = created.map(result => result.lobby.id);
+        const batches = mocks.query.mock.calls
+            .filter(([sql]: [string]) => sql.includes("INSERT INTO casino_lobbies"))
+            .map(([, params]: [string, unknown[]]) => params[0] as string[]);
+        expect(batches.some((batch: string[]) => batch.includes(ids[1]) && batch.includes(ids[2]))).toBe(true);
+        await Promise.all(ids.map((id: string, index: number) =>
+            request(["batch-first", "batch-second", "batch-third"][index], `/${id}/leave`, {})));
+    });
+
+    test("retries lobby snapshots after a failed batch", async () => {
+        const query = mocks.query.getMockImplementation()!;
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        let failed = false;
+        mocks.query.mockImplementation(async (sql: string, params: unknown[]) => {
+            if (sql.includes("INSERT INTO casino_lobbies") && !failed) {
+                failed = true;
+                throw new Error("database unavailable");
+            }
+            return query(sql, params);
+        });
+        const created = await request("batch-retry", "", { game: "poker", bet: 200, maxPlayers: 2, bots: 0 });
+        try {
+            await vi.waitFor(() => {
+                const attempts = mocks.query.mock.calls.filter(([sql, params]: [string, unknown[]]) =>
+                    sql.includes("INSERT INTO casino_lobbies") && (params[0] as string[]).includes(created.lobby.id));
+                expect(attempts.length).toBeGreaterThanOrEqual(2);
+            });
+            expect(log).toHaveBeenCalledWith("Saving lobbies failed:", expect.any(Error));
+        } finally {
+            log.mockRestore();
+            await request("batch-retry", `/${created.lobby.id}/leave`, {});
+        }
+    });
+
     test("reveals private hands and the real upcoming board only to the enabled developer", async () => {
         const created = await request("developer", "", { game: "poker", bet: 200, maxPlayers: 2, bots: 0 });
         const id: string = created.lobby.id;
@@ -223,9 +281,10 @@ describe("developer poker view", () => {
             await request("player", `/${solo.id}/action`, { action: "fold" });
             await vi.waitFor(() => {
                 const saves = mocks.query.mock.calls.filter(([sql, params]: [string, unknown[]]) =>
-                    sql.includes("INSERT INTO casino_lobbies") && params[0] === solo.id);
+                    sql.includes("INSERT INTO casino_lobbies") && (params[0] as string[]).includes(solo.id));
                 expect(saves.length).toBeGreaterThan(0);
-                const last = JSON.parse(saves[saves.length - 1][1][1]);
+                const params = saves[saves.length - 1][1];
+                const last = JSON.parse(params[1][params[0].indexOf(solo.id)]);
                 expect(last.poker.active).toBe(false);
                 expect(last.poker).not.toHaveProperty("observations");
             }, { timeout: 5000, interval: 100 });

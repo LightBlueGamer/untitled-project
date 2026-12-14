@@ -124,7 +124,7 @@ export async function createNotification(
     userId: string, title: string, message: string, link: string, client: Pick<PoolClient, "query"> = getPool(),
 ): Promise<void> {
     if (!title.trim() || title.length > 120 || !message.trim() || message.length > 1000 ||
-        !link.startsWith("/") || link.startsWith("//") || /[\u0000-\u001f\u007f\\]/.test(link) || link.length > 500) {
+        !link.startsWith("/") || link.startsWith("//") || /[\u0000-\u001f\u007f\\]/.test(link) || link.length > 500) { // eslint-disable-line no-control-regex -- reject control characters in links
         throw new Error("Invalid notification");
     }
     await client.query("INSERT INTO notifications (user_id,title,message,link) VALUES ($1,$2,$3,$4)", [userId, title, message, link]);
@@ -135,7 +135,7 @@ export async function createEventNotification(
     title: string, message: string, link: string,
 ): Promise<void> {
     if (!title.trim() || title.length > 120 || !message.trim() || message.length > 1000 ||
-        !link.startsWith("/") || link.startsWith("//") || /[\u0000-\u001f\u007f\\]/.test(link) || link.length > 500) {
+        !link.startsWith("/") || link.startsWith("//") || /[\u0000-\u001f\u007f\\]/.test(link) || link.length > 500) { // eslint-disable-line no-control-regex -- reject control characters in links
         throw new Error("Invalid notification");
     }
     await client.query(`WITH preference AS (

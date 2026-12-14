@@ -29,6 +29,7 @@
   let challenges = [];
   let owed = '0';
   let duelPolling = false;
+  let nextIdlePollAt = 0;
   let duelTimer = null;
   let timerRemaining = 0;
   let timerSynced = 0;
@@ -523,7 +524,13 @@
 
   function companionImage(member) {
     const image = node('img', 'companion-card-image');
-    image.src = member.imageUrl;
+    if (member.thumbnailUrl) {
+      image.addEventListener('error', () => {
+        console.error('Companion thumbnail failed to load; using the original image.');
+        image.src = member.imageUrl;
+      }, { once: true });
+    }
+    image.src = member.thumbnailUrl || member.imageUrl;
     image.alt = '';
     return image;
   }
@@ -775,6 +782,7 @@
   async function pollDuel() {
     if (!user || busy || duelPolling || outcome) return;
     duelPolling = true;
+    nextIdlePollAt = Date.now() + 10_000;
     const previous = match;
     const wasWaiting = queued || challenges.length > 0;
     try {
@@ -905,9 +913,15 @@
   });
   refresh.addEventListener('click', load);
   if (window.setInterval) {
-    window.setInterval(() => { void pollDuel(); }, 2000);
+    window.setInterval(() => {
+      const idle = !queued && challenges.length === 0 && match?.mode !== 'pvp';
+      if (!idle || Date.now() >= nextIdlePollAt) void pollDuel();
+    }, 2000);
     window.setInterval(updateDuelTimer, 500);
   }
+  document.addEventListener?.('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void pollDuel();
+  });
   void authReady.then(auth => {
     if (!auth.user) {
       status.textContent = 'Sign in to use the arena.';

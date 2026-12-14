@@ -84,8 +84,22 @@ router.put('/me/settings', async (request, response, next) => {
     }
 })
 
-router.get('/', async (_request, response) => {
+router.get('/', async (request, response) => {
     try {
+        if (request.query.view === 'leaderboard') {
+            const result = await getPool().query<{
+                id: string; name: string | null; prestige: number | null;
+                level: number | null; experience: number | null; balance: number | null;
+            }>(`SELECT id, data->>'name' AS name,
+                    COALESCE(data->'prestige', '0'::jsonb) AS prestige,
+                    COALESCE(data->'level', '1'::jsonb) AS level,
+                    COALESCE(data->'experience', '0'::jsonb) AS experience,
+                    COALESCE(data->'balance', '0'::jsonb) AS balance
+                FROM players ORDER BY id`)
+            response.setHeader('Cache-Control', 'no-store')
+            response.json(result.rows.map(player => ({ ...player, name: player.name ?? player.id })))
+            return
+        }
         const players = await Player.findAll()
         response.json(players.map((player) => ({
             ...player.toJSON(),

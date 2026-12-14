@@ -25,7 +25,7 @@ async function loadMarket() {
     document.querySelector('#marketListings').innerHTML = auctions.length ? auctions.map(auction => {
       const promoted = auction.promotion_ends_at && new Date(auction.promotion_ends_at) > new Date();
       return `<article class="market-card${promoted ? ' promoted' : ''}">${promoted ? '<span class="market-promotion">✦ Promoted</span>' : ''}
-        ${auction.asset.imageUrl ? `<img class="companion-card-image" src="${escapeMarket(auction.asset.imageUrl)}" alt="" loading="lazy">` : ''}
+        ${auction.asset.imageUrl ? `<img class="companion-card-image" src="${escapeMarket(auction.asset.thumbnailUrl || auction.asset.imageUrl)}"${auction.asset.thumbnailUrl ? ` data-companion-original="${escapeMarket(auction.asset.imageUrl)}"` : ''} alt="" loading="lazy">` : ''}
         <h3><a href="/auction?id=${encodeURIComponent(auction.id)}">${escapeMarket(auction.title)}</a></h3>
         <p>${escapeMarket(auction.asset.quantity)} × ${escapeMarket(auction.asset.name)} · ${escapeMarket(auction.asset.kind)}</p>
         <p>${auction.high_bid ? 'Current bid' : 'Starting bid'}: <strong>$${marketMoney(auction.high_bid || auction.starting_price)}</strong></p>
@@ -40,6 +40,14 @@ async function loadMarket() {
     marketStatus.textContent = `Could not load auctions. ${error.message}`;
   }
 }
+document.querySelector('#marketListings').addEventListener('error', event => {
+  const image = event.target;
+  const original = image.dataset?.companionOriginal;
+  if (!original) return;
+  delete image.dataset.companionOriginal;
+  console.error('Companion thumbnail failed to load; using the original image.');
+  image.src = original;
+}, true);
 async function loadAccount() {
   try {
     const [account, inventory] = await Promise.all([marketRequest('/account'), marketRequest('/inventory')]);

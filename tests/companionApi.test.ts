@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
+import { createCanvas, Image } from "@napi-rs/canvas";
 
 const mocks = vi.hoisted(() => ({
     user: null as { id: string } | null,
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     rename: vi.fn(),
     groups: vi.fn(),
     seen: vi.fn(),
+    tree: vi.fn(),
 }));
 vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.user }));
 vi.mock("../src/classes/Player.js", () => ({ default: { findById: mocks.findById } }));
@@ -19,14 +21,15 @@ vi.mock("../src/game/companions/companionStorage.js", () => ({
 }));
 vi.mock("../src/game/companions/companionInstances.js", () => ({
     getProfileCompanionInstances: mocks.instances, renameCompanionInstance: mocks.rename,
-    getCompanionCollectionGroups: mocks.groups, markCompanionInstancesSeen: mocks.seen,
+    getCompanionCollectionGroups: mocks.groups, markCompanionInstancesSeen: mocks.seen, getCompanionTree: mocks.tree,
 }));
-vi.mock("../src/game/players/assetHighlights.js", () => ({ getAssetHighlights: vi.fn() }));
+vi.mock("../src/game/players/assetHighlights.js", () => ({ getCachedAssetHighlights: vi.fn() }));
 
 import router from "../src/api/routes/companions.js";
 import { companionSelectionWeights, companions } from "../src/resources/companions.js";
 import { rarityWeights } from "../src/resources/rarities.js";
-import { getAssetHighlights } from "../src/game/players/assetHighlights.js";
+import { getCachedAssetHighlights } from "../src/game/players/assetHighlights.js";
+import { setStoredCompanionImage } from "../src/resources/companionImages.js";
 
 let server: Server;
 let url: string;
@@ -52,16 +55,139 @@ beforeEach(() => {
     mocks.rename.mockReset();
     mocks.groups.mockReset().mockResolvedValue([]);
     mocks.seen.mockReset().mockResolvedValue([]);
+    mocks.tree.mockReset();
 });
 
 describe("companion API", () => {
+    test("family tree thumbnails preserve male and pregnant artwork and animated variants", async () => {
+        const source = createCanvas(8, 8).toBuffer("image/png");
+        try {
+            setStoredCompanionImage("puddlefin", "default", { data: source, extension: "png" });
+            mocks.tree.mockResolvedValue({ root: "1", eggs: [], members: [
+                { id: "1", key: "mossprout", gender: "M", pregnant: false },
+                { id: "2", key: "mossprout", gender: "F", pregnant: true },
+                { id: "3", key: "puddlefin", gender: "F", pregnant: true },
+                { id: "4", key: "mossprout~gold", gender: "F", pregnant: false },
+            ] });
+            const result = await (await fetch(`${url}/instances/1/tree`)).json();
+            expect(result.members[0].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout?gender=M&size=288");
+            expect(result.members[1].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout?gender=F&appearance=pregnant&size=288");
+            expect(result.members[2].thumbnailUrl).toBe("/api/companions/thumbnail/puddlefin?size=288");
+            expect(result.members[2].imageUrl).toBe("/api/companions/image/puddlefin");
+            expect(result.members[3].imageUrl).toContain("~gold");
+            expect(result.members[3]).not.toHaveProperty("thumbnailUrl");
+        } finally {
+            setStoredCompanionImage("puddlefin", "default", null);
+        }
+    });
+    test("resizes stored thumbnails and revalidates when artwork changes", async () => {
+        const makeImage = (color: string) => {
+            const canvas = createCanvas(208, 104);
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, 104, 104);
+            return canvas.toBuffer("image/png");
+        };
+        try {
+            setStoredCompanionImage("mossprout", "default", { data: makeImage("#ff0000"), extension: "png" });
+            const original = await fetch(`${url}/image/mossprout`);
+            expect(original.headers.get("content-type")).toContain("image/png");
+            const thumbnail = await fetch(`${url}/thumbnail/mossprout`);
+            expect(thumbnail.status).toBe(200);
+            expect(thumbnail.headers.get("content-type")).toContain("image/webp");
+            const tag = thumbnail.headers.get("etag");
+            expect(tag).toBeTruthy();
+            const image = new Image();
+            image.src = Buffer.from(await thumbnail.arrayBuffer());
+            expect([image.width, image.height]).toEqual([104, 52]);
+            const canvas = createCanvas(104, 52);
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(image, 0, 0);
+            expect(ctx.getImageData(80, 20, 1, 1).data[3]).toBe(0);
+            expect((await fetch(`${url}/thumbnail/mossprout`, { headers: { "If-None-Match": tag!, "Cache-Control": "max-age=0" } })).status).toBe(304);
+            setStoredCompanionImage("mossprout", "default", { data: makeImage("#0000ff"), extension: "png" });
+            const updated = await fetch(`${url}/thumbnail/mossprout`, { headers: { "If-None-Match": tag!, "Cache-Control": "max-age=0" } });
+            expect(updated.status).toBe(200);
+            expect(updated.headers.get("etag")).not.toBe(tag);
+            expect((await fetch(`${url}/thumbnail/mossprout~gold`)).status).toBe(404);
+        } finally {
+            setStoredCompanionImage("mossprout", "default", null);
+        }
+    }, 30_000);
+
+    test("profile thumbnails preserve appearance, size, fallback artwork and animated variants", async () => {
+        const makeImage = (color: string) => {
+            const canvas = createCanvas(600, 300);
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, 600, 300);
+            return canvas.toBuffer("image/png");
+        };
+        try {
+            setStoredCompanionImage("mossprout", "default", { data: makeImage("red"), extension: "png" });
+            setStoredCompanionImage("mossprout", "male", { data: makeImage("blue"), extension: "png" });
+            setStoredCompanionImage("mossprout", "pregnant", { data: makeImage("green"), extension: "png" });
+            setStoredCompanionImage("puddlefin", "default", { data: makeImage("red"), extension: "png" });
+            mocks.player = { companions: [
+                { key: "mossprout", quantity: 1 }, { key: "mossprout~gold", quantity: 1 },
+            ], equippedCompanions: [] };
+            const groups = (await (await fetch(`${url}/player/owner`)).json()).companions;
+            expect(groups[0].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout");
+            expect(groups[1].imageUrl).toContain("mossprout~gold");
+            expect(groups[1]).not.toHaveProperty("thumbnailUrl");
+            const potential = { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 };
+            mocks.instances.mockResolvedValue([
+                { id: "1", key: "mossprout", gender: "M", potential, pregnant: false },
+                { id: "2", key: "mossprout", gender: "F", potential, pregnant: true },
+                { id: "3", key: "puddlefin", gender: "F", potential, pregnant: true },
+                { id: "4", key: "mossprout~gold", gender: "M", potential, pregnant: false },
+            ]);
+            const copies = (await (await fetch(`${url}/player/owner/instances`)).json()).companions;
+            expect(copies[0].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout?gender=M&size=288");
+            expect(copies[1].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout?gender=F&appearance=pregnant&size=288");
+            expect(copies[2].thumbnailUrl).toBe("/api/companions/thumbnail/puddlefin?size=288");
+            expect(copies[2].imageUrl).toBe("/api/companions/image/puddlefin");
+            expect(copies[3]).not.toHaveProperty("thumbnailUrl");
+
+            const pixels = async (path: string) => {
+                const response = await fetch(`${url}/thumbnail/mossprout${path}`);
+                expect(response.status).toBe(200);
+                const image = new Image();
+                image.src = Buffer.from(await response.arrayBuffer());
+                const canvas = createCanvas(image.width, image.height);
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(image, 0, 0);
+                return { width: image.width, height: image.height, pixel: [...ctx.getImageData(10, 10, 1, 1).data] };
+            };
+            const small = await pixels("");
+            const male = await pixels("?gender=M&size=288");
+            const pregnant = await pixels("?gender=F&appearance=pregnant&size=288");
+            expect([small.width, small.height]).toEqual([104, 52]);
+            expect([male.width, male.height]).toEqual([288, 144]);
+            expect([pregnant.width, pregnant.height]).toEqual([288, 144]);
+            expect(small.pixel[0]).toBeGreaterThan(240);
+            expect(male.pixel[2]).toBeGreaterThan(240);
+            expect(pregnant.pixel[1]).toBeGreaterThan(100);
+            setStoredCompanionImage("mossprout", "male", { data: makeImage("red"), extension: "png" });
+            expect((await pixels("?gender=M&size=288")).pixel[0]).toBeGreaterThan(240);
+            for (const query of ["?gender=X", "?appearance=pregnant", "?gender=M&appearance=pregnant", "?size=1000", "?size=288&size=104"]) {
+                expect((await fetch(`${url}/thumbnail/mossprout${query}`)).status).toBe(400);
+            }
+        } finally {
+            for (const appearance of ["default", "male", "pregnant"] as const) {
+                setStoredCompanionImage("mossprout", appearance, null);
+            }
+            setStoredCompanionImage("puddlefin", "default", null);
+        }
+    }, 30_000);
+
     test("serves ownership highlights for valid companion variants", async () => {
         const highlights = { recent: null, top: { id: "1", name: "Player", quantity: "3" } };
-        vi.mocked(getAssetHighlights).mockResolvedValueOnce(highlights);
+        vi.mocked(getCachedAssetHighlights).mockResolvedValueOnce(highlights);
         const response = await fetch(`${url}/wiki/mossprout~gold/highlights`);
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(await response.json()).toEqual(highlights);
-        expect(getAssetHighlights).toHaveBeenCalledWith("companion", "mossprout~gold");
+        expect(getCachedAssetHighlights).toHaveBeenCalledWith("companion", "mossprout~gold");
         expect((await fetch(`${url}/wiki/missing/highlights`)).status).toBe(404);
     });
     test("owner notifications and collection include newly hatched base companions without exposing them publicly", async () => {

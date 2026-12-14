@@ -5,13 +5,13 @@ import type {
 
 export class Command {
     devMode: boolean;
-    data: Command.Data;
-    execute: Function;
+    data: CommandData;
+    execute: CommandExecutor;
 
     constructor(
         devMode: boolean,
-        data: Command.Data,
-        execute: (interaction: ChatInputCommandInteraction) => {}
+        data: CommandData,
+        execute: CommandExecutor
     ) {
         this.devMode = devMode;
         this.data = data;
@@ -19,11 +19,6 @@ export class Command {
     }
 }
 
-export namespace Command {
-    export type devMode = boolean;
-    export type Data = RESTPostAPIChatInputApplicationCommandsJSONBody;
-
-    export namespace Data {
-        export type Name = string;
-    }
-}
+export type CommandData = RESTPostAPIChatInputApplicationCommandsJSONBody;
+export type CommandName = CommandData["name"];
+type CommandExecutor = (interaction: ChatInputCommandInteraction) => Promise<unknown>;

@@ -207,10 +207,8 @@ app.use(async (request, response, next) => {
     }
     next()
 })
-app.use(express.static(join(projectRoot, 'public'), {
-    etag: false, lastModified: false,
-    setHeaders: response => { response.setHeader('Cache-Control', 'no-cache') },
-}))
+app.use(website.cacheHeaders)
+app.use(express.static(join(projectRoot, 'public')))
 
 async function startServer(): Promise<void> {
     await initDatabase()

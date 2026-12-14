@@ -111,9 +111,16 @@
       content.className = 'painiataro-power-art';
       if (power.imageUrl) {
         const image = document.createElement('img');
-        image.src = power.imageUrl;
+        let fallback = power.thumbnailUrl ? power.imageUrl : null;
+        image.addEventListener('error', () => {
+          if (fallback) {
+            console.error('Companion thumbnail failed to load; using the original image.');
+            image.src = fallback;
+            fallback = null;
+          } else content.replaceChildren(document.createTextNode(power.name));
+        });
+        image.src = power.thumbnailUrl || power.imageUrl;
         image.alt = power.name;
-        image.addEventListener('error', () => { content.replaceChildren(document.createTextNode(power.name)); });
         content.append(image);
       } else {
         content.textContent = power.name;

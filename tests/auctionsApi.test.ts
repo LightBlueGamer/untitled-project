@@ -11,8 +11,10 @@ vi.mock("../src/game/economy/auctionStorage.js", () => ({
     listAuctions: mocks.list, promoteAuction: vi.fn(), readAuctionNotifications: vi.fn(),
 }));
 vi.mock("../src/resources/companionImages.js", () => ({
-    companionImageUrl: (key: string, gender?: string) => key === "sootsqueak"
-        ? `/api/companions/image/sootsqueak${gender === "M" ? "?gender=M" : ""}` : undefined,
+    companionImageUrl: (key: string, gender?: string) => key.startsWith("sootsqueak")
+        ? `/api/companions/image/${key}${gender === "M" ? "?gender=M" : ""}` : undefined,
+    companionThumbnailUrl: (key: string, gender?: string) => key === "sootsqueak"
+        ? `/api/companions/thumbnail/sootsqueak?${gender === "M" ? "gender=M&" : ""}size=288` : undefined,
 }));
 import router from "../src/api/routes/auctions.js";
 
@@ -40,6 +42,7 @@ describe("auction API", () => {
         mocks.list.mockResolvedValue([pictured, missing]);
         const result = await (await fetch(url)).json();
         expect(result.auctions[0].asset.imageUrl).toBe("/api/companions/image/sootsqueak");
+        expect(result.auctions[0].asset.thumbnailUrl).toBe("/api/companions/thumbnail/sootsqueak?size=288");
         expect(result.auctions[1].asset).not.toHaveProperty("imageUrl");
         mocks.detail.mockResolvedValue(pictured);
         const detail = await (await fetch(`${url}/1`)).json();
@@ -51,7 +54,12 @@ describe("auction API", () => {
         mocks.list.mockResolvedValue([single, mixed]);
         const data = await (await fetch(url)).json();
         expect(data.auctions[0].asset.imageUrl).toBe("/api/companions/image/sootsqueak?gender=M");
+        expect(data.auctions[0].asset.thumbnailUrl).toBe("/api/companions/thumbnail/sootsqueak?gender=M&size=288");
         expect(data.auctions[1].asset.imageUrl).toBe("/api/companions/image/sootsqueak");
+        mocks.list.mockResolvedValue([{ asset: { kind: "companion", key: "sootsqueak~gold" } }]);
+        const variant = await (await fetch(url)).json();
+        expect(variant.auctions[0].asset.imageUrl).toContain("~gold");
+        expect(variant.auctions[0].asset).not.toHaveProperty("thumbnailUrl");
     });
     test("paginates public listings and validates page numbers", async () => {
         mocks.list.mockResolvedValue(Array.from({ length: 51 }, (_, id) => ({ id })));

@@ -15,6 +15,7 @@ class Element {
     hidden = false;
     open = false;
     type = "";
+    src = "";
     title = "";
     max = 0;
     value: string | number = 0;
@@ -46,6 +47,91 @@ function find(element: Element, text: string): Element | undefined {
 }
 
 describe("companion arena page", () => {
+    test("uses battle thumbnails, falls back to original artwork, and keeps variants animated", async () => {
+        const nodes: Record<string, Element> = {};
+        const select = (selector: string) => nodes[selector] ??= new Element("div");
+        const battle = newCompanionDuel(["sootsqueak", "mossprout~gold"], ["coinling"]);
+        const match = { id: "battle-id", revision: 0, rules: BATTLE_RULES, battle: companionBattleView(battle) };
+        const fetch = vi.fn(async (path: string) => {
+            if (path === "/api/battles") return { ok: true, json: async () => ({ match }) };
+            if (path === "/api/teams/owner") return { ok: true, json: async () => ({ members: [{ name: "Sootsqueak" }] }) };
+            throw new Error(`Unexpected request: ${path}`);
+        });
+        const console = { error: vi.fn() };
+        const context = createContext({
+            document: { querySelector: select, createElement: (tag: string) => new Element(tag) },
+            authReady: Promise.resolve({ user: { id: "owner" } }), fetch, console,
+            window: { confirm: () => true, setTimeout: (callback: () => void) => callback() },
+        });
+        runInContext(readFileSync("public/scripts/battle.js", "utf8"), context);
+        const arena = select("#battleArena");
+        await vi.waitFor(() => expect(find(arena, "Round 1")).toBeDefined());
+        const images = (element: Element): Element[] => [
+            ...(element.tag === "img" ? [element] : []), ...element.children.flatMap(images),
+        ];
+        const portrait = images(arena).find(image => image.src === "/api/companions/thumbnail/sootsqueak?size=288");
+        expect(portrait).toBeDefined();
+        portrait!.listeners.error();
+        expect(portrait!.src).toBe("/api/companions/image/sootsqueak");
+        expect(console.error).toHaveBeenCalledOnce();
+        await find(arena, "Switch companion")!.click();
+        expect(images(arena).some(image => image.src === "/api/companions/image/mossprout~gold")).toBe(true);
+    });
+
+    test("loads music on demand and prefers MP3 while retaining the FLAC fallback", () => {
+        const html = readFileSync("public/battle.html", "utf8");
+        const audio = html.match(/<audio\b[^>]*id="battleMusic"[^>]*>[\s\S]*?<\/audio>/)?.[0];
+        expect(audio).toContain('preload="none"');
+        expect([...audio!.matchAll(/<source\b[^>]*type="([^"]+)"/g)].map(match => match[1]))
+            .toEqual(["audio/mpeg", "audio/flac"]);
+    });
+
+    test("backs off idle status polling but refreshes immediately and keeps queued polling fast", async () => {
+        const nodes: Record<string, Element> = {};
+        const select = (selector: string) => nodes[selector] ??= new Element("div");
+        const timers: Record<number, () => void> = {};
+        const listeners: Record<string, () => void> = {};
+        let now = 100_000;
+        let queued = false;
+        class Clock extends Date { static now() { return now; } }
+        const fetch = vi.fn(async (path: string) => {
+            if (path === "/api/battles") return { ok: true, json: async () => ({ match: null }) };
+            if (path === "/api/teams/owner") return { ok: true, json: async () => ({ members: [{ name: "Mossprout" }] }) };
+            if (path === "/api/duels/status") return { ok: true, json: async () => ({ match: null, queued, challenges: [], owed: "0" }) };
+            if (path === "/api/duels/queue/join") {
+                queued = true;
+                return { ok: true, json: async () => ({ match: null, queued }) };
+            }
+            throw new Error(`Unexpected request: ${path}`);
+        });
+        const document = {
+            querySelector: select, createElement: (tag: string) => new Element(tag), visibilityState: "visible",
+            addEventListener: (name: string, handler: () => void) => { listeners[name] = handler; },
+        };
+        const context = createContext({
+            document, Date: Clock, authReady: Promise.resolve({ user: { id: "owner" } }), fetch, console,
+            window: { setInterval: (callback: () => void, delay: number) => { timers[delay] = callback; } },
+        });
+        runInContext(readFileSync("public/scripts/battle.js", "utf8"), context);
+        const statusCalls = () => fetch.mock.calls.filter(([path]) => path === "/api/duels/status").length;
+        await vi.waitFor(() => expect(statusCalls()).toBe(1));
+        now += 2_000;
+        timers[2000]();
+        expect(statusCalls()).toBe(1);
+        now += 8_000;
+        timers[2000]();
+        await vi.waitFor(() => expect(statusCalls()).toBe(2));
+        await new Promise(resolve => setTimeout(resolve, 0));
+        listeners.visibilitychange();
+        await vi.waitFor(() => expect(statusCalls()).toBe(3));
+        await select("#duelQueue").click();
+        await vi.waitFor(() => expect(select("#duelQueue").textContent).toBe("Leave queue"));
+        await vi.waitFor(() => expect(statusCalls()).toBe(4));
+        now += 2_000;
+        timers[2000]();
+        await vi.waitFor(() => expect(statusCalls()).toBe(5));
+    });
+
     test("queues, locks private moves, plays the next round and reports a timeout", async () => {
         const nodes: Record<string, Element> = {};
         const select = (selector: string) => nodes[selector] ??= new Element("div");

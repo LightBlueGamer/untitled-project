@@ -128,6 +128,23 @@ describe("house casino payout bonuses", () => {
 });
 
 describe("Painiataro runs", () => {
+    test("provides thumbnails for owned powers and shop offers", async () => {
+        mocks.cache.get.mockResolvedValue(JSON.stringify({
+            bet: 100, betaBalance: 0, round: 3, quota: 294, quotaMultiplier: 1.4,
+            prizeMultiplier: 1.11, roundScore: 300, turnsUsed: 1, discardsUsed: 0,
+            hand: [], deck: [], discarded: [], phase: "checkpoint", powers: [{ key: "sootsqueak" }],
+            powerOffers: ["coinling"], shopResolved: false,
+        }));
+        const response = await fetch(`${baseUrl}/painiataro`, { headers: { "X-Beta-Mode": "1" } });
+        expect(response.status).toBe(200);
+        const result = await response.json();
+        expect(result.powers[0]).toMatchObject({ imageUrl: "/api/companions/image/sootsqueak",
+            thumbnailUrl: "/api/companions/thumbnail/sootsqueak" });
+        expect(result.powers[0]).not.toHaveProperty("effect");
+        expect(result.powerOffers[0]).toMatchObject({ imageUrl: "/api/companions/image/coinling",
+            thumbnailUrl: "/api/companions/thumbnail/coinling" });
+        expect(result.powerOffers[0]).not.toHaveProperty("effect");
+    });
     test("persists checkpoint offers and enforces a single purchase before continuing", async () => {
         let cached = JSON.stringify({
             bet: 100, betaBalance: 0, round: 3, quota: 294, quotaMultiplier: 1.4,

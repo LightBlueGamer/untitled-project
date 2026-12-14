@@ -8,7 +8,7 @@ import { debugLog, isCasinoViewEnabled } from "../web/debugSettings.js";
 import { blackjackAdvice, blackjackHandValue } from "../game/casino/blackjackAdvice.js";
 import houseLearnsRouter from "./houseLearns.js";
 import { isBetaTester } from "../game/players/betaTesters.js";
-import { companionImageUrl } from "../resources/companionImages.js";
+import { companionImageUrl, companionThumbnailUrl } from "../resources/companionImages.js";
 import {
     PAINIATARO_POWER_CARDS,
     PAINIATARO_MIN_BET,
@@ -818,7 +818,7 @@ async function savePainiataro(userId: string, state: PainiataroState): Promise<v
 
 function painiataroView(state: PainiataroState) {
     const powerView = (key: keyof typeof PAINIATARO_POWER_CARDS) => ({
-        key, ...PAINIATARO_POWER_CARDS[key], imageUrl: companionImageUrl(key),
+        key, ...PAINIATARO_POWER_CARDS[key], imageUrl: companionImageUrl(key), thumbnailUrl: companionThumbnailUrl(key),
     });
     const rankOrder = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
     const suitOrder = ["♠", "♥", "♦", "♣"];

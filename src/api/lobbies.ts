@@ -797,31 +797,41 @@ function tick(lobby: Lobby): void {
 // Persistence: lobbies (and the money escrowed in them) survive restarts.
 const savedSnapshots = new Map<string, string>();
 let saveChain: Promise<void> = Promise.resolve();
+let queuedSave: Promise<void> | undefined;
 
 function persist(): Promise<void> {
-    saveChain = saveChain
+    if (queuedSave) return queuedSave;
+    const pending = saveChain
         .then(async () => {
+            queuedSave = undefined;
             const pool = getPool();
             const present = new Set<string>();
+            const changed: { id: string; json: string }[] = [];
             for (const lobby of [...lobbies.values()]) {
                 present.add(lobby.id);
                 const json = JSON.stringify(lobby);
                 if (savedSnapshots.get(lobby.id) === json) continue;
-                await pool.query(
-                    `INSERT INTO casino_lobbies (id, data) VALUES ($1, $2::jsonb)
-                     ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
-                    [lobby.id, json],
-                );
-                savedSnapshots.set(lobby.id, json);
+                changed.push({ id: lobby.id, json });
             }
-            for (const id of [...savedSnapshots.keys()]) {
-                if (present.has(id)) continue;
-                await pool.query(`DELETE FROM casino_lobbies WHERE id = $1`, [id]);
-                savedSnapshots.delete(id);
+            if (changed.length > 0) {
+                await pool.query(
+                    `INSERT INTO casino_lobbies (id, data)
+                     SELECT * FROM unnest($1::text[], $2::jsonb[])
+                     ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
+                    [changed.map(lobby => lobby.id), changed.map(lobby => lobby.json)],
+                );
+                for (const { id, json } of changed) savedSnapshots.set(id, json);
+            }
+            const removed = [...savedSnapshots.keys()].filter(id => !present.has(id));
+            if (removed.length > 0) {
+                await pool.query(`DELETE FROM casino_lobbies WHERE id = ANY($1::text[])`, [removed]);
+                for (const id of removed) savedSnapshots.delete(id);
             }
         })
         .catch((error) => console.error("Saving lobbies failed:", error));
-    return saveChain;
+    queuedSave = pending;
+    saveChain = pending;
+    return pending;
 }
 
 export async function restoreLobbies(): Promise<void> {

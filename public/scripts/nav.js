@@ -188,7 +188,7 @@ async function notificationRequest(path = '', body) {
 
 function notificationCards(notifications) {
   return notifications.map(note => {
-    if (typeof note.link !== 'string' || !note.link.startsWith('/') || note.link.startsWith('//') || /[\u0000-\u001f\u007f\\]/.test(note.link)) {
+    if (typeof note.link !== 'string' || !note.link.startsWith('/') || note.link.startsWith('//') || /[\u0000-\u001f\u007f\\]/.test(note.link)) { // eslint-disable-line no-control-regex -- reject control characters in links
       throw new Error('Invalid notification link.');
     }
     return `<article class="notification-card${note.read_at ? '' : ' unread'}">

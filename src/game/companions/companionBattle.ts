@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { companionIdentity, companionPotentialStats, companions, getCompanion, rollCompanionVariant, type CompanionGender, type CompanionStats } from "../../resources/companions.js";
 import { companionSpecials, type CompanionSpecial } from "../../resources/companionSpecials.js";
 import type { CompanionInstance } from "./companionInstances.js";
-import { companionImageUrl } from "../../resources/companionImages.js";
+import { companionImageUrl, companionThumbnailUrl } from "../../resources/companionImages.js";
 
 export const BATTLE_RULES = {
     maxStamina: 100, attackCost: 12, specialCost: 30, specialSpeedPercent: 75, restGain: 40, roundLimit: 50,
@@ -321,7 +321,8 @@ export function companionBattleView(battle: CompanionBattle) {
     const revealed = new Set([...(revealedBotSlots ?? []), bot.active]);
     const withImage = (member: Battler) => {
         const imageUrl = companionImageUrl(member.key, member.gender);
-        return { ...member, ...(imageUrl ? { imageUrl } : {}) };
+        const thumbnailUrl = imageUrl && companionThumbnailUrl(member.key, member.gender, false, 288);
+        return { ...member, ...(imageUrl ? { imageUrl } : {}), ...(thumbnailUrl ? { thumbnailUrl } : {}) };
     };
     return {
         ...view,

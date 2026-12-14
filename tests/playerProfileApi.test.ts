@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import express from "express";
 import type { Server } from "node:http";
 
-vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+const database = vi.hoisted(() => ({ query: vi.fn() }));
+vi.mock("../src/core/database.js", () => ({ getPool: () => ({ query: database.query }), getCache: vi.fn() }));
 vi.mock("../src/game/players/voteStorage.js", () => ({ getVoteStatus: vi.fn().mockResolvedValue(null) }));
 import Player from "../src/classes/Player.js";
 import router from "../src/api/routes/player.js";
@@ -32,6 +33,20 @@ afterAll(async () => {
 });
 
 describe("player leaderboard badges", () => {
+    test("serves lightweight leaderboard data without loading inventories", async () => {
+        database.query.mockResolvedValue({ rows: [
+            { id: "1", name: null, prestige: 0, level: 1, experience: 0, balance: 0 },
+            { id: "2", name: "Player", prestige: 2, level: 4, experience: 10, balance: 100 },
+        ] });
+        const response = await fetch(`${url}?view=leaderboard`);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual([
+            { id: "1", name: "1", prestige: 0, level: 1, experience: 0, balance: 0 },
+            { id: "2", name: "Player", prestige: 2, level: 4, experience: 10, balance: 100 },
+        ]);
+        expect(database.query).toHaveBeenCalledOnce();
+        expect(Player.findAll).not.toHaveBeenCalled();
+    });
     test("marks configured developer and artist without returning their IDs as configuration", async () => {
         vi.stubEnv("DEVELOPER_ID", "developer-id");
         vi.stubEnv("ARTIST_ID", "artist-id");

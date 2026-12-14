@@ -14,6 +14,14 @@ interface CatalogRow {
     pregnant_extension: string | null;
 }
 
+interface CatalogVersion {
+    key: string;
+    updated_at: Date;
+}
+
+let catalogVersions: Map<string, number> | undefined;
+let refreshInFlight: Promise<void> | undefined;
+
 function applyRow(row: CatalogRow): void {
     replaceCompanion(row.key, row.definition);
     setStoredCompanionImage(row.key, "default", row.default_image
@@ -24,12 +32,43 @@ function applyRow(row: CatalogRow): void {
         ? { data: row.pregnant_image, extension: row.pregnant_extension! } : null);
 }
 
-export async function refreshCompanionCatalog(): Promise<void> {
-    const result = await getPool().query<CatalogRow>(
-        `SELECT key, definition, updated_at, default_image, default_extension, male_image, male_extension,
-                pregnant_image, pregnant_extension
-         FROM companion_catalog`);
-    result.rows.forEach(applyRow);
+async function loadCatalogRows(keys?: string[]): Promise<CatalogRow[]> {
+    const sql = `SELECT key, definition, updated_at, default_image, default_extension, male_image, male_extension,
+                 pregnant_image, pregnant_extension
+                 FROM companion_catalog${keys ? " WHERE key = ANY($1::text[])" : ""}`;
+    const result = keys
+        ? await getPool().query<CatalogRow>(sql, [keys])
+        : await getPool().query<CatalogRow>(sql);
+    return result.rows;
+}
+
+export function refreshCompanionCatalog(): Promise<void> {
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = (async () => {
+        if (!catalogVersions) {
+            const rows = await loadCatalogRows();
+            rows.forEach(applyRow);
+            catalogVersions = new Map(rows.map(row => [row.key, row.updated_at.getTime()]));
+            return;
+        }
+
+        const result = await getPool().query<CatalogVersion>(
+            "SELECT key, updated_at FROM companion_catalog",
+        );
+        const changedKeys = result.rows
+            .filter(row => catalogVersions!.get(row.key) !== row.updated_at.getTime())
+            .map(row => row.key);
+        if (!changedKeys.length) return;
+
+        const rows = await loadCatalogRows(changedKeys);
+        rows.forEach(applyRow);
+        for (const key of changedKeys) {
+            const row = rows.find(candidate => candidate.key === key);
+            if (row) catalogVersions.set(key, row.updated_at.getTime());
+            else catalogVersions.delete(key);
+        }
+    })().finally(() => { refreshInFlight = undefined; });
+    return refreshInFlight;
 }
 
 export async function getCompanionCatalogEditTimes(): Promise<ReadonlyMap<string, Date>> {
@@ -99,5 +138,6 @@ export async function saveCompanionDefinition(
     );
     row.updated_at = updated.rows[0].updated_at;
     applyRow(row);
+    catalogVersions?.set(row.key, row.updated_at.getTime());
     return row.updated_at;
 }

@@ -26,7 +26,7 @@ test("serves the public changelog page and full official release notes", async (
         expect(page.status).toBe(200);
         const html = await page.text();
         expect(html).toContain("<h1>Changelog</h1>");
-        expect(html).toContain('src="/scripts/changelog.js"');
+        expect(html).toMatch(/src="\/scripts\/changelog\.js\?v=[a-f0-9]{64}"/);
         expect(html).toContain("data-website-version=");
         const response = await fetch(`${url}/api/changelog`);
         expect(response.status).toBe(200);

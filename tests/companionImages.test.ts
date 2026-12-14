@@ -46,7 +46,7 @@ test("uses pregnant artwork only when available and keeps variant render caches 
     expect((await companionAnimationData("sootsqueak~silver", "avif", "F", true))?.attachment).toBe(pregnantAvif);
 });
 
-import { companionAnimationData, companionImage, companionImageData, companionImageUrl, renderCompanionVariant } from "../src/resources/companionImages.js";
+import { companionAnimationData, companionImage, companionImageData, companionImageUrl, companionThumbnailData, renderCompanionVariant, setStoredCompanionImage } from "../src/resources/companionImages.js";
 import { companionImageEmbeds, companionImageFiles } from "../src/bot/companionImages.js";
 import { companionBattleView, newCompanionDuel } from "../src/game/companions/companionBattle.js";
 
@@ -80,6 +80,79 @@ function gifFrames(data: Buffer) {
 }
 
 describe("companion images", () => {
+    test("keeps unchanged animations and invalidates only the changed species", async () => {
+        const artwork = (color: string) => {
+            const canvas = createCanvas(8, 8);
+            const context = canvas.getContext("2d");
+            context.fillStyle = color;
+            context.fillRect(0, 0, 8, 8);
+            return canvas.toBuffer("image/png");
+        };
+        const red = artwork("red");
+        const blue = artwork("blue");
+        expect(red.length).toBe(blue.length);
+        expect(red.subarray(0, 32)).toEqual(blue.subarray(0, 32));
+        try {
+            setStoredCompanionImage("sootsqueak", "default", { data: red, extension: "png" });
+            setStoredCompanionImage("coinling", "default", { data: artwork("green"), extension: "png" });
+            const gif = companionImageData("sootsqueak~gold")?.attachment;
+            const avif = (await companionAnimationData("sootsqueak~gold", "avif"))?.attachment;
+            const otherGif = companionImageData("coinling~gold")?.attachment;
+            const otherAvif = (await companionAnimationData("coinling~gold", "avif"))?.attachment;
+            expect(gif).toBeInstanceOf(Buffer);
+            expect(avif).toBeInstanceOf(Buffer);
+            setStoredCompanionImage("sootsqueak", "default", { data: Buffer.from(red), extension: "png" });
+            setStoredCompanionImage("sootsqueak", "male", null);
+            setStoredCompanionImage("sootsqueak", "pregnant", null);
+            expect(companionImageData("sootsqueak~gold")?.attachment).toBe(gif);
+            expect((await companionAnimationData("sootsqueak~gold", "avif"))?.attachment).toBe(avif);
+
+            blue.copy(red);
+            setStoredCompanionImage("sootsqueak", "default", { data: red, extension: "png" });
+            const updatedGif = companionImageData("sootsqueak~gold")?.attachment;
+            const updatedAvif = (await companionAnimationData("sootsqueak~gold", "avif"))?.attachment;
+            expect(updatedGif).not.toEqual(gif);
+            expect(updatedAvif).not.toEqual(avif);
+            expect(companionImageData("coinling~gold")?.attachment).toBe(otherGif);
+            expect((await companionAnimationData("coinling~gold", "avif"))?.attachment).toBe(otherAvif);
+
+            const changed = (await companionAnimationData("sootsqueak~gold", "avif"))?.attachment;
+            setStoredCompanionImage("sootsqueak", "male", { data: artwork("green"), extension: "png" });
+            expect((await companionAnimationData("sootsqueak~gold", "avif"))?.attachment).not.toBe(changed);
+            const beforeRemoval = companionImageData("sootsqueak~gold")?.attachment;
+            setStoredCompanionImage("sootsqueak", "male", null);
+            expect(companionImageData("sootsqueak~gold")?.attachment).not.toBe(beforeRemoval);
+        } finally {
+            setStoredCompanionImage("sootsqueak", "default", null);
+            setStoredCompanionImage("sootsqueak", "male", null);
+            setStoredCompanionImage("coinling", "default", null);
+        }
+    }, 30_000);
+
+    test("coalesces thumbnails, invalidates changed artwork and preserves animated sources", async () => {
+        const canvas = createCanvas(208, 104);
+        canvas.getContext("2d").fillRect(0, 0, 104, 104);
+        const data = canvas.toBuffer("image/png");
+        try {
+            setStoredCompanionImage("sootsqueak", "default", { data, extension: "png" });
+            const first = companionThumbnailData("sootsqueak");
+            const second = companionThumbnailData("sootsqueak");
+            const [thumbnail, shared] = await Promise.all([first, second]);
+            expect(thumbnail).toBe(shared);
+            setStoredCompanionImage("sootsqueak", "default", { data: Buffer.from(data), extension: "png" });
+            expect(await companionThumbnailData("sootsqueak")).toBe(thumbnail);
+            const gif = Buffer.from("GIF89a");
+            setStoredCompanionImage("sootsqueak", "default", { data: gif, extension: "gif" });
+            expect(await companionThumbnailData("sootsqueak")).toEqual({ data: gif, extension: "gif" });
+            const apng = Buffer.concat([data, Buffer.from("acTL")]);
+            setStoredCompanionImage("sootsqueak", "default", { data: apng, extension: "png" });
+            expect(await companionThumbnailData("sootsqueak")).toEqual({ data: apng, extension: "png" });
+            expect(await companionThumbnailData("sootsqueak~gold")).toBeUndefined();
+        } finally {
+            setStoredCompanionImage("sootsqueak", "default", null);
+        }
+    }, 30_000);
+
     test("finds species and variant artwork, falls back to the base, and rejects unknown keys", () => {
         expect(companionImage("sootsqueak")?.path).toMatch(/\/Sootsqueak\.png$/);
         expect(companionImage("sootsqueak~gold")?.path).toMatch(/\/Gold Sootsqueak\.webp$/);
@@ -204,6 +277,7 @@ describe("companion images", () => {
         const battle = newCompanionDuel(["sootsqueak"], ["mossprout", "sootsqueak"]);
         const view = companionBattleView(battle);
         expect(view.player.team[0].imageUrl).toBe("/api/companions/image/sootsqueak");
+        expect(view.player.team[0].thumbnailUrl).toBe("/api/companions/thumbnail/sootsqueak?size=288");
         expect(view.bot.team[1]).toBeNull();
     });
 
@@ -212,7 +286,15 @@ describe("companion images", () => {
         const female = { ...male, id: "2", gender: "F" as const };
         const view = companionBattleView(newCompanionDuel([male], [female]));
         expect(view.player.team[0].imageUrl).toBe("/api/companions/image/sootsqueak?gender=M");
+        expect(view.player.team[0].thumbnailUrl).toBe("/api/companions/thumbnail/sootsqueak?gender=M&size=288");
         expect(view.bot.team[0]?.imageUrl).toBe("/api/companions/image/sootsqueak");
+        expect(view.bot.team[0]?.thumbnailUrl).toBe("/api/companions/thumbnail/sootsqueak?size=288");
+        const variant = companionBattleView(newCompanionDuel(["sootsqueak~silver"], ["coinling"]));
+        expect(variant.player.team[0].imageUrl).toBe("/api/companions/image/sootsqueak~silver");
+        expect(variant.player.team[0]).not.toHaveProperty("thumbnailUrl");
+        const missing = companionBattleView(newCompanionDuel(["mossprout"], ["coinling"]));
+        expect(missing.player.team[0]).not.toHaveProperty("imageUrl");
+        expect(missing.player.team[0]).not.toHaveProperty("thumbnailUrl");
     });
 
     test("does not turn faint transparent edge pixels into opaque GIF artifacts", () => {

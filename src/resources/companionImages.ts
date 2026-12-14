@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,13 +9,16 @@ import { createCanvas, GifEncoder, Image, type SKRSContext2D } from "@napi-rs/ca
 import { companionIdentity, companions, getCompanion, type CompanionGender, type CompanionVariant } from "./companions.js";
 
 const imageDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/companion-images");
+const thumbnailDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../dist/companion-thumbnails");
 const extensions = ["png", "jpg", "jpeg", "webp", "gif"] as const;
-const variantCache = new Map<string, { signature: string; data: Buffer }>();
+const variantCache = new Map<string, { baseKey: string; signature: string; data: Buffer }>();
 export interface StoredCompanionImage {
     data: Buffer;
     extension: string;
 }
 const storedImages = new Map<string, StoredCompanionImage>();
+type ThumbnailSize = 104 | 288;
+const thumbnailCache = new Map<string, { key: string; signature: string; data: Promise<StoredCompanionImage> }>();
 const originalNames = new Map(Object.entries(companions).map(([key, companion]) => [key, companion.name]));
 const storedImageKey = (key: string, appearance: "default" | "male" | "pregnant") => `${key}:${appearance}`;
 
@@ -24,13 +28,22 @@ export function setStoredCompanionImage(
     image: StoredCompanionImage | null,
 ): void {
     const cacheKey = storedImageKey(key, appearance);
-    if (image) storedImages.set(cacheKey, image);
+    const previous = storedImages.get(cacheKey);
+    if (previous?.extension === image?.extension && (!previous || !image || previous.data.equals(image.data))) return;
+    if (image) storedImages.set(cacheKey, { data: Buffer.from(image.data), extension: image.extension });
     else storedImages.delete(cacheKey);
-    variantCache.clear();
-    animationCache.clear();
+    for (const [cacheEntry, cached] of thumbnailCache) {
+        if (cached.key === key) thumbnailCache.delete(cacheEntry);
+    }
+    for (const [cacheEntry, cached] of variantCache) {
+        if (cached.baseKey === key) variantCache.delete(cacheEntry);
+    }
+    for (const [cacheEntry, cached] of animationCache) {
+        if (cached.baseKey === key) animationCache.delete(cacheEntry);
+    }
 }
 type AnimationFormat = "avif" | "webp" | "apng" | "gif";
-const animationCache = new Map<string, { signature: string; data: Promise<Buffer> }>();
+const animationCache = new Map<string, { baseKey: string; signature: string; data: Promise<Buffer> }>();
 let activeEncoders = 0;
 const encoderQueue: (() => void)[] = [];
 
@@ -44,6 +57,83 @@ async function withEncoder<T>(work: () => Promise<T>): Promise<T> {
         if (next) next();
         else activeEncoders--;
     }
+}
+
+export function companionThumbnailFilename(source: Buffer, size: ThumbnailSize = 104): string {
+    const hash = createHash("sha256").update(source).digest("hex");
+    return `${hash}${size === 104 ? "" : `-${size}`}.webp`;
+}
+
+export async function renderCompanionThumbnail(source: Buffer, extension: string, size: ThumbnailSize = 104): Promise<StoredCompanionImage> {
+    if (extension === "gif" || extension === "webp" || (extension === "png" && source.includes(Buffer.from("acTL")))) {
+        return { data: source, extension };
+    }
+    return withEncoder(async () => {
+        const result = await new Promise<Buffer>((resolve, reject) => {
+            const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-threads", "1",
+                "-i", "pipe:0", "-vf", `scale=w='min(${size},iw)':h='min(${size},ih)':force_original_aspect_ratio=decrease`,
+                "-frames:v", "1", "-c:v", "libwebp", "-quality", "85", "-f", "webp", "pipe:1"],
+            { stdio: ["pipe", "pipe", "pipe"] });
+            const chunks: Buffer[] = [];
+            const errors: Buffer[] = [];
+            let inputError: Error | undefined;
+            child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+            child.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
+            child.on("error", reject);
+            child.stdin.on("error", error => { inputError = error; });
+            child.on("close", code => {
+                if (code !== 0 || inputError) reject(new Error(
+                    `Companion thumbnail encoding failed: ${Buffer.concat(errors).toString().trim() || inputError?.message || `exit ${code}`}`));
+                else resolve(Buffer.concat(chunks));
+            });
+            child.stdin.end(source);
+        });
+        return { data: result, extension: "webp" };
+    });
+}
+
+export async function companionThumbnailData(key: string, gender?: CompanionGender, pregnant = false, size: ThumbnailSize = 104):
+    Promise<StoredCompanionImage | undefined> {
+    const identity = companionIdentity(key);
+    if (!identity || identity.variant) return undefined;
+    const image = companionImage(key, gender, pregnant);
+    if (!image) return undefined;
+    if (image.extension === "gif" || image.extension === "webp") {
+        return { data: image.data ?? await readFile(image.path), extension: image.extension };
+    }
+    const stat = image.data ? null : statSync(image.path);
+    const signature = image.data ? image.path : `${image.path}:${stat!.size}:${stat!.mtimeMs}`;
+    const cacheKey = JSON.stringify([key, pregnant ? "pregnant" : gender === "M" ? "male" : "default", size]);
+    let cached = thumbnailCache.get(cacheKey);
+    if (!cached || cached.signature !== signature) {
+        const data = (async () => {
+            const source = image.data ?? await readFile(image.path);
+            if (image.extension === "png" && source.includes(Buffer.from("acTL"))) {
+                return { data: source, extension: image.extension };
+            }
+            try {
+                return { data: await readFile(join(thumbnailDirectory, companionThumbnailFilename(source, size))), extension: "webp" };
+            } catch (error) {
+                if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+            }
+            return renderCompanionThumbnail(source, image.extension, size);
+        })();
+        cached = { key, signature, data };
+        if (!thumbnailCache.has(cacheKey) && thumbnailCache.size >= 64) {
+            const oldest = thumbnailCache.keys().next().value;
+            if (oldest !== undefined) thumbnailCache.delete(oldest);
+        }
+        thumbnailCache.set(cacheKey, cached);
+        void data.then(
+            result => {
+                if (result.extension !== "webp" && thumbnailCache.get(cacheKey)?.data === data) thumbnailCache.delete(cacheKey);
+            },
+            () => {
+                if (thumbnailCache.get(cacheKey)?.data === data) thumbnailCache.delete(cacheKey);
+            },
+        );
+    }
+    return cached.data;
 }
 
 export function companionImage(key: string, gender?: CompanionGender, pregnant = false):
@@ -73,6 +163,18 @@ export function companionImage(key: string, gender?: CompanionGender, pregnant =
 export function companionImageUrl(key: string, gender?: CompanionGender, pregnant = false): string | undefined {
     const query = pregnant ? "?gender=F&appearance=pregnant" : gender === "M" ? "?gender=M" : "";
     return companionImage(key, gender, pregnant) ? `/api/companions/image/${encodeURIComponent(key)}${query}` : undefined;
+}
+
+export function companionThumbnailUrl(key: string, gender?: CompanionGender, pregnant = false, size: ThumbnailSize = 104): string | undefined {
+    if (companionIdentity(key)?.variant || !companionImage(key, gender, pregnant)) return undefined;
+    const query = new URLSearchParams();
+    if (pregnant) {
+        query.set("gender", "F");
+        query.set("appearance", "pregnant");
+    } else if (gender === "M") query.set("gender", "M");
+    if (size !== 104) query.set("size", String(size));
+    const suffix = query.toString();
+    return `/api/companions/thumbnail/${encodeURIComponent(key)}${suffix ? `?${suffix}` : ""}`;
 }
 
 function drawSparkle(ctx: SKRSContext2D, x: number, y: number, radius: number, opacity: number, color: string): void {
@@ -224,8 +326,9 @@ export async function companionAnimationData(key: string, format: AnimationForma
     Promise<{ attachment: string | Buffer; extension: string } | undefined> {
     const image = companionImage(key, gender, pregnant);
     if (!image) return undefined;
-    const variant = companionIdentity(key)?.variant;
-    if (!variant) return { attachment: image.data ?? image.path, extension: image.extension };
+    const identity = companionIdentity(key);
+    if (!identity?.variant) return { attachment: image.data ?? image.path, extension: image.extension };
+    const variant = identity.variant;
     if (format === "gif") return companionImageData(key, gender, pregnant);
     const stat = image.data ? null : statSync(image.path);
     const signature = image.data
@@ -235,7 +338,7 @@ export async function companionAnimationData(key: string, format: AnimationForma
     let cached = animationCache.get(cacheKey);
     if (!cached || cached.signature !== signature) {
         const data = encodeVariant(image.data ?? readFileSync(image.path), variant, format);
-        cached = { signature, data };
+        cached = { baseKey: identity.baseKey, signature, data };
         if (!animationCache.has(cacheKey) && animationCache.size >= 32) {
             const oldest = animationCache.keys().next().value;
             if (oldest !== undefined) animationCache.delete(oldest);
@@ -251,8 +354,9 @@ export async function companionAnimationData(key: string, format: AnimationForma
 export function companionImageData(key: string, gender?: CompanionGender, pregnant = false): { attachment: string | Buffer; extension: string } | undefined {
     const image = companionImage(key, gender, pregnant);
     if (!image) return undefined;
-    const variant = companionIdentity(key)?.variant;
-    if (!variant) return { attachment: image.data ?? image.path, extension: image.extension };
+    const identity = companionIdentity(key);
+    if (!identity?.variant) return { attachment: image.data ?? image.path, extension: image.extension };
+    const variant = identity.variant;
     const stat = image.data ? null : statSync(image.path);
     const signature = image.data
         ? `${image.path}:${image.data.length}:${image.data.subarray(0, 32).toString("base64")}`
@@ -265,6 +369,6 @@ export function companionImageData(key: string, gender?: CompanionGender, pregna
         const oldest = variantCache.keys().next().value;
         if (oldest !== undefined) variantCache.delete(oldest);
     }
-    variantCache.set(cacheKey, { signature, data });
+    variantCache.set(cacheKey, { baseKey: identity.baseKey, signature, data });
     return { attachment: data, extension: "gif" };
 }

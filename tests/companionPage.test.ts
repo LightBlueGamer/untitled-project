@@ -62,7 +62,7 @@ describe("companion circulation page", () => {
             .mockResolvedValueOnce({ ok: false, status: 503 })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ companions: [
                 { name: "Mossprout", key: "mossprout", rarity: "Common", quantity: "9007199254740993", odds: 123.6 },
-                { name: "Auroragon", key: "auroragon", rarity: "Eternal", quantity: "9007199254740992", odds: 6000.4, imageUrl: "/api/companions/image/auroragon" },
+                { name: "Auroragon", key: "auroragon", rarity: "Eternal", quantity: "9007199254740992", odds: 6000.4, imageUrl: "/api/companions/image/auroragon", thumbnailUrl: "/api/companions/thumbnail/auroragon" },
                 { name: null, key: "old", rarity: null, quantity: "0", odds: null },
             ] }) });
         const context = createContext({
@@ -80,7 +80,10 @@ describe("companion circulation page", () => {
         expect(status.textContent).toBe("3 companion species");
         expect(body.children.map(row => row.className)).toEqual(["rarity-eternal", "rarity-common", "rarity-retired"]);
         expect(body.children[0].children[0].children[0].href).toBe("/companion?key=auroragon");
-        expect(body.children[0].children[0].children[0].children[0].src).toBe("/api/companions/image/auroragon");
+        const image = body.children[0].children[0].children[0].children[0];
+        expect(image.src).toBe("/api/companions/thumbnail/auroragon");
+        image.listeners.error();
+        expect(image.src).toBe("/api/companions/image/auroragon");
         expect(body.children[0].children[2].textContent).toBe("1 in 6,000");
         expect(body.children[2].children[0].textContent).toBe("old (retired)");
         expect(body.children[2].children[2].textContent).toBe("—");

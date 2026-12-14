@@ -5,10 +5,18 @@ import { getCompanionCirculation } from "../../game/companions/companionStorage.
 import { companionCirculationDivisor, companionIdentity, companionPotentialStats, companionSelectionWeights, companionVariants, companions, getCompanion } from "../../resources/companions.js";
 import { rarityWeights } from "../../resources/rarities.js";
 import { getCompanionCollectionGroups, getCompanionFamily, getCompanionTree, getProfileCompanionInstances, markCompanionInstancesSeen, renameCompanionInstance } from "../../game/companions/companionInstances.js";
-import { getAssetHighlights } from "../../game/players/assetHighlights.js";
-import { companionAnimationData, companionImageUrl } from "../../resources/companionImages.js";
+import { getCachedAssetHighlights } from "../../game/players/assetHighlights.js";
+import { companionAnimationData, companionImageUrl, companionThumbnailData, companionThumbnailUrl } from "../../resources/companionImages.js";
 
 const router = Router();
+
+function parseAppearance(gender: unknown, appearance: unknown) {
+    if (gender !== undefined && gender !== "M" && gender !== "F") return { error: "Invalid companion gender." } as const;
+    if (appearance !== undefined && (appearance !== "pregnant" || gender !== "F")) {
+        return { error: "Invalid companion appearance." } as const;
+    }
+    return { gender, pregnant: appearance === "pregnant" } as const;
+}
 
 router.get("/notifications", async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
@@ -35,19 +43,34 @@ router.post("/seen", async (request, response, next) => {
     response.json({ seenIds: await markCompanionInstancesSeen(response.locals.userId, ids) });
 });
 
+router.get("/thumbnail/:key", async (request, response) => {
+    const appearance = parseAppearance(request.query.gender, request.query.appearance);
+    if ("error" in appearance) {
+        response.status(400).json({ error: appearance.error });
+        return;
+    }
+    const size = request.query.size;
+    if (size !== undefined && size !== "104" && size !== "288") {
+        response.status(400).json({ error: "Invalid companion thumbnail size." });
+        return;
+    }
+    const image = await companionThumbnailData(request.params.key, appearance.gender, appearance.pregnant, size === "288" ? 288 : 104);
+    if (!image) {
+        response.sendStatus(404);
+        return;
+    }
+    response.setHeader("Cache-Control", "no-cache");
+    response.type(image.extension).send(image.data);
+});
+
 router.get("/image/:key", async (request, response) => {
     response.vary("Accept");
-    const gender = request.query.gender;
-    if (gender !== undefined && gender !== "M" && gender !== "F") {
-        response.status(400).json({ error: "Invalid companion gender." });
+    const appearance = parseAppearance(request.query.gender, request.query.appearance);
+    if ("error" in appearance) {
+        response.status(400).json({ error: appearance.error });
         return;
     }
-    const appearance = request.query.appearance;
-    if (appearance !== undefined && (appearance !== "pregnant" || gender !== "F")) {
-        response.status(400).json({ error: "Invalid companion appearance." });
-        return;
-    }
-    const pregnant = appearance === "pregnant";
+    const { gender, pregnant } = appearance;
     if (!companionIdentity(request.params.key)?.variant) {
         const image = await companionAnimationData(request.params.key, "avif", gender, pregnant);
         if (!image) {
@@ -103,7 +126,7 @@ router.get("/circulation", async (_request, response) => {
         if (chance === undefined) throw new Error(`Missing companion selection weight: ${key}`);
         const imageUrl = companionImageUrl(key);
         return { key, name: companion.name, rarity: companion.rarity, quantity: byKey.get(key) ?? "0", odds: chance,
-            ...(imageUrl ? { imageUrl } : {}) };
+            ...(imageUrl ? { imageUrl, thumbnailUrl: `/api/companions/thumbnail/${encodeURIComponent(key)}` } : {}) };
     });
     const retired = counts.filter(({ key }) => !Object.hasOwn(companions, key))
         .map(({ key, quantity }) => ({ key, name: null, rarity: null, quantity, odds: null }));
@@ -141,6 +164,7 @@ router.get("/player/:id", async (request, response) => {
             const { key, quantity } = entry;
             const companion = getCompanion(key);
             const imageUrl = companionImageUrl(key);
+            const thumbnailUrl = imageUrl ? companionThumbnailUrl(key) : undefined;
             return {
                 key, quantity, name: companion?.name ?? null, rarity: companion?.rarity ?? null,
                 effect: companion?.description ?? null,
@@ -148,6 +172,7 @@ router.get("/player/:id", async (request, response) => {
                 equipped: player.equippedCompanions.includes(key),
                 ...(entry.newCount !== undefined ? { newCount: entry.newCount, baseQuantity: entry.baseQuantity } : {}),
                 ...(imageUrl ? { imageUrl } : {}),
+                ...(thumbnailUrl ? { thumbnailUrl } : {}),
             };
         }),
     });
@@ -166,11 +191,12 @@ router.get("/player/:id/instances", async (request, response) => {
         : await getProfileCompanionInstances(request.params.id);
     response.json({ companions: copies.map(copy => {
         const companion = getCompanion(copy.key);
-        const imageUrl = (copy.gender === "F" && copy.pregnant ? companionImageUrl(copy.key, "F", true) : undefined)
-            ?? companionImageUrl(copy.key, copy.gender);
+        const pregnantImageUrl = copy.gender === "F" && copy.pregnant ? companionImageUrl(copy.key, "F", true) : undefined;
+        const imageUrl = pregnantImageUrl ?? companionImageUrl(copy.key, copy.gender);
+        const thumbnailUrl = imageUrl ? companionThumbnailUrl(copy.key, copy.gender, Boolean(pregnantImageUrl), 288) : undefined;
         return { ...copy, name: copy.nickname ?? companion?.name ?? null, speciesName: companion?.name ?? null, rarity: companion?.rarity ?? null,
             stats: companion ? companionPotentialStats(companion.stats, copy.potential) : null, effect: companion?.description ?? null,
-            ...(imageUrl ? { imageUrl } : {}) };
+            ...(imageUrl ? { imageUrl } : {}), ...(thumbnailUrl ? { thumbnailUrl } : {}) };
     }) });
 });
 
@@ -191,11 +217,12 @@ router.get("/instances/:id/tree", async (request, response) => {
         eggs: tree.eggs.map(egg => ({ ...egg, name: `${getCompanion(egg.key)?.name ?? egg.key} Egg` })),
         members: tree.members.map(member => {
             const companion = getCompanion(member.key);
-            const imageUrl = (member.gender === "F" && member.pregnant ? companionImageUrl(member.key, "F", true) : undefined)
-                ?? companionImageUrl(member.key, member.gender);
+            const pregnantImageUrl = member.gender === "F" && member.pregnant ? companionImageUrl(member.key, "F", true) : undefined;
+            const imageUrl = pregnantImageUrl ?? companionImageUrl(member.key, member.gender);
+            const thumbnailUrl = imageUrl ? companionThumbnailUrl(member.key, member.gender, Boolean(pregnantImageUrl), 288) : undefined;
             return { id: member.id, gender: member.gender, name: member.nickname ?? companion?.name ?? member.key,
                 speciesName: companion?.name ?? null, pregnant: member.pregnant, fatherId: member.fatherId,
-                motherId: member.motherId, ...(imageUrl ? { imageUrl } : {}) };
+                motherId: member.motherId, ...(imageUrl ? { imageUrl } : {}), ...(thumbnailUrl ? { thumbnailUrl } : {}) };
         }),
     });
 });
@@ -261,7 +288,7 @@ router.get("/wiki/:key/highlights", async (request, response) => {
         return;
     }
     response.setHeader("Cache-Control", "no-store");
-    response.json(await getAssetHighlights("companion", request.params.key));
+    response.json(await getCachedAssetHighlights("companion", request.params.key));
 });
 
 router.get("/wiki/:key", async (request, response) => {

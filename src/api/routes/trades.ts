@@ -1,7 +1,7 @@
 import { json, Router, type ErrorRequestHandler } from "express";
 import { loadSession } from "../../web/auth.js";
 import { searchDuelPlayers } from "../../game/companions/companionDuelStorage.js";
-import { companionImageUrl } from "../../resources/companionImages.js";
+import { companionImageUrl, companionThumbnailUrl } from "../../resources/companionImages.js";
 import {
     TradeError, acceptTrade, addTradeAsset, cancelTrade, claimTradeAsset, confirmTrade, createTrade,
     getTrade, listTrades, removeTradeAsset, setTradeReady, tradeInventory,
@@ -30,7 +30,8 @@ router.get("/inventory", async (_request, response) => {
             || !asset.traits || !("gender" in asset.traits)) return asset;
         const gender = asset.traits.gender === "M" || asset.traits.gender === "F" ? asset.traits.gender : undefined;
         const imageUrl = companionImageUrl(asset.key, gender);
-        return imageUrl ? { ...asset, imageUrl } : asset;
+        const thumbnailUrl = imageUrl && companionThumbnailUrl(asset.key, gender);
+        return imageUrl ? { ...asset, imageUrl, ...(thumbnailUrl ? { thumbnailUrl } : {}) } : asset;
     }) });
 });
 router.get("/players", async (request, response) => {
@@ -59,7 +60,8 @@ router.get("/:id", async (request, response) => {
         const gender = typeof copy === "object" && copy && "gender" in copy && (copy.gender === "M" || copy.gender === "F")
             ? copy.gender : undefined;
         const imageUrl = companionImageUrl(asset.key, gender);
-        return imageUrl ? { ...asset, imageUrl } : asset;
+        const thumbnailUrl = imageUrl && companionThumbnailUrl(asset.key, gender);
+        return imageUrl ? { ...asset, imageUrl, ...(thumbnailUrl ? { thumbnailUrl } : {}) } : asset;
     }) } });
 });
 router.post("/:id/accept", async (request, response) => {

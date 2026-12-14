@@ -8,7 +8,7 @@ import { changeRecipePin, describePinnedRecipes, getRecipePinState, recipeIngred
 import { itemPrices } from "../../game/items/itemPricing.js";
 import { Rarity } from "../../resources/rarities.js";
 import { getItemPriceHistory, isPriceHistoryRange } from "../../game/items/itemPriceHistory.js";
-import { getAssetHighlights } from "../../game/players/assetHighlights.js";
+import { getCachedAssetHighlights } from "../../game/players/assetHighlights.js";
 
 const router = Router();
 
@@ -419,7 +419,7 @@ router.get("/:key/highlights", async (request, response) => {
         return;
     }
     response.setHeader("Cache-Control", "no-store");
-    response.json(await getAssetHighlights("item", request.params.key));
+    response.json(await getCachedAssetHighlights("item", request.params.key));
 });
 
 router.get("/:key", async (request, response) => {
