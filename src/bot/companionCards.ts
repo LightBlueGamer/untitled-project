@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createCanvas, Image, type SKRSContext2D } from "@napi-rs/canvas";
 import { AttachmentBuilder } from "discord.js";
-import { companionImageData } from "../resources/companionImages.js";
+import { companionAnimationData } from "../resources/companionImages.js";
 import type { CompanionGender } from "../resources/companions.js";
 
 export interface CompanionCard {
@@ -21,9 +21,11 @@ const portrait = 150;
 const cardHeight = 210;
 const textX = portrait + 36;
 
-function artwork(card: CompanionCard): Image | undefined {
-    const data = (card.pregnant && card.gender === "F" ? companionImageData(card.key, "F", true) : undefined)
-        ?? companionImageData(card.key, card.gender);
+async function artwork(card: CompanionCard): Promise<Image | undefined> {
+    let data = card.pregnant && card.gender === "F"
+        ? await companionAnimationData(card.key, "avif", "F", true)
+        : undefined;
+    data ??= await companionAnimationData(card.key, "avif", card.gender);
     if (!data) return undefined;
     const image = new Image();
     image.src = typeof data.attachment === "string" ? readFileSync(data.attachment) : data.attachment;
@@ -48,11 +50,12 @@ function wrap(ctx: SKRSContext2D, value: string, maxWidth: number, maxLines: num
     return lines;
 }
 
-export function companionCardsImage(cards: readonly CompanionCard[]): Buffer {
+export async function companionCardsImage(cards: readonly CompanionCard[]): Promise<Buffer> {
     const canvas = createCanvas(width, padding + cards.length * (cardHeight + padding));
     const ctx = canvas.getContext("2d");
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
+    const images = await Promise.all(cards.map(artwork));
     cards.forEach((card, index) => {
         const y = padding + index * (cardHeight + padding);
         ctx.beginPath();
@@ -62,7 +65,7 @@ export function companionCardsImage(cards: readonly CompanionCard[]): Buffer {
         ctx.strokeStyle = colors.line;
         ctx.lineWidth = 1;
         ctx.stroke();
-        const image = artwork(card);
+        const image = images[index];
         if (image) {
             const scale = Math.min(portrait / image.width, portrait / image.height);
             ctx.drawImage(image, padding + 8 + (portrait - image.width * scale) / 2, y + 8 + (portrait - image.height * scale) / 2,
@@ -104,6 +107,6 @@ export function companionCardsImage(cards: readonly CompanionCard[]): Buffer {
     return canvas.toBuffer("image/png");
 }
 
-export function companionCardsFiles(cards: readonly CompanionCard[]) {
-    return cards.length ? [new AttachmentBuilder(companionCardsImage(cards), { name: "companions.png" })] : [];
+export async function companionCardsFiles(cards: readonly CompanionCard[]) {
+    return cards.length ? [new AttachmentBuilder(await companionCardsImage(cards), { name: "companions.png" })] : [];
 }

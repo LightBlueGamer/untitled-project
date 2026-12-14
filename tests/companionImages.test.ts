@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { spawnSync } from "node:child_process";
+import { performance } from "node:perf_hooks";
 import { EmbedBuilder } from "discord.js";
 import { createCanvas, GifEncoder, Image } from "@napi-rs/canvas";
 
@@ -191,18 +192,24 @@ describe("companion images", () => {
     });
 
     test("attaches artwork for every pictured Discord list entry", async () => {
-        const embed = new EmbedBuilder().setFooter({ text: "Page 1" });
-        const result = await companionImageEmbeds(embed, [
-            { key: "mossprout", name: "Mossprout" },
-            { key: "sootsqueak", name: "Sootsqueak" },
-            { key: "sootsqueak~gold", name: "Gold Sootsqueak" },
-        ]);
-        expect(result.files.map(file => file.name)).toEqual(["companions.png"]);
-        expect(result.embeds).toHaveLength(1);
-        expect(result.embeds[0].data.image?.url).toBe("attachment://companions.png");
-        const single = await companionImageEmbeds(new EmbedBuilder(), [{ key: "sootsqueak", name: "Sootsqueak" }]);
-        expect(single.embeds[0].data.thumbnail?.url).toMatch(/^attachment:\/\/companion-0\./);
-        expect(await companionImageFiles("mossprout")).toEqual([]);
+        const artwork = createCanvas(8, 8).toBuffer("image/png");
+        setStoredCompanionImage("sootsqueak", "default", { data: artwork, extension: "png" });
+        try {
+            const embed = new EmbedBuilder().setFooter({ text: "Page 1" });
+            const result = await companionImageEmbeds(embed, [
+                { key: "mossprout", name: "Mossprout" },
+                { key: "sootsqueak", name: "Sootsqueak" },
+                { key: "sootsqueak~gold", name: "Gold Sootsqueak" },
+            ]);
+            expect(result.files.map(file => file.name)).toEqual(["companions.png"]);
+            expect(result.embeds).toHaveLength(1);
+            expect(result.embeds[0].data.image?.url).toBe("attachment://companions.png");
+            const single = await companionImageEmbeds(new EmbedBuilder(), [{ key: "sootsqueak", name: "Sootsqueak" }]);
+            expect(single.embeds[0].data.thumbnail?.url).toMatch(/^attachment:\/\/companion-0\./);
+            expect(await companionImageFiles("mossprout")).toEqual([]);
+        } finally {
+            setStoredCompanionImage("sootsqueak", "default", null);
+        }
     });
 
     test("renders distinct animated overlays while preserving transparent pixels and the base image", async () => {
@@ -243,33 +250,63 @@ describe("companion images", () => {
         expect(companionImageData("mossprout~silver")).toBeUndefined();
     });
 
+    test("keeps the event loop responsive during cold variant generation", async () => {
+        const canvas = createCanvas(448, 448);
+        const context = canvas.getContext("2d");
+        context.fillStyle = `#${Math.floor(Math.random() * 0x1000000).toString(16).padStart(6, "0")}`;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        const artwork = canvas.toBuffer("image/png");
+        try {
+            setStoredCompanionImage("sootsqueak", "default", { data: artwork, extension: "png" });
+            const start = performance.now();
+            const rendering = companionAnimationData("sootsqueak~gold", "gif");
+            expect(performance.now() - start).toBeLessThan(100);
+            const result = await rendering;
+            if (!Buffer.isBuffer(result?.attachment)) throw new Error("Missing rendered GIF");
+            expect(result.attachment.subarray(0, 6).toString()).toBe("GIF89a");
+        } finally {
+            setStoredCompanionImage("sootsqueak", "default", null);
+        }
+    }, 30_000);
+
     test("encodes animated AVIF, WebP and APNG without losing partial alpha", async () => {
-        for (const format of ["avif", "webp", "apng"] as const) {
-            const result = await companionAnimationData("sootsqueak~silver", format);
-            expect(result?.extension).toBe(format);
-            const data = result?.attachment;
-            expect(data).toBeInstanceOf(Buffer);
-            if (!Buffer.isBuffer(data)) throw new Error("Missing encoded animation");
-            const image = new Image();
-            image.src = data;
-            const canvas = createCanvas(image.width, image.height);
-            const ctx = canvas.getContext("2d");
-            ctx.drawImage(image, 0, 0);
-            expect(ctx.getImageData(2, 1, 1, 1).data[3]).toBe(77);
-            expect(ctx.getImageData(3, 1, 1, 1).data[3]).toBe(0);
-            if (format === "avif") {
-                const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries",
-                    "stream=nb_frames", "-of", "default=noprint_wrappers=1:nokey=1", "-i", "pipe:0"], { input: data });
-                expect(probe.status, probe.stderr.toString()).toBe(0);
-                expect(probe.stdout.toString().trim().split(/\s+/)).toContain("40");
-            } else if (format === "webp") {
-                expect(data.includes(Buffer.from("ANIM"))).toBe(true);
-                expect(data.includes(Buffer.from("ANMF"))).toBe(true);
-            } else {
-                const control = data.indexOf(Buffer.from("acTL"));
-                expect(control).toBeGreaterThan(0);
-                expect(data.readUInt32BE(control + 4)).toBe(40);
+        const source = createCanvas(4, 4);
+        const context = source.getContext("2d");
+        context.fillStyle = "#806040";
+        context.fillRect(0, 0, 2, 4);
+        context.fillStyle = "rgba(255,0,0,0.3)";
+        context.fillRect(2, 0, 1, 4);
+        setStoredCompanionImage("sootsqueak", "default", { data: source.toBuffer("image/png"), extension: "png" });
+        try {
+            for (const format of ["avif", "webp", "apng"] as const) {
+                const result = await companionAnimationData("sootsqueak~silver", format);
+                expect(result?.extension).toBe(format);
+                const data = result?.attachment;
+                expect(data).toBeInstanceOf(Buffer);
+                if (!Buffer.isBuffer(data)) throw new Error("Missing encoded animation");
+                const image = new Image();
+                image.src = data;
+                const canvas = createCanvas(image.width, image.height);
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(image, 0, 0);
+                expect(ctx.getImageData(2, 1, 1, 1).data[3]).toBe(77);
+                expect(ctx.getImageData(3, 1, 1, 1).data[3]).toBe(0);
+                if (format === "avif") {
+                    const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries",
+                        "stream=nb_frames", "-of", "default=noprint_wrappers=1:nokey=1", "-i", "pipe:0"], { input: data });
+                    expect(probe.status, probe.stderr.toString()).toBe(0);
+                    expect(probe.stdout.toString().trim().split(/\s+/)).toContain("40");
+                } else if (format === "webp") {
+                    expect(data.includes(Buffer.from("ANIM"))).toBe(true);
+                    expect(data.includes(Buffer.from("ANMF"))).toBe(true);
+                } else {
+                    const control = data.indexOf(Buffer.from("acTL"));
+                    expect(control).toBeGreaterThan(0);
+                    expect(data.readUInt32BE(control + 4)).toBe(40);
+                }
             }
+        } finally {
+            setStoredCompanionImage("sootsqueak", "default", null);
         }
     });
 

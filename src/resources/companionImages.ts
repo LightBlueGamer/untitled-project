@@ -1,12 +1,13 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas, GifEncoder, Image, type SKRSContext2D } from "@napi-rs/canvas";
 import { companionIdentity, companions, getCompanion, type CompanionGender, type CompanionVariant } from "./companions.js";
+import { companionAnimationCacheDirectory, readOrCreateCompanionAnimation } from "./companionAnimationCache.js";
+import { encodeCompanionAnimation, type CompanionAnimationFormat } from "./companionAnimationPool.js";
 
 const imageDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/companion-images");
 const thumbnailDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../dist/companion-thumbnails");
@@ -42,7 +43,7 @@ export function setStoredCompanionImage(
         if (cached.baseKey === key) animationCache.delete(cacheEntry);
     }
 }
-type AnimationFormat = "avif" | "webp" | "apng" | "gif";
+type AnimationFormat = CompanionAnimationFormat;
 const animationCache = new Map<string, { baseKey: string; signature: string; data: Promise<Buffer> }>();
 let activeEncoders = 0;
 const encoderQueue: (() => void)[] = [];
@@ -282,46 +283,6 @@ export function renderCompanionVariant(source: Buffer, variant: CompanionVariant
     }
 }
 
-async function encodeVariant(source: Buffer, variant: CompanionVariant, format: Exclude<AnimationFormat, "gif">): Promise<Buffer> {
-    return withEncoder(async () => {
-        const { width, height, frames } = variantFrames(source, variant);
-        const input = Buffer.concat(Array.from(frames, frame => Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength)));
-        const directory = format !== "webp" ? await mkdtemp(join(tmpdir(), "companion-image-")) : undefined;
-        const output = directory ? join(directory, `animation.${format}`) : "pipe:1";
-        const options = format === "avif"
-            ? ["-filter_complex", "[0:v]split[color][alpha];[alpha]alphaextract,setparams=colorspace=bt709:range=pc[mask]",
-                "-map", "[color]", "-map", "[mask]",
-                "-c:v", "libaom-av1", "-cpu-used", "8", "-crf:v:0", "25", "-crf:v:1", "0",
-                "-color_range:v:1", "pc", "-threads", "2", "-loop", "0"]
-            : format === "webp"
-                ? ["-c:v", "libwebp_anim", "-lossless", "1", "-loop", "0", "-f", "webp"]
-                : ["-c:v", "apng", "-plays", "0", "-f", "apng"];
-        try {
-            const data = await new Promise<Buffer>((resolve, reject) => {
-                const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pixel_format", "rgba",
-                    "-video_size", `${width}x${height}`, "-framerate", "25", "-i", "pipe:0", ...options, output],
-                    { stdio: ["pipe", "pipe", "pipe"] });
-                const chunks: Buffer[] = [];
-                const errors: Buffer[] = [];
-                let inputError: Error | undefined;
-                child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-                child.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
-                child.on("error", reject);
-                child.stdin.on("error", error => { inputError = error; });
-                child.on("close", code => {
-                    if (code !== 0 || inputError) reject(new Error(
-                        `Companion ${format} encoding failed: ${Buffer.concat(errors).toString().trim() || inputError?.message || `exit ${code}`}`));
-                    else resolve(Buffer.concat(chunks));
-                });
-                child.stdin.end(input);
-            });
-            return directory ? await readFile(output) : data;
-        } finally {
-            if (directory) await rm(directory, { recursive: true, force: true });
-        }
-    });
-}
-
 export async function companionAnimationData(key: string, format: AnimationFormat = "avif", gender?: CompanionGender, pregnant = false):
     Promise<{ attachment: string | Buffer; extension: string } | undefined> {
     const image = companionImage(key, gender, pregnant);
@@ -329,7 +290,6 @@ export async function companionAnimationData(key: string, format: AnimationForma
     const identity = companionIdentity(key);
     if (!identity?.variant) return { attachment: image.data ?? image.path, extension: image.extension };
     const variant = identity.variant;
-    if (format === "gif") return companionImageData(key, gender, pregnant);
     const stat = image.data ? null : statSync(image.path);
     const signature = image.data
         ? `${image.path}:${image.data.length}:${image.data.subarray(0, 32).toString("base64")}`
@@ -337,7 +297,16 @@ export async function companionAnimationData(key: string, format: AnimationForma
     const cacheKey = `${key}:${pregnant ? "pregnant" : gender === "M" ? "M" : "default"}:${format}`;
     let cached = animationCache.get(cacheKey);
     if (!cached || cached.signature !== signature) {
-        const data = encodeVariant(image.data ?? readFileSync(image.path), variant, format);
+        const data = (async () => {
+            const source = image.data ?? await readFile(image.path);
+            return readOrCreateCompanionAnimation(
+                companionAnimationCacheDirectory(),
+                source,
+                variant,
+                format,
+                () => withEncoder(() => encodeCompanionAnimation(source, variant, format)),
+            );
+        })();
         cached = { baseKey: identity.baseKey, signature, data };
         if (!animationCache.has(cacheKey) && animationCache.size >= 32) {
             const oldest = animationCache.keys().next().value;

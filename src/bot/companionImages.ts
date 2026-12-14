@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createCanvas, Image } from "@napi-rs/canvas";
 import { AttachmentBuilder, EmbedBuilder } from "discord.js";
-import { companionAnimationData, companionImageData } from "../resources/companionImages.js";
+import { companionAnimationData } from "../resources/companionImages.js";
 import type { CompanionGender } from "../resources/companions.js";
 
 export async function companionImageFiles(key: string, gender?: CompanionGender) {
@@ -13,14 +13,14 @@ const cellWidth = 150;
 const cellHeight = 160;
 const sheetColumns = 3;
 
-function companionSheet(entries: readonly { key: string; name: string; gender?: CompanionGender }[]): Buffer | undefined {
-    const cells = entries.flatMap(entry => {
-        const artwork = companionImageData(entry.key, entry.gender);
-        if (!artwork) return [];
+async function companionSheet(entries: readonly { key: string; name: string; gender?: CompanionGender }[]): Promise<Buffer | undefined> {
+    const cells = (await Promise.all(entries.map(async entry => {
+        const artwork = await companionAnimationData(entry.key, "avif", entry.gender);
+        if (!artwork) return undefined;
         const image = new Image();
         image.src = typeof artwork.attachment === "string" ? readFileSync(artwork.attachment) : artwork.attachment;
-        return [{ name: entry.name, image }];
-    });
+        return { name: entry.name, image };
+    }))).filter((cell): cell is { name: string; image: Image } => cell !== undefined);
     if (!cells.length) return undefined;
     const columns = Math.min(sheetColumns, cells.length);
     const canvas = createCanvas(columns * cellWidth, Math.ceil(cells.length / columns) * cellHeight);
@@ -43,7 +43,7 @@ function companionSheet(entries: readonly { key: string; name: string; gender?: 
 
 export async function companionImageEmbeds(embed: EmbedBuilder, entries: readonly { key: string; name: string; gender?: CompanionGender }[]) {
     if (entries.length > 1) {
-        const sheet = companionSheet(entries);
+        const sheet = await companionSheet(entries);
         if (sheet) {
             embed.setImage("attachment://companions.png");
             return { embeds: [embed], files: [new AttachmentBuilder(sheet, { name: "companions.png" })] };

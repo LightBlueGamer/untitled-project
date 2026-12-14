@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createCanvas, Image, type SKRSContext2D } from "@napi-rs/canvas";
-import { companionImageData } from "../resources/companionImages.js";
+import { companionAnimationData } from "../resources/companionImages.js";
 import type { CompanionGender } from "../resources/companions.js";
 
 export interface BattleBoardMember {
@@ -74,9 +74,9 @@ function meter(ctx: SKRSContext2D, x: number, y: number, label: string, value: n
     }
 }
 
-function side(ctx: SKRSContext2D, sideData: BattleBoardSide, x: number, y: number, maxStamina: number): void {
+async function side(ctx: SKRSContext2D, sideData: BattleBoardSide, x: number, y: number, maxStamina: number): Promise<void> {
     box(ctx, x, y, 500, 273, colors.panel2);
-    const artwork = sideData.active.key ? companionImageData(sideData.active.key, sideData.active.gender) : undefined;
+    const artwork = sideData.active.key ? await companionAnimationData(sideData.active.key, "avif", sideData.active.gender) : undefined;
     if (artwork) {
         const image = new Image();
         image.src = typeof artwork.attachment === "string" ? readFileSync(artwork.attachment) : artwork.attachment;
@@ -110,7 +110,7 @@ function side(ctx: SKRSContext2D, sideData: BattleBoardSide, x: number, y: numbe
     });
 }
 
-export function companionBattleImage(board: BattleBoard): Buffer {
+export async function companionBattleImage(board: BattleBoard): Promise<Buffer> {
     const canvas = createCanvas(1200, 800);
     const ctx = canvas.getContext("2d");
     ctx.font = "14px DejaVu Sans";
@@ -138,8 +138,10 @@ export function companionBattleImage(board: BattleBoard): Buffer {
     box(ctx, 22, 22, 1156, height - 44, colors.panel, 22);
     text(ctx, "COMPANION ARENA", 52, 53, "bold 13px DejaVu Sans", colors.gold, 500);
     text(ctx, board.result ?? `Round ${board.round}`, 52, 79, "bold 25px DejaVu Serif", colors.goldLight, 1050);
-    side(ctx, board.top, 52, 105, board.maxStamina);
-    side(ctx, board.bottom, 648, 310, board.maxStamina);
+    await Promise.all([
+        side(ctx, board.top, 52, 105, board.maxStamina),
+        side(ctx, board.bottom, 648, 310, board.maxStamina),
+    ]);
     if (board.status?.length) {
         box(ctx, 648, 105, 500, 160, colors.panel2);
         text(ctx, "BATTLE STATUS", 668, 132, "bold 12px DejaVu Sans", colors.gold, 460);

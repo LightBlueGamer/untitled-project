@@ -328,7 +328,7 @@ export async function syncDiscordDuels(client: Client): Promise<void> {
                 if (snapshots.get(key) !== snapshot) {
                     await (await messageFor(client, row)).edit({
                         ...payload, attachments: [],
-                        files: board ? [new AttachmentBuilder(companionBattleImage(board), {
+                        files: board ? [new AttachmentBuilder(await companionBattleImage(board), {
                             name: "battle.png", description: boardDescription(board),
                         })] : [],
                     });
@@ -361,7 +361,7 @@ export async function syncDiscordDuels(client: Client): Promise<void> {
                     const message = await channel.messages.fetch(row.messageId);
                     await message.edit({
                         content: board ? "" : "This practice battle ended or was replaced.", embeds: [], components, attachments: [],
-                        files: board ? [new AttachmentBuilder(companionBattleImage(board), {
+                        files: board ? [new AttachmentBuilder(await companionBattleImage(board), {
                             name: "battle.png", description: boardDescription(board),
                         })] : [],
                         allowedMentions: { parse: [] },

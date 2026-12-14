@@ -73,8 +73,8 @@ describe("Discord practice battles", () => {
         expect(board.top.roster[1]).toBeNull();
         expect(board.bottom.roster[1]).toBeNull();
         expect(practiceBoard(practice(), "One", [0, 1]).bottom.roster[1]?.name).toBe("Coinling");
-        expect(companionBattleImage(board).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
-        const longLog = companionBattleImage({ ...board, log: Array.from({ length: 10 }, (_, index) => `Battle event ${index}`) });
+        expect((await companionBattleImage(board)).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+        const longLog = await companionBattleImage({ ...board, log: Array.from({ length: 10 }, (_, index) => `Battle event ${index}`) });
         expect(longLog.readUInt32BE(20)).toBeGreaterThanOrEqual(940);
     });
 

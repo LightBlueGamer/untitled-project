@@ -36,7 +36,7 @@ export async function companionList(player: Player, requestedPage: number) {
     const footer = `Page ${page + 1} of ${pages} · ${player.equippedCompanions.length}/${player.companionSlots} equipped`;
     return {
         content: cards.length ? footer : "You have no companions yet.",
-        embeds: [], files: companionCardsFiles(cards), attachments: [], components: [row],
+        embeds: [], files: await companionCardsFiles(cards), attachments: [], components: [row],
     };
 }
 
@@ -59,7 +59,7 @@ export async function companionView(playerId: string, id: string) {
         stats: stats ? `HP ${stats.HP} · DMG ${stats.DMG} · DEF ${stats.DEF} · SPD ${stats.SPD} · CRIT ${stats.CRIT}` : undefined,
         description: companion?.description ?? "Details unavailable for this retired companion.",
     };
-    return { content: "", embeds: [], files: companionCardsFiles([card]), components: [] };
+    return { content: "", embeds: [], files: await companionCardsFiles([card]), components: [] };
 }
 
 export async function handleCompanionListButton(interaction: ButtonInteraction): Promise<void> {

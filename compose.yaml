@@ -75,6 +75,7 @@ services:
     command: ["node", "dist/adminLogRunner.js", "api"]
     volumes:
       - application_logs:/var/log/prestigious
+      - companion_animation_cache:/var/cache/prestigious/companion-animations
       - type: bind
         source: ./public
         target: /app/public
@@ -105,6 +106,7 @@ services:
       DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI}
       DEVELOPER_ID: ${DEVELOPER_ID}
       NODE_ENV: development
+      COMPANION_ANIMATION_CACHE_DIR: /var/cache/prestigious/companion-animations
       DEVELOPERS: ${DEVELOPERS:-}
       ARTIST_ID: ${ARTIST_ID:-}
       PROFILE_ART_MODERATOR_IDS: ${PROFILE_ART_MODERATOR_IDS:-}
@@ -123,3 +125,4 @@ volumes:
   postgres_data:
   redis_data:
   application_logs:
+  companion_animation_cache:
