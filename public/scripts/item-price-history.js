@@ -15,9 +15,14 @@
   let showPrice = true;
   let showCirculation = true;
   let circulationAvailable = false;
+  let showProbability = true;
+  let probabilityAvailable = false;
+  let probabilitySupported = false;
+  let activeSeries = [];
 
   const money = value => `$${value.toLocaleString()}`;
   const count = value => BigInt(value).toLocaleString();
+  const percent = value => `${(value * 100).toLocaleString(undefined, { maximumSignificantDigits: 4 })}%`;
   const time = value => new Date(value).toLocaleString();
   const escape = value => String(value).replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -31,7 +36,9 @@
         || sample.price < 0 || typeof sample.gapBefore !== 'boolean'
         || (sample.circulation != null && (typeof sample.circulation !== 'string'
           || !/^\d+$/.test(sample.circulation) || !Number.isFinite(Number(sample.circulation))
-          || typeof sample.circulationEstimated !== 'boolean' || typeof sample.circulationGapBefore !== 'boolean')))) {
+          || typeof sample.circulationEstimated !== 'boolean' || typeof sample.circulationGapBefore !== 'boolean'))
+        || (sample.probability != null && (!Number.isFinite(sample.probability) || sample.probability < 0
+          || sample.probability > 1 || typeof sample.probabilityGapBefore !== 'boolean')))) {
       throw new Error('Invalid price history data.');
     }
     const samples = data.samples;
@@ -63,6 +70,10 @@
     const minCount = counts.reduce((min, value) => min === null || BigInt(value) < BigInt(min) ? value : min, null);
     const maxCount = counts.reduce((max, value) => max === null || BigInt(value) > BigInt(max) ? value : max, null);
     const countRange = counts.length ? Number(BigInt(maxCount) - BigInt(minCount)) : 0;
+    const probabilities = samples.filter(sample => sample.probability != null).map(sample => sample.probability);
+    const minProbability = Math.min(...probabilities), maxProbability = Math.max(...probabilities);
+    probabilitySupported = samples.some(sample => Object.hasOwn(sample, 'probability'));
+    probabilityAvailable = probabilities.length > 0;
     circulationAvailable = counts.length > 0;
     updateSeries();
     points = samples.map(sample => ({
@@ -71,10 +82,13 @@
       y: max === min ? 120 : 220 - (sample.price - min) / (max - min) * 200,
       countY: sample.circulation == null ? null : countRange
         ? 220 - Number(BigInt(sample.circulation) - BigInt(minCount)) / countRange * 200 : 140,
+      probabilityY: sample.probability == null ? null : minProbability === maxProbability ? 100
+        : 220 - (sample.probability - minProbability) / (maxProbability - minProbability) * 200,
     }));
     const path = linePath('price');
     const countPath = linePath('circulation');
-    chart.setAttribute('aria-label', `Bot sell value: ${money(min)} to ${money(max)} over ${samples.length} points${counts.length ? ', with circulation' : ''}. Use left and right arrows to explore, and up or down to switch trends.`);
+    const probabilityPath = linePath('probability');
+    chart.setAttribute('aria-label', `Bot sell value: ${money(min)} to ${money(max)} over ${samples.length} points${counts.length ? ', with circulation' : ''}${probabilities.length ? ' and probability' : ''}. Use left and right arrows to explore, and up or down to switch trends.`);
     const labels = max === min ? `<text class="price-label" x="90" y="124">${escape(money(min))}</text>`
       : `<text class="price-label" x="90" y="24">${escape(money(max))}</text>
          <text class="price-label" x="90" y="224">${escape(money(min))}</text>`;
@@ -82,11 +96,17 @@
       ? `<text class="circulation-label" x="670" y="144">${escape(count(minCount))}</text>`
       : `<text class="circulation-label" x="670" y="24">${escape(count(maxCount))}</text>
          <text class="circulation-label" x="670" y="224">${escape(count(minCount))}</text>`;
+    const probabilityLabels = !probabilities.length ? '' : minProbability === maxProbability
+      ? `<text class="probability-label" x="650" y="104">${escape(percent(minProbability))}</text>`
+      : `<text class="probability-label" x="650" y="24">${escape(percent(maxProbability))}</text>
+         <text class="probability-label" x="650" y="224">${escape(percent(minProbability))}</text>`;
     chart.innerHTML = `<rect width="760" height="240" fill="transparent"></rect>
-      <path class="price-grid" d="M 100 20 H 660 M 100 120 H 660 M 100 220 H 660"></path>${labels}${countLabels}
+      <path class="price-grid" d="M 100 20 H 660 M 100 120 H 660 M 100 220 H 660"></path>${labels}${countLabels}${probabilityLabels}
       <path class="circulation-line" d="${countPath}"></path>
+      <path class="probability-line" d="${probabilityPath}"></path>
       <path class="price-line" d="${path}"></path>
       <circle class="circulation-marker" r="8" visibility="hidden"></circle>
+      <circle class="probability-marker" r="7" visibility="hidden"></circle>
       <circle class="price-marker" r="6" visibility="hidden"></circle>`;
   }
 
@@ -104,8 +124,9 @@
       segment = [];
     };
     points.forEach(point => {
-      const y = series === 'price' ? point.y : point.countY;
-      if (point.gapBefore || (series === 'circulation' && point.circulationGapBefore) || y === null) flush();
+      const y = series === 'price' ? point.y : series === 'circulation' ? point.countY : point.probabilityY;
+      if (point.gapBefore || (series === 'circulation' && point.circulationGapBefore)
+        || (series === 'probability' && point.probabilityGapBefore) || y === null) flush();
       if (y !== null) segment.push({ x: point.x, y });
     });
     flush();
@@ -114,13 +135,21 @@
 
   function updateSeries() {
     const showCount = showCirculation && circulationAvailable;
-    visibleSeries = showPrice ? (showCount ? 'both' : 'price') : (showCount ? 'circulation' : 'none');
+    const showChance = showProbability && probabilityAvailable;
+    activeSeries = [showPrice && 'price', showCount && 'circulation', showChance && 'probability'].filter(Boolean);
+    visibleSeries = activeSeries.length === 0 ? 'none' : activeSeries.length === 1 ? activeSeries[0]
+      : !showChance ? 'both' : activeSeries.join(' ');
     chart.setAttribute('data-visible', visibleSeries);
+    chart.setAttribute('data-show-price', String(showPrice));
+    chart.setAttribute('data-show-circulation', String(showCount));
+    chart.setAttribute('data-show-probability', String(showChance));
     seriesControls.querySelectorAll('[data-price-series]').forEach(button => {
       const isCount = button.dataset.priceSeries === 'circulation';
-      button.disabled = isCount && !circulationAvailable;
-      button.title = button.disabled ? 'No circulation data in this range' : '';
-      button.setAttribute('aria-pressed', String(isCount ? showCount : showPrice));
+      const isChance = button.dataset.priceSeries === 'probability';
+      if (isChance) button.hidden = !probabilitySupported;
+      button.disabled = isCount ? !circulationAvailable : isChance && !probabilityAvailable;
+      button.title = button.disabled ? `No ${isCount ? 'circulation' : 'probability'} data in this range` : '';
+      button.setAttribute('aria-pressed', String(isCount ? showCount : isChance ? showChance : showPrice));
     });
   }
 
@@ -129,22 +158,30 @@
     highlightedSeries = series;
     const point = points[index];
     const values = [];
-    if (visibleSeries !== 'circulation') values.push(`Price ${money(point.price)}`);
-    if (visibleSeries !== 'price') values.push(`Circulation ${point.circulation == null ? 'unavailable' : count(point.circulation)}`);
-    const gap = point.gapBefore || (visibleSeries !== 'price' && point.circulationGapBefore);
+    if (activeSeries.includes('price')) values.push(`Price ${money(point.price)}`);
+    if (activeSeries.includes('circulation')) values.push(`Circulation ${point.circulation == null ? 'unavailable' : count(point.circulation)}`);
+    if (activeSeries.includes('probability')) values.push(`Probability ${point.probability == null ? 'unavailable' : percent(point.probability)}`);
+    const gap = point.gapBefore || (activeSeries.includes('circulation') && point.circulationGapBefore)
+      || (activeSeries.includes('probability') && point.probabilityGapBefore);
     tooltip.textContent = `${values.join(' · ')} · ${time(point.at)}${gap ? ' · Gap before this sample' : ''}`;
     tooltip.classList.remove('hidden');
-    chart.setAttribute('data-highlight', visibleSeries === 'both' ? 'both' : series);
+    chart.setAttribute('data-highlight', activeSeries.length > 1 ? 'both' : series);
     const priceMarker = chart.querySelector('.price-marker');
     const countMarker = chart.querySelector('.circulation-marker');
+    const probabilityMarker = chart.querySelector('.probability-marker');
     priceMarker.setAttribute('cx', point.x);
     priceMarker.setAttribute('cy', point.y);
-    priceMarker.setAttribute('visibility', visibleSeries !== 'circulation' ? 'visible' : 'hidden');
+    priceMarker.setAttribute('visibility', activeSeries.includes('price') ? 'visible' : 'hidden');
     if (point.countY !== null) {
       countMarker.setAttribute('cx', point.x);
       countMarker.setAttribute('cy', point.countY);
     }
-    countMarker.setAttribute('visibility', visibleSeries !== 'price' && point.countY !== null ? 'visible' : 'hidden');
+    countMarker.setAttribute('visibility', activeSeries.includes('circulation') && point.countY !== null ? 'visible' : 'hidden');
+    if (point.probabilityY !== null) {
+      probabilityMarker.setAttribute('cx', point.x);
+      probabilityMarker.setAttribute('cy', point.probabilityY);
+    }
+    probabilityMarker.setAttribute('visibility', activeSeries.includes('probability') && point.probabilityY !== null ? 'visible' : 'hidden');
   }
 
   function hidePoint() {
@@ -152,6 +189,7 @@
     chart.removeAttribute('data-highlight');
     chart.querySelector('.price-marker')?.setAttribute('visibility', 'hidden');
     chart.querySelector('.circulation-marker')?.setAttribute('visibility', 'hidden');
+    chart.querySelector('.probability-marker')?.setAttribute('visibility', 'hidden');
   }
 
   async function load(range) {
@@ -189,6 +227,7 @@
     if (!button || !seriesControls.contains(button) || button.disabled) return;
     if (button.dataset.priceSeries === 'price') showPrice = !showPrice;
     else if (button.dataset.priceSeries === 'circulation') showCirculation = !showCirculation;
+    else if (button.dataset.priceSeries === 'probability') showProbability = !showProbability;
     else return;
     selectedPoint = -1;
     hidePoint();
@@ -203,18 +242,20 @@
     const index = points.reduce((nearest, point, candidate) =>
       Math.abs(point.x - x) < Math.abs(points[nearest].x - x) ? candidate : nearest, 0);
     const point = points[index];
-    let series = visibleSeries === 'circulation' ? 'circulation' : 'price';
-    if (visibleSeries === 'both' && point.countY !== null) {
-      if (event.target.matches?.('.circulation-line')) series = 'circulation';
-      else if (!event.target.matches?.('.price-line') && Math.abs(y - point.countY) < Math.abs(y - point.y)) series = 'circulation';
-    }
+    const available = activeSeries.filter(series => series === 'price' || (series === 'circulation' ? point.countY : point.probabilityY) !== null);
+    const series = available.find(name => event.target.matches?.(`.${name}-line`))
+      ?? available.reduce((nearest, name) => {
+        const height = name === 'price' ? point.y : name === 'circulation' ? point.countY : point.probabilityY;
+        const nearestHeight = nearest === 'price' ? point.y : nearest === 'circulation' ? point.countY : point.probabilityY;
+        return Math.abs(y - height) < Math.abs(y - nearestHeight) ? name : nearest;
+      }, available[0] ?? activeSeries[0]);
     showPoint(index, series);
   });
   chart.addEventListener('pointerleave', hidePoint);
   chart.addEventListener('focus', () => {
     if (visibleSeries === 'none') return;
-    const series = visibleSeries === 'circulation' ? 'circulation' : 'price';
-    const index = points.findLastIndex(point => series === 'price' || point.countY !== null);
+    const series = activeSeries[0];
+    const index = points.findLastIndex(point => series === 'price' || (series === 'circulation' ? point.countY : point.probabilityY) !== null);
     if (index >= 0) showPoint(index, series);
   });
   chart.addEventListener('blur', hidePoint);
@@ -222,13 +263,14 @@
     if (!points.length || visibleSeries === 'none' || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     let series = highlightedSeries;
-    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && visibleSeries === 'both') {
-      series = series === 'price' ? 'circulation' : 'price';
-    } else if (visibleSeries !== 'both') {
-      series = visibleSeries;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      const direction = event.key === 'ArrowUp' ? 1 : -1;
+      series = activeSeries[(activeSeries.indexOf(series) + direction + activeSeries.length) % activeSeries.length];
+    } else if (!activeSeries.includes(series)) {
+      series = activeSeries[0];
     }
     const available = points.map((point, index) => ({ point, index }))
-      .filter(({ point }) => series === 'price' || point.countY !== null).map(({ index }) => index);
+      .filter(({ point }) => series === 'price' || (series === 'circulation' ? point.countY : point.probabilityY) !== null).map(({ index }) => index);
     if (!available.length) return;
     let index = available.reduce((nearest, candidate) =>
       Math.abs(candidate - selectedPoint) < Math.abs(nearest - selectedPoint) ? candidate : nearest);

@@ -158,6 +158,7 @@ describe("player skill persistence", () => {
         const direct = new Player("Direct", "1", {
             skills: ["experience_gain_1", "experience_multiplier_1", "steady_study", "deep_focus", "insightful_discovery"],
         });
+
         direct.addExperience(100);
         expect(direct.toJSON().totalExperience).toBe(205);
 
@@ -167,10 +168,21 @@ describe("player skill persistence", () => {
         expect(scavenging.addScavengeExperience(100).experienceAwarded).toBe(205);
     });
 
+    test("endless earnings ranks add together across regular XP and chat money", () => {
+        const player = new Player("Test", "1", {
+            skills: [...Array(100).fill("endless_knowledge"), ...Array(100).fill("growing_fortune")],
+        });
+        expect(player.addScavengeExperience(100).experienceAwarded).toBe(200);
+        expect(player.addConsumableExperience(100).experienceAwarded).toBe(200);
+        expect(player.assignRandomExperienceAndBalance(() => 0).balanceAwarded).toBe(100);
+        expect(player.getProfileBonuses().skills).toContainEqual(expect.objectContaining({ name: "Endless Knowledge (Rank 100)" }));
+        expect(player.getProfileBonuses().skills.filter(skill => skill.name.startsWith("Endless Knowledge"))).toHaveLength(1);
+    });
+
     test("prestige resets skills and points and removes their effects", () => {
         const player = new Player("Test", "1", {
             level: 10, experience: 20, balance: 100, prestige: 1, skillPoints: 5,
-            skills: ["experience_gain_1", "skill_mastery_1"],
+            skills: ["experience_gain_1", "skill_mastery_1", "endless_knowledge", "endless_knowledge", "growing_fortune", "nurturing_nest", "quick_scavenger"],
         });
 
         player.prestige();

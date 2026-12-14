@@ -5,7 +5,7 @@ vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() 
 vi.mock("../src/game/players/skillStorage.js", () => ({ unlockSkill: vi.fn() }));
 
 import Player from "../src/classes/Player.js";
-import { availableSkills, skillPrerequisiteKeys, skills } from "../src/resources/skills.js";
+import { availableSkills, getSkill, skillCost, skillPrerequisiteKeys, skills } from "../src/resources/skills.js";
 import { unlockSkill } from "../src/game/players/skillStorage.js";
 import command, { handleSkillButton, skillList } from "../src/bot/commands/skills.js";
 import buttonEvent from "../src/bot/events/buttonInteraction.js";
@@ -22,6 +22,17 @@ function button(customId: string, userId = "123") {
 }
 
 describe("skills command", () => {
+    test.each(["endless_knowledge", "growing_fortune", "nurturing_nest", "quick_scavenger"])(
+        "%s remains available after purchase and increases in cost",
+        key => {
+            const skill = getSkill(key)!;
+            const owned = [...skillPrerequisiteKeys(key), key, key];
+            expect(availableSkills([]).some(([candidate]) => candidate === key)).toBe(false);
+            expect(availableSkills(owned).some(([candidate]) => candidate === key)).toBe(true);
+            expect(skillCost(skill, [], key)).toBe(2);
+            expect(skillCost(skill, owned, key)).toBe(4);
+        },
+    );
     test("shows prerequisite-ready skills even when unaffordable, within Discord component limits", () => {
         const player = new Player("Test", "123", { skillPoints: 0, skills: [
             "experience_gain_1", "experience_gain_2", "extra_income", "extra_income_2", "skill_mastery_1",
@@ -54,7 +65,7 @@ describe("skills command", () => {
         expect(descriptions.join("\n")).toContain("Not enough points");
         expect(skillList(player, 999).embeds[0].data.footer?.text).toContain(`Page ${pages} of ${pages}`);
         const all = new Player("Test", "123", { skills: Object.keys(skills) });
-        expect(skillList(all, 0).embeds[0].data.description).toBe("No skills are currently available to unlock.");
+        expect(skillList(all, 0).embeds[0].data.description).toContain("Endless Knowledge** · Rank 1 · 3 skill points");
     });
 
     test("defers an ephemeral command and loads the player", async () => {
@@ -112,6 +123,24 @@ describe("skills command", () => {
         await handleSkillButton(cancel);
         expect(cancel.editReply).toHaveBeenCalledWith(expect.objectContaining({ content: "Unlock cancelled." }));
         expect(unlockSkill).not.toHaveBeenCalled();
+    });
+
+    test("repeatable confirmations include the displayed rank and next cost", async () => {
+        const player = new Player("Test", "123", { skills: ["deep_focus", "endless_knowledge", "endless_knowledge"], skillPoints: 4, prestige: 2 });
+        vi.spyOn(Player, "findById").mockResolvedValue(player);
+        const selection = button("skills:select:123:0:endless_knowledge:2");
+        await handleSkillButton(selection);
+        expect(JSON.stringify(vi.mocked(selection.editReply).mock.calls[0][0])).toContain("Current rank: **2**");
+        expect(JSON.stringify(vi.mocked(selection.editReply).mock.calls[0][0])).toContain("Cost: **4**");
+        expect(JSON.stringify(vi.mocked(selection.editReply).mock.calls[0][0])).toContain("skills:confirm:123:0:endless_knowledge:2:2");
+        vi.mocked(unlockSkill).mockResolvedValue({ status: "stale" });
+        const confirmation = button("skills:confirm:123:0:endless_knowledge:2:2");
+        await handleSkillButton(confirmation);
+        expect(unlockSkill).toHaveBeenCalledWith("123", "endless_knowledge", 2, 2);
+        expect(confirmation.editReply).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("skill rank changed") }));
+        const missingRank = button("skills:confirm:123:0:endless_knowledge:2");
+        await handleSkillButton(missingRank);
+        expect(missingRank.reply).toHaveBeenCalledOnce();
     });
 
     test("confirmation uses shared unlock and reports refreshed success and errors", async () => {

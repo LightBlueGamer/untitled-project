@@ -2,11 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import express from "express";
 import type { Server } from "node:http";
 
-const mocks = vi.hoisted(() => ({ user: null as { id: string } | null, buy: vi.fn(), buyResale: vi.fn(), get: vi.fn(), history: vi.fn(), alert: vi.fn(), read: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: null as { id: string } | null, buy: vi.fn(), buyResale: vi.fn(), get: vi.fn(), contributions: vi.fn(), history: vi.fn(), alert: vi.fn(), read: vi.fn() }));
 vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.user }));
 vi.mock("../src/game/economy/botShop.js", () => ({
     BotShopError: class BotShopError extends Error { constructor(message: string, public status = 400) { super(message); } },
-    buyBotShopItem: mocks.buy, buyResaleItem: mocks.buyResale, getBotShop: mocks.get, getBotShopHistory: mocks.history,
+    buyBotShopItem: mocks.buy, buyResaleItem: mocks.buyResale, getBotShop: mocks.get, getBotShopContributions: mocks.contributions, getBotShopHistory: mocks.history,
     botShopAlert: mocks.alert, readBotShopAlert: mocks.read,
 }));
 import router from "../src/api/routes/botShop.js";
@@ -23,7 +23,7 @@ beforeAll(async () => {
     url = `http://127.0.0.1:${address.port}/api/bot-shop`;
 });
 afterAll(async () => { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); });
-beforeEach(() => { mocks.user = { id: "owner" }; mocks.buy.mockReset(); mocks.buyResale.mockReset(); mocks.get.mockReset(); mocks.history.mockReset(); mocks.alert.mockReset(); mocks.read.mockReset(); });
+beforeEach(() => { mocks.user = { id: "owner" }; mocks.buy.mockReset(); mocks.buyResale.mockReset(); mocks.get.mockReset(); mocks.contributions.mockReset(); mocks.history.mockReset(); mocks.alert.mockReset(); mocks.read.mockReset(); });
 const post = (body: object, headers: Record<string, string> = { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" }) =>
     fetch(`${url}/buy`, { method: "POST", headers, body: JSON.stringify(body) });
 
@@ -55,6 +55,14 @@ describe("Bot Shop API", () => {
         const response = await fetch(url);
         expect(response.status).toBe(200);
         expect(response.headers.get("cache-control")).toBe("no-store");
+    });
+
+    test("exposes public contribution statistics", async () => {
+        mocks.contributions.mockResolvedValue({ totalQuantity: "3", categories: [], contributors: [] });
+        const response = await fetch(`${url}/contributions`);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ totalQuantity: "3", categories: [], contributors: [] });
+        expect(mocks.contributions).toHaveBeenCalledOnce();
     });
 
     test("requires login and JSON request header", async () => {

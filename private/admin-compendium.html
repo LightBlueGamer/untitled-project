@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin Compendium | Prestigious</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
+    <script src="/scripts/theme.js"></script>
+    <link rel="stylesheet" href="/styles/main.css">
+  </head>
+  <body>
+    <div class="wrap companion-wrap">
+      <header id="siteHeader"></header>
+      <main>
+        <div class="hero">
+          <div>
+            <div class="eyebrow">Private catalog tools</div>
+            <h1>Admin compendium</h1>
+            <p>Browse every companion and open one to edit its catalog details.</p>
+          </div>
+          <a class="btn secondary-btn" href="/developer">Back to developer</a>
+        </div>
+        <section class="panel" aria-labelledby="adminCompendiumTitle">
+          <div class="compendium-list-heading">
+            <div><h2 id="adminCompendiumTitle">Companion records</h2><p>Companions without an edit time are still using their original catalog data.</p></div>
+          </div>
+          <div class="toolbar">
+            <label for="companionCompendiumSearch">Search</label>
+            <input id="companionCompendiumSearch" class="search" type="search" placeholder="Search by name, key, or rarity">
+            <span id="adminCompendiumPageStatus" class="status" role="status" aria-live="polite">Loading companion records…</span>
+          </div>
+          <div class="table-wrap">
+            <table class="companion-table admin-compendium-table">
+              <thead><tr>
+                <th scope="col" data-sort="name"><button type="button" class="sort-button" data-sort="name">Companion <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
+                <th scope="col">Rarity</th>
+                <th scope="col" data-sort="updated"><button type="button" class="sort-button" data-sort="updated">Last update <span class="sort-arrow" aria-hidden="true">↕</span></button></th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+              </tr></thead>
+              <tbody id="companionCompendiumList"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+    <dialog id="companionCompendium" class="admin-compendium-dialog">
+      <div class="admin-compendium-heading">
+        <div><div class="eyebrow">Companion editor</div><h2 id="adminCompendiumEditorTitle">Edit companion</h2></div>
+        <button id="closeCompanionCompendium" class="icon-btn" type="button" aria-label="Close companion editor">×</button>
+      </div>
+      <form id="companionCompendiumForm" class="admin-compendium-form">
+        <p id="companionCompendiumStatus" class="status" role="status" aria-live="polite"></p>
+        <p id="companionCompendiumLastEdited" class="status admin-compendium-last-edited"></p>
+        <input id="adminCompanionKey" type="hidden">
+        <div class="admin-compendium-form-grid">
+          <label class="wide">Name<input id="adminCompanionName" required maxlength="80"></label>
+          <label>Rarity<select id="adminCompanionRarity" required></select></label>
+          <label>Base weight<input id="adminCompanionWeight" type="number" min="0.000001" step="any" required></label>
+          <label>Prey / predator type<select id="adminCompanionFoodChainType">
+            <option value="">Not set</option>
+            <option value="prey">Prey</option>
+            <option value="predator">Predator</option>
+          </select></label>
+          <fieldset class="wide admin-companion-elements">
+            <legend>Elemental types</legend>
+            <div id="adminCompanionElements"></div>
+          </fieldset>
+          <label class="wide">Lore<textarea id="adminCompanionLore" rows="4" maxlength="1500" required></textarea></label>
+          <label>Ability buff<select id="adminCompanionBonusType" required></select></label>
+          <label><span id="adminCompanionBonusValueLabel">Value</span><input id="adminCompanionBonusValue" type="number" step="any" required></label>
+          <label class="wide">Ability description<textarea id="adminCompanionAbilityDescription" rows="3" maxlength="500" required></textarea></label>
+        </div>
+        <fieldset>
+          <legend>Base stats</legend>
+          <div class="admin-companion-stats">
+            <label>HP<input data-stat="HP" type="number" min="1" step="1" required></label>
+            <label>DMG<input data-stat="DMG" type="number" min="0" step="1" required></label>
+            <label>DEF<input data-stat="DEF" type="number" min="0" step="1" required></label>
+            <label>SPD<input data-stat="SPD" type="number" min="0" step="1" required></label>
+            <label>CRIT<input data-stat="CRIT" type="number" min="0" step="1" required></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Images</legend>
+          <p>Upload a file or focus an image box and paste an image from the clipboard. Leave a field empty to keep the current image.</p>
+          <div class="admin-companion-images">
+            <label class="admin-companion-image-target" data-paste-image="default" tabindex="0">Default
+              <img id="adminCompanionDefaultPreview" alt="">
+              <span class="admin-companion-image-hint">Choose file or focus here and paste</span>
+              <input data-image="default" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+            </label>
+            <label class="admin-companion-image-target" data-paste-image="male" tabindex="0">Male
+              <img id="adminCompanionMalePreview" alt="">
+              <span class="admin-companion-image-hint">Choose file or focus here and paste</span>
+              <input data-image="male" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+            </label>
+            <label class="admin-companion-image-target" data-paste-image="pregnant" tabindex="0">Pregnant / female
+              <img id="adminCompanionPregnantPreview" alt="">
+              <span class="admin-companion-image-hint">Choose file or focus here and paste</span>
+              <input data-image="pregnant" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+            </label>
+          </div>
+          <div class="admin-companion-image-removals">
+            <label><input id="removeDefaultImage" type="checkbox"> Restore default artwork after saving</label>
+            <label><input id="removeMaleImage" type="checkbox"> Restore male artwork after saving</label>
+            <label><input id="removePregnantImage" type="checkbox"> Restore pregnant artwork after saving</label>
+          </div>
+        </fieldset>
+        <button id="saveCompanionDefinition" class="btn primary-btn" type="submit" disabled>Save companion</button>
+      </form>
+    </dialog>
+    <script src="/scripts/nav.js"></script>
+    <script src="/scripts/developerCompanions.js"></script>
+  </body>
+</html>

@@ -117,5 +117,75 @@ document.querySelector('#refreshBotShop').addEventListener('click', async event 
     status.textContent = `Could not restock Bot Shop. ${error.message}`;
   } finally { button.disabled = false; }
 });
+
+const betaTesterForm = document.querySelector('#betaTesterForm');
+const betaTesterList = document.querySelector('#betaTesterList');
+const betaTesterStatus = document.querySelector('#betaTesterStatus');
+
+async function loadBetaTesters() {
+  betaTesterStatus.textContent = 'Loading beta testers…';
+  try {
+    const response = await fetch('/api/developer/beta-testers', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    betaTesterList.replaceChildren(...data.testers.map(tester => {
+      const row = document.createElement('div');
+      row.className = 'developer-setting';
+      const text = document.createElement('span');
+      text.textContent = `${tester.userId}${tester.note ? ` · ${tester.note}` : ''}`;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn secondary-btn';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', async () => {
+        remove.disabled = true;
+        try {
+          const result = await fetch(`/api/developer/beta-testers/${encodeURIComponent(tester.userId)}`, {
+            method: 'DELETE', headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          });
+          if (!result.ok) {
+            const error = await result.json();
+            throw new Error(error.error || `Request failed (${result.status})`);
+          }
+          await loadBetaTesters();
+        } catch (error) {
+          betaTesterStatus.textContent = `Could not remove tester. ${error.message}`;
+          remove.disabled = false;
+        }
+      });
+      row.append(text, remove);
+      return row;
+    }));
+    betaTesterStatus.textContent = `${data.testers.length} beta tester${data.testers.length === 1 ? '' : 's'}.`;
+  } catch (error) {
+    betaTesterStatus.textContent = `Could not load beta testers. ${error.message}`;
+  }
+}
+
+betaTesterForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = betaTesterForm.querySelector('button');
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/developer/beta-testers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({
+        userId: document.querySelector('#betaTesterId').value,
+        note: document.querySelector('#betaTesterNote').value,
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    betaTesterForm.reset();
+    await loadBetaTesters();
+  } catch (error) {
+    betaTesterStatus.textContent = `Could not add tester. ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 refreshDiagnostics();
+void loadBetaTesters();
 window.setInterval(refreshDiagnostics, 5000);

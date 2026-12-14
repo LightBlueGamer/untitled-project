@@ -1,8 +1,14 @@
 import { readFileSync } from "node:fs";
 import { createCanvas, GifEncoder, Image, type SKRSContext2D } from "@napi-rs/canvas";
 import type Player from "../classes/Player.js";
+import type { ProfileBadges } from "../game/players/profileBadges.js";
 import { companionImage } from "../resources/companionImages.js";
 import { getCompanion, type CompanionGender } from "../resources/companions.js";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const artistBadgePath = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/Artist_Badge.png");
+const developerBadgePath = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/Developer_Badge.png");
 
 const colors = {
     background: "#100e18",
@@ -105,7 +111,8 @@ export interface ProfileCompanion {
     nickname?: string | null;
 }
 
-export function profileImage(player: Player, companions: readonly ProfileCompanion[] = [], artwork?: Buffer | null): Buffer {
+export function profileImage(player: Player, companions: readonly ProfileCompanion[] = [], artwork?: Buffer | null,
+    badges?: ProfileBadges): Buffer {
     const canvas = createCanvas(1100, 500);
     const ctx = canvas.getContext("2d");
     ctx.beginPath();
@@ -124,7 +131,42 @@ export function profileImage(player: Player, companions: readonly ProfileCompani
     ctx.lineWidth = 1;
     ctx.stroke();
     const adaptive = Boolean(artwork);
-    profileText(ctx, player.name, 56, 88, "bold 38px DejaVu Serif", colors.goldLight, 970, adaptive);
+    const badgeIcons = [
+        ...(badges?.developer ? [{ symbol: "", color: "#b989ed", image: developerBadgePath }] : []),
+        ...(badges?.artist ? [{ symbol: "", color: "#e783b4", image: artistBadgePath }] : []),
+        ...(badges?.moneyRank ? [{ symbol: `$${badges.moneyRank}`, color: ["#d8ad4c", "#aab4c3", "#b8794e"][badges.moneyRank - 1], image: undefined }] : []),
+        ...(badges?.xpRank ? [{ symbol: `★${badges.xpRank}`, color: ["#d8ad4c", "#aab4c3", "#b8794e"][badges.xpRank - 1], image: undefined }] : []),
+    ];
+    badgeIcons.forEach(({ symbol, color, image: imagePath }, index) => {
+        const x = 1026 - (badgeIcons.length - 1 - index) * 44;
+        ctx.beginPath();
+        ctx.arc(x, 88, 18, 0, Math.PI * 2);
+        ctx.fillStyle = colors.panel;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        if (imagePath) {
+            const image = new Image();
+            image.src = readFileSync(imagePath);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(x, 88, 18, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(image, x - 18, 70, 36, 36);
+            ctx.restore();
+            return;
+        }
+        ctx.fillStyle = color;
+        ctx.font = "bold 16px DejaVu Sans";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        const metrics = ctx.measureText(symbol);
+        ctx.fillText(symbol, x - (metrics.actualBoundingBoxRight - metrics.actualBoundingBoxLeft) / 2,
+            88 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
+    });
+    profileText(ctx, player.name, 56, 88, "bold 38px DejaVu Serif", colors.goldLight,
+        badgeIcons.length ? 926 - badgeIcons.length * 44 : 970, adaptive);
     profileText(ctx, `Prestige ${format(player.prestigeLevel)}  ·  Level ${format(player.level)}  ·  $${format(player.balance)}`,
         56, 128, "20px DejaVu Sans", colors.muted, 970, adaptive);
 

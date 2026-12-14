@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { loadSession } from "../../web/auth.js";
 import Player from "../../classes/Player.js";
-import { skills, skillPrerequisiteKeys } from "../../resources/skills.js";
+import { getSkill, skills, skillPrerequisiteKeys } from "../../resources/skills.js";
 import { unlockSkill } from "../../game/players/skillStorage.js";
 
 const router = Router();
@@ -13,6 +13,7 @@ const catalog = entries.map(([key, skill]) => {
         name: skill.name,
         description: skill.description,
         cost: skill.cost,
+        repeatable: Boolean(skill.repeatable),
         effect: skill.effect,
         prerequisite: prerequisites[0] ?? null,
         prerequisites,
@@ -50,11 +51,24 @@ router.get("/", async (_request, response) => {
         response.status(404).json({ error: "Player not found. Create a player by participating in Discord first." });
         return;
     }
-    response.json({ skills: catalog, unlocked: player.skills, skillPoints: player.skillPoints });
+    response.json({ skills: catalog, unlocked: player.skills, skillPoints: player.skillPoints, prestige: player.prestigeLevel });
 });
 
 router.post("/:key", async (request, response) => {
-    const result = await unlockSkill(response.locals.userId, request.params.key);
+    const skill = getSkill(request.params.key);
+    let result;
+    if (skill?.repeatable) {
+        const { rank, prestige } = request.query;
+        if (typeof rank !== "string" || !/^\d+$/.test(rank) ||
+            typeof prestige !== "string" || !/^\d+$/.test(prestige) ||
+            !Number.isSafeInteger(Number(rank)) || !Number.isSafeInteger(Number(prestige))) {
+            response.status(400).json({ error: "Expected rank and prestige are required" });
+            return;
+        }
+        result = await unlockSkill(response.locals.userId, request.params.key, Number(prestige), Number(rank));
+    } else {
+        result = await unlockSkill(response.locals.userId, request.params.key);
+    }
     if (result.status === "unlocked") {
         response.json({ unlocked: result.skills, skillPoints: result.skillPoints });
         return;

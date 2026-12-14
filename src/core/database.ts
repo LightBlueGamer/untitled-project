@@ -4,6 +4,7 @@ import "dotenv/config";
 import type { Data } from "../classes/Player.js";
 import { initializeCompanionStorage } from "../game/companions/companionStorage.js";
 import { initializeItemStorage } from "../game/items/itemStorage.js";
+import { initializeRecipeNotifications } from "../game/items/recipePins.js";
 import { initializeAuctionStorage } from "../game/economy/auctionStorage.js";
 import { initializeBotShop } from "../game/economy/botShop.js";
 import { initializeHouseLearns } from "../game/casino/houseLearnsStorage.js";
@@ -15,6 +16,9 @@ import { initializeTradeStorage } from "../game/economy/tradeStorage.js";
 import { initializeBaseStorage } from "../game/base/baseStorage.js";
 import { initializeRobStorage } from "../game/economy/robStorage.js";
 import { initializeAssetHighlightIndexes, initializeAssetHighlights } from "../game/players/assetHighlights.js";
+import { initializeNotifications } from "../game/players/notifications.js";
+import { initializeCompanionCatalog } from "../game/companions/companionCatalog.js";
+import { initializeBetaTesters } from "../game/players/betaTesters.js";
 
 const databaseUrl = process.env.POSTGRES_URL;
 const redisUrl = process.env.REDIS_URL;
@@ -137,6 +141,7 @@ export async function initDatabase(): Promise<void> {
             ON CONFLICT DO NOTHING
         `);
         await client.query("DELETE FROM debug_settings WHERE scope <> 'global'");
+        await initializeNotifications(client);
         await client.query("COMMIT");
     } catch (error) {
         await client.query("ROLLBACK");
@@ -145,10 +150,13 @@ export async function initDatabase(): Promise<void> {
         client.release();
     }
     await initializeAssetHighlights();
+    await initializeBetaTesters();
+    await initializeCompanionCatalog();
     await initializeCompanionStorage();
     await initializeCompanionBattles();
     await initializeCompanionDuels();
     await initializeItemStorage();
+    await initializeRecipeNotifications();
     await initializeAuctionStorage();
     await initializeCompanionInstances();
     await initializeBaseStorage();

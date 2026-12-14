@@ -5,6 +5,7 @@ interface SkillDefinition {
     prerequisites: readonly Skill[];
     effect: SkillEffect;
     cost: number;
+    repeatable?: { scaling: "additive" | "compound"; rate: number };
 }
 
 export interface AmountSkill extends SkillDefinition {
@@ -589,6 +590,35 @@ const selective_breeding: Skill = {
     operation: EffectOperation.Add, skill: amount => amount + 1,
 };
 
+const endless_knowledge: Skill = {
+    id: 53, name: "Endless Knowledge",
+    description: "Increases general XP gains by 1% per rank. Ranks add together.",
+    prerequisites: [deep_focus], cost: 2, effect: SkillEffect.Experience,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.01,
+    repeatable: { scaling: "additive", rate: 0.01 },
+};
+const growing_fortune: Skill = {
+    id: 54, name: "Growing Fortune",
+    description: "Increases regular message money rewards by 1% per rank. Ranks add together.",
+    prerequisites: [compound_interest], cost: 2, effect: SkillEffect.Balance,
+    operation: EffectOperation.Multiply, skill: amount => amount * 1.01,
+    repeatable: { scaling: "additive", rate: 0.01 },
+};
+const nurturing_nest: Skill = {
+    id: 55, name: "Nurturing Nest",
+    description: "Reduces incubation time for newly produced eggs by 1% per rank, compounding.",
+    prerequisites: [warm_nest], cost: 2, effect: SkillEffect.HatchDuration,
+    operation: EffectOperation.Multiply, skill: amount => amount * 0.99,
+    repeatable: { scaling: "compound", rate: 0.99 },
+};
+const quick_scavenger: Skill = {
+    id: 56, name: "Quick Scavenger",
+    description: "Reduces scavenging cooldown by 0.5% per rank, compounding.",
+    prerequisites: [scavenging_efficiency], cost: 2, effect: SkillEffect.ScavengeCooldown,
+    operation: EffectOperation.Multiply, skill: amount => amount * 0.995,
+    repeatable: { scaling: "compound", rate: 0.995 },
+};
+
 export function companionSkillMultiplier(keys: readonly string[], effect: SkillEffect.CompanionSpawn | SkillEffect.CompanionRarity): number {
     return keys.reduce((amount, key) => {
         const skill = getSkill(key);
@@ -643,6 +673,10 @@ export const skills = {
     egg_luck,
     warm_nest,
     selective_breeding,
+    endless_knowledge,
+    growing_fortune,
+    nurturing_nest,
+    quick_scavenger,
 };
 
 export function getSkill(key: string): Skill | undefined {
@@ -663,6 +697,28 @@ export function skillPrerequisiteKeys(key: string): string[] {
 
 export function availableSkills(unlocked: readonly string[]) {
     const owned = new Set(unlocked);
-    return Object.entries(skills).filter(([key]) =>
-        !owned.has(key) && skillPrerequisiteKeys(key).every(prerequisite => owned.has(prerequisite)));
+    return Object.entries(skills).filter(([key, skill]) =>
+        (!owned.has(key) || Boolean(skill.repeatable)) && skillPrerequisiteKeys(key).every(prerequisite => owned.has(prerequisite)));
+}
+
+export function skillRank(unlocked: readonly string[], key: string): number {
+    return unlocked.filter(candidate => candidate === key).length;
+}
+
+export function skillCost(skill: Skill, unlocked: readonly string[], key: string): number {
+    return skill.cost + (skill.repeatable ? skillRank(unlocked, key) : 0);
+}
+
+export function repeatableMultiplier(unlocked: readonly string[], effect: SkillEffect): number {
+    const ranks = new Map<string, number>();
+    for (const key of unlocked) {
+        const skill = getSkill(key);
+        if (skill?.repeatable && skill.effect === effect) ranks.set(key, (ranks.get(key) ?? 0) + 1);
+    }
+    let multiplier = 1;
+    for (const [key, rank] of ranks) {
+        const repeatable = getSkill(key)!.repeatable!;
+        multiplier *= repeatable.scaling === "additive" ? 1 + repeatable.rate * rank : repeatable.rate ** rank;
+    }
+    return multiplier;
 }

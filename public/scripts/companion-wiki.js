@@ -2,14 +2,13 @@ const wikiStatus = document.querySelector('#wikiStatus');
 const wikiDetails = document.querySelector('#wikiDetails');
 const wikiRetry = document.querySelector('#wikiRetry');
 let wikiKey = new URLSearchParams(location.search).get('key');
-let wikiGender = new URLSearchParams(location.search).get('gender') === 'M' ? 'M' : 'F';
 let wikiCompanion = null;
 let wikiRequest = 0;
 
 function updateWikiUrl() {
   const params = new URLSearchParams(location.search);
   params.set('key', wikiKey);
-  params.set('gender', wikiGender);
+  params.delete('gender');
   history.pushState(null, '', `?${params.toString()}`);
 }
 
@@ -17,9 +16,11 @@ function renderCompanionArtwork() {
   if (!wikiCompanion) return;
   const container = document.querySelector('#wikiImage');
   container.replaceChildren();
-  const entries = wikiGender === 'M'
-    ? [['Male', wikiCompanion.maleImageUrl]]
-    : [['Female', wikiCompanion.imageUrl], ['Pregnant female', wikiCompanion.pregnantImageUrl]];
+  const entries = [
+    ['Male', wikiCompanion.maleImageUrl],
+    ['Female', wikiCompanion.imageUrl],
+    ['Pregnant female', wikiCompanion.pregnantImageUrl],
+  ];
   for (const [label, url] of entries) {
     const figure = document.createElement('figure');
     const caption = document.createElement('figcaption');
@@ -94,10 +95,10 @@ async function loadCompanionWiki() {
     const rarities = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Eternal'];
     wikiDetails.className = `rarity-${rarities.includes(companion.rarity) ? companion.rarity.toLowerCase() : 'retired'}`;
     document.querySelector('#wikiName').textContent = companion.name;
-    document.querySelector('#wikiGender').value = wikiGender;
     renderCompanionArtwork();
     document.querySelector('#wikiRarity').textContent = companion.rarity;
-    document.querySelector('#wikiDescription').textContent = companion.description;
+    document.querySelector('#wikiLore').textContent = companion.lore;
+    document.querySelector('#wikiAbilityDescription').textContent = companion.abilityDescription;
     document.querySelector('#wikiCount').textContent = BigInt(companion.quantity).toLocaleString();
     document.querySelector('#wikiWeight').textContent = formatOdds(companion.weight);
     document.querySelector('#wikiChance').textContent = formatOneIn(companion.percentage);
@@ -152,15 +153,9 @@ document.querySelector('#wikiVariant').addEventListener('change', event => {
   updateWikiUrl();
   void loadCompanionWiki();
 });
-document.querySelector('#wikiGender').addEventListener('change', event => {
-  wikiGender = event.target.value;
-  updateWikiUrl();
-  renderCompanionArtwork();
-});
 window.addEventListener('popstate', () => {
   const params = new URLSearchParams(location.search);
   wikiKey = params.get('key');
-  wikiGender = params.get('gender') === 'M' ? 'M' : 'F';
   void loadCompanionWiki();
 });
 wikiRetry.addEventListener('click', loadCompanionWiki);

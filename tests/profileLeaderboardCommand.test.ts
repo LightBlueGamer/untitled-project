@@ -16,6 +16,7 @@ import buttonEvent from "../src/bot/events/buttonInteraction.js";
 beforeEach(() => {
     vi.stubEnv("WEBSITE_URL", "https://game.example/");
     vi.spyOn(profileCardArt, "getApprovedProfileArt").mockResolvedValue(null);
+    vi.spyOn(Player, "findAll").mockResolvedValue([]);
 });
 afterEach(() => {
     vi.restoreAllMocks();
@@ -29,6 +30,50 @@ function players(count: number): Player[] {
 }
 
 describe("image profile command", () => {
+    test("renders circular badges on the card and describes them in the attachment", async () => {
+        const player = new Player("Hero", "123", { balance: 100, experience: 45 });
+        vi.stubEnv("DEVELOPER_ID", "123");
+        vi.stubEnv("ARTIST_ID", "123");
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        vi.mocked(Player.findAll).mockResolvedValue([player]);
+        const ctx = Object.getPrototypeOf(createCanvas(1, 1).getContext("2d")) as SKRSContext2D;
+        const text = vi.spyOn(ctx, "fillText");
+        const drawImage = vi.spyOn(ctx, "drawImage");
+        const arcs = vi.spyOn(ctx, "arc");
+        const editReply = vi.fn();
+        await profile.execute({
+            user: { id: "123" }, client: {}, options: { getUser: () => null }, deferReply: vi.fn(), editReply,
+        } as unknown as ChatInputCommandInteraction);
+        expect(text.mock.calls.map(call => call[0])).toEqual(expect.arrayContaining(["$1", "★1"]));
+        expect(drawImage).toHaveBeenCalledWith(expect.anything(), expect.any(Number), 70, 36, 36);
+        expect(arcs.mock.calls.filter(call => call[2] === 18)).toHaveLength(6);
+        expect(text.mock.calls.find(call => call[0] === "Hero")?.[3]).toBeLessThan(800);
+        expect(editReply.mock.calls[0][0].files[0].description)
+            .toContain("Developer. Artist. Money rank #1. XP rank #1.");
+    });
+
+    test.each([1, 2, 3])("centers each badge symbol in the rendered card for rank %i", async rank => {
+        const image = await loadImage(profileImage(new Player("Hero", "123"), [], null,
+            { developer: true, artist: true, moneyRank: rank, xpRank: rank }));
+        const canvas = createCanvas(image.width, image.height);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        for (const centerX of [894, 938, 982, 1026]) {
+            const pixels = ctx.getImageData(centerX - 15, 73, 30, 30).data;
+            const points: [number, number][] = [];
+            for (let y = 0; y < 30; y++) {
+                for (let x = 0; x < 30; x++) {
+                    if ((x + 0.5 - 15) ** 2 + (y + 0.5 - 15) ** 2 > 15 ** 2) continue;
+                    if (pixels[(y * 30 + x) * 4] > 80) points.push([x + 0.5 - 15, y + 0.5 - 15]);
+                }
+            }
+            expect(points.length).toBeGreaterThan(0);
+            for (const axis of [0, 1] as const) {
+                const coordinates = points.map(point => point[axis]);
+                expect(Math.abs((Math.min(...coordinates) + Math.max(...coordinates)) / 2)).toBeLessThanOrEqual(1);
+            }
+        }
+    });
     test("renders an animated profile with a shimmer confined to the actual XP progress", async () => {
         const player = new Player("Adventurer", "123", { level: 1, experience: 45, prestige: 2, skillPoints: 3, balance: 1234 });
         const frames = vi.spyOn(GifEncoder.prototype, "addFrame");

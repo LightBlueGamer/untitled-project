@@ -1,9 +1,22 @@
 import { Router } from "express";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { companions, type CompanionGender } from "../../resources/companions.js";
 import { companionImage, companionImageUrl } from "../../resources/companionImages.js";
 import { getDiscordProfile } from "../../web/discordProfile.js";
 
 const router = Router();
+const artistBadge = resolve(dirname(fileURLToPath(import.meta.url)), "../../../src/resources/badges/Artist_Badge.png");
+const developerBadge = resolve(dirname(fileURLToPath(import.meta.url)), "../../../src/resources/badges/Developer_Badge.png");
+
+router.get("/artist-badge", (_request, response) => {
+    response.type("png").send(readFileSync(artistBadge));
+});
+
+router.get("/developer-badge", (_request, response) => {
+    response.type("png").send(readFileSync(developerBadge));
+});
 
 function artwork() {
     const seen = new Set<string>();

@@ -88,6 +88,29 @@ while you view that page and clear for the copies you viewed when you leave.
 Unviewed copies stay marked across reloads. New arrivals are checked every
 15 seconds while your profile is visible; **Refresh** checks the collection now.
 
+The notification bell beside your name opens a recent inbox, with a link to
+view all notifications and controls to mark them read. In profile Settings,
+choose Off, Inbox only, or Inbox and device for each notification type. Inbox
+notifications are enabled by default; device alerts are opt-in. Available
+updates cover shop restocks, auction bids, endings,
+outbids and separate 5-, 15- and 60-minute reminders for auctions you bid on,
+scavenging, base buildings and crops, bank income, hatched eggs, and pinned
+recipes. Recipe alerts track ingredients in your backpack (including the
+equipped backpack for upgrades), and can repeat after the recipe becomes
+unready and ready again. Timers do not notify for deadlines that passed before
+you enabled them. Auction reminders apply if you bid before their threshold;
+missed reminders are not sent after the auction ends.
+Bank alerts report the actual credited amount and distinguish older accrued
+income from income earned after notifications were enabled. Existing auction, shop, and
+companion alerts continue to work as before.
+
+Selecting Inbox and device in profile Settings prompts you to enable device
+notifications on that browser. You can also manage the device from Settings or
+the full inbox page. Web
+Push requires HTTPS and server configuration; on iPhone and iPad, add the inbox
+page to the Home Screen and open it there. Push messages contain only a generic
+alert, not inbox contents.
+
 The website's Compendium lets you search companions and items, compare variants,
 inspect circulation and approximate chances, and look up recipes. Use
 `/compendium` for the same lookups from Discord.
@@ -112,6 +135,22 @@ Skill paths improve:
 Skills may require earlier skills. Selecting one shows its effect and cost
 before you confirm the purchase. Drag and zoom the website tree to explore;
 its balance chart shows how many skills you have unlocked in each category.
+
+Four repeatable skills can be upgraded without a rank cap. Their first rank
+costs 2 skill points and each subsequent rank costs 1 more. They reset on
+prestige:
+
+| Skill | Prerequisite | Effect per rank |
+| --- | --- | --- |
+| Endless Knowledge | Deep Focus | +1% general XP; ranks add together. |
+| Growing Fortune | Compound Interest | +1% regular message money; ranks add together. |
+| Nurturing Nest | Warm Nest | Multiply incubation time for new eggs by 0.99. |
+| Quick Scavenger | Scavenging Efficiency | Multiply scavenging cooldown by 0.995. |
+
+Nurturing Nest and Quick Scavenger compound with each rank. Existing egg
+deadlines and scavenging cooldowns do not change. Incubation and cooldown times
+have a minimum of 1 millisecond; Quick Scavenger applies after the existing
+60-second minimum for other cooldown reductions.
 
 ### Prestige for lasting bonuses
 
@@ -140,7 +179,8 @@ From your collection, you can:
 
 - Equip companions for their listed bonuses.
 - Rename individual copies and inspect their traits.
-- Search and sort by combat stats.
+- Search and sort by combat stats. Individual cards show total Potential (out
+  of 155), and copies within a group can be sorted by that total.
 - Assign copies to a battle team or send them to base storage.
 - Trade or auction eligible copies without losing their traits or nickname.
 
@@ -270,11 +310,13 @@ trade, or deposit items to make room.
 - In profile Settings, protect individual items, categories, or rarities from
   both manual bot sales and auto-sell. These protections do not block player
   auctions; matching any selection is enough to protect an item.
-- Use `/sell` or the Items tab to sell items at their listed prices.
+- Use `/sell` or the Items tab to sell items at their listed prices. Selling a
+  tool to The Mall requires confirmation; equipped tools cannot be sold, and
+  tools are excluded from auto-sell and bulk sales.
 - After Experience Gain II, unlock Auto-Sell for one point and turn it on in your
   profile Settings. New scavenged items are sold to The Mall at their current
-  circulation-adjusted value; protected recipe ingredients are kept. Other item
-  sources are unaffected, and a full backpack still blocks scavenging.
+  circulation-adjusted value; protected recipe ingredients and tools are kept.
+  Other item sources are unaffected, and a full backpack still blocks scavenging.
   Prestige resets the setting until you unlock the skill and enable it again.
 
 Hatch Crystals are used on individual eggs in the Base tab, rather than through
@@ -394,13 +436,13 @@ player inventory on a selected egg in the Base tab.
 
 | Crystal rarity | Time removed | Upgrade ingredients |
 | --- | --- | --- |
-| Common | 1 hour | Find it; no crafting recipe. |
-| Uncommon | 2 hours | 2 Common crystals + 2 Moonleaf |
-| Rare | 4 hours | 2 Uncommon crystals + 2 Amber Shards |
-| Epic | 8 hours | 2 Rare crystals + 2 Silver Ore |
-| Legendary | 16 hours | 2 Epic crystals + 2 Sunstones |
-| Mythic | 32 hours | 2 Legendary crystals + 2 Echo Crystals |
-| Eternal | 64 hours | 2 Mythic crystals + 2 Worldglass |
+| Common | 5 minutes | Find it; no crafting recipe. |
+| Uncommon | 10 minutes | 2 Common crystals + 2 Moonleaf |
+| Rare | 20 minutes | 2 Uncommon crystals + 2 Amber Shards |
+| Epic | 40 minutes | 2 Rare crystals + 2 Silver Ore |
+| Legendary | 80 minutes | 2 Epic crystals + 2 Sunstones |
+| Mythic | 160 minutes | 2 Legendary crystals + 2 Echo Crystals |
+| Eternal | 320 minutes | 2 Mythic crystals + 2 Worldglass |
 
 Every tier can be scavenged; crafting is an alternative way to upgrade.
 One crystal is consumed per use, and excess time reduction is lost. An egg
@@ -479,15 +521,18 @@ Zero and one copy have the same value when the rest of the market is unchanged;
 sellable items are worth at least $1. Scavenging XP uses the current sell value.
 Enable detailed overview in Settings to see an item's base price on its detail
 page alongside the current price.
-Each item page also charts bot sell value and item circulation over the last hour, day, week,
+Each item page also charts bot sell value, item circulation, and baseline scavenging probability over the last hour, day, week,
 30 days, 365 days, or all recorded history. Values are sampled once per minute
 while the API is running, starting after deployment, and history is retained.
 Longer ranges show the latest sample per interval; gaps mark missing samples,
 and changes between samples may not appear. The chart uses separate scales for
-price and circulation. For older price history, the first recorded circulation
+each trend. Probability uses no player bonuses or tools. New samples include recent-drop scores;
+older probabilities use available circulation and the current item catalog and formula, without
+historical recent-drop scores, which were not recorded. Missing early item counts use their first
+recorded count, or zero when no count exists. For older price history, the first recorded circulation
 count is backfilled as an estimate; actual earlier counts are unknown. Select
 the legend labels to toggle each line, and hover over the chart to inspect the
-nearest sample. Backpacks have no circulation line.
+nearest sample. Backpacks have no circulation line, and non-scavengable items have no probability line.
 These are not auction prices.
 For example, with no items in other rarities, an item with one copy versus ten
 other copies of its rarity is worth 10% above its base value; reversing those
@@ -585,22 +630,60 @@ their recipients. Roles already earned are not removed when progress resets.
 
 ## Desktop administration status
 
-The SSH admin desktop app's **Status** page shows bot uptime, Discord connection,
+The native Rust SSH admin app's **Status** page shows bot uptime, Discord connection,
 server count, and unique human members deduplicated across servers (not just
 registered players). It lists every container in the connected Compose project,
 including the bot, API, PostgreSQL, Redis, and stopped services.
 
-CPU, RAM usage/limit, writable-layer disk size, mounted-directory disk usage, and
-cumulative disk read/write I/O refresh every 15 seconds while the page is visible.
+The desktop console uses a fixed dark navy theme, cyan accents, sidebar
+navigation, separate connection/workspace panels, and responsive status cards.
+It stays dark even when Windows uses a light theme.
+
+There is no desktop polling/update timer. Persistent SSH streams deliver Discord
+status changes through Redis Pub/Sub, log writes through filesystem events, and
+CPU, RAM usage/limit and cumulative disk read/write I/O through `docker stats`.
+Docker samples resource usage at its own cadence (typically about once a second);
+this is not zero-latency telemetry. Container lifecycle events refresh the service
+inventory. Writable-layer and mounted-directory disk measurements run on resource
+and lifecycle events, with overlapping scans coalesced. Uptime advances locally
+between heartbeat samples; a missing heartbeat makes bot status unavailable.
 Shared mounts are shown for each container using them and must not be summed.
 Images and Docker's own logs are excluded. Mount measurements require `du` inside
 running containers; unsupported or inaccessible metrics are explicitly unavailable.
 GPU usage is unavailable because Docker stats has no per-container GPU metric
 and the supplied Compose setup does not expose GPUs.
 
-Rebuild and restart the server services to enable the bot's uptime heartbeat,
-and update the desktop app. Use the same trusted SSH key/agent and host key as
-the database and log views. If a refresh fails, use **Refresh** to retry.
+Rebuild and restart the API and bot to install `adminStream.js` and enable status
+publication: `docker compose up -d --build api bot`. No public admin endpoint,
+additional port, or Docker socket mount is needed. Use the same trusted SSH
+key/agent and host key as the database and log views. Stream failures are shown
+explicitly; use **Reconnect streams**, **Reconnect logs**, or the Status reconnect
+button to retry. Streams continue across tabs and while the Windows app is hidden.
+
+Build the desktop app with a current stable Rust toolchain:
+
+```bash
+cargo run --manifest-path desktop/admin/Cargo.toml
+cargo test --manifest-path desktop/admin/Cargo.toml
+cargo build --release --manifest-path desktop/admin/Cargo.toml
+```
+
+Build on Windows with Rust's MSVC toolchain and Visual Studio C++ Build Tools.
+The standalone executable is `desktop/admin/target/release/prestigious-admin.exe`;
+OpenSSH must be on PATH. Electron and Node.js are no longer needed on the desktop.
+On Linux, install a C compiler, pkg-config, X11 and OpenGL development libraries;
+run within a graphical desktop. Linux window close exits rather than hiding to
+the Windows-only system tray. Windows closing hides to the tray; Open restores
+the window and Exit quits, with confirmation for unsaved edits.
+
+Database browsing, filtering, 50-row pagination, typed JSON tree editing and
+SQL NULL controls remain available. JSON numbers retain their exact text and
+duplicate JSONB keys are rejected. Saves require confirmation and reject
+concurrently changed rows. Database reads are explicitly requested, not silently
+refreshed while editing. Logs support local live filtering and paginated history;
+the native viewer retains the latest 10,000 received lines in memory, while full
+history remains on the server. Connection settings (not credentials) are saved
+locally; select **Disconnect / edit connection** before changing hosts.
 
 ## Website deployment
 
@@ -622,13 +705,39 @@ avatars and player profile links, and shuffles existing companion artwork
 (item artwork is not currently available). Set `DEVELOPERS` to a comma-separated
 list of Discord user IDs to grant additional developer-panel access;
 `DEVELOPER_ID` retains access and is the person credited as developer.
+Developer and artist badges and the top three current money and XP ranks appear
+as symbol badges on player profiles and Discord profile cards.
 Additional panel access does not grant the primary developer's casino-view
-privileges. These environment settings are passed to the API service and
-require recreating its container when changed.
+privileges. `DEVELOPER_ID` and `ARTIST_ID` are passed to both API and bot;
+recreate the affected containers when changing these environment settings.
+
+To enable Web Push, generate a persistent VAPID key pair with
+`npx web-push generate-vapid-keys` and set `WEB_PUSH_PUBLIC_KEY`,
+`WEB_PUSH_PRIVATE_KEY`, and `WEB_PUSH_SUBJECT` (a `mailto:` address or HTTPS
+URL) in the deployment environment. Keep the private key secret and retain the
+same key pair across restarts. Rebuild and restart the API service after adding
+the variables. The API processes timer events and queued push deliveries in the
+background; failed device deliveries are retried.
 
 The changelog is a single-file mount. If an editor replaces it rather than
 editing it in place, recreate the API container with the command above to see
 the new file; no image rebuild is needed.
+
+## Top.gg announcements
+
+Run `npm run announcement` to generate a JSON draft and Markdown preview for
+the latest released changelog entry. Review and edit the JSON in
+`announcements/`; changes to the Markdown preview do not change the payload.
+Then run `npm run announcement:publish` to publish that release's JSON draft.
+The command displays the version, title, and draft path and asks for
+confirmation; only `y` or `yes` publishes it.
+The command reads `TOP_GG_TOKEN` from the environment or the root `.env` file;
+use a Top.gg v1 project token and keep it secret. It will not publish an older
+draft if the latest release has no draft.
+
+Publishing creates a new public announcement. Top.gg allows one announcement
+every four hours. If a network error occurs, check Top.gg before retrying,
+because the request may have succeeded despite the error.
 
 ## Source layout
 

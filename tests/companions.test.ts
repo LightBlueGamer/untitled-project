@@ -77,6 +77,9 @@ describe("companion catalog", () => {
         for (const [key, companion] of Object.entries(companions)) {
             expect(getCompanion(key)).toBe(companion);
             expect(companion.description.length).toBeGreaterThan(0);
+            expect(companion.lore.length).toBeGreaterThan(0);
+            expect(companion.abilityDescription.length).toBeGreaterThan(0);
+            expect(companion.description).toBe(`${companion.lore} ${companion.abilityDescription}`);
             expect(Number.isFinite(companion.chanceWeight)).toBe(true);
             expect(companion.chanceWeight).toBeGreaterThan(0);
             for (const stat of Object.values(companion.stats)) {
@@ -129,17 +132,23 @@ describe("companion catalog", () => {
         for (const rarity of Object.values(Rarity)) {
             const group = weights.filter(({ key }) => companions[key].rarity === rarity);
             expect(group.reduce((sum, entry) => sum + entry.weight, 0)).toBeCloseTo(rarityWeights[rarity], 10);
-            for (const entry of group) expect(entry.weight).toBeCloseTo(group[0].weight, 10);
+            const first = group[0];
+            for (const entry of group) {
+                expect(entry.weight / first.weight).toBeCloseTo(
+                    companions[entry.key].chanceWeight / companions[first.key].chanceWeight, 10);
+            }
         }
         const moss = weights.find(entry => entry.key === "mossprout")!.weight;
         const coin = weights.find(entry => entry.key === "coinling")!.weight;
-        expect(moss / coin).toBeCloseTo(1);
+        expect(moss / coin).toBeCloseTo(companions.mossprout.chanceWeight / companions.coinling.chanceWeight);
         const total = weights.reduce((sum, entry) => sum + entry.weight, 0);
         const eternal = weights.filter(({ key }) => companions[key].rarity === Rarity.Eternal)
             .reduce((sum, entry) => sum + entry.weight, 0);
         expect(total / eternal).toBeCloseTo(100 / 0.23, 6);
-        for (const entry of weights.filter(({ key }) => companions[key].rarity === Rarity.Eternal)) {
-            expect(total / entry.weight).toBeCloseTo(10_000, 6);
+        const eternalWeight = weights.filter(({ key }) => companions[key].rarity === Rarity.Eternal);
+        for (const entry of eternalWeight) {
+            expect(entry.weight / eternalWeight[0].weight).toBeCloseTo(
+                companions[entry.key].chanceWeight / companions[eternalWeight[0].key].chanceWeight, 6);
         }
     });
 
@@ -162,7 +171,8 @@ describe("companion catalog", () => {
         const probability = (weights: typeof base, key: string) =>
             weights.find(entry => entry.key === key)!.weight / weights.reduce((sum, entry) => sum + entry.weight, 0);
         expect(probability(some, "mossprout")).toBeLessThan(probability(base, "mossprout"));
-        expect(probability(nine, "mossprout") / probability(nine, "coinling")).toBeCloseTo(1 / 1.36, 10);
+        expect(probability(nine, "mossprout") / probability(nine, "coinling"))
+            .toBeCloseTo((companions.mossprout.chanceWeight / 1.36) / companions.coinling.chanceWeight, 10);
         expect(probability(nine, "mossprout")).toBeLessThan(probability(base, "mossprout"));
         expect(probability(more, "mossprout")).toBeLessThan(probability(some, "mossprout"));
         expect(some.find(entry => entry.key === "coinling")!.weight)

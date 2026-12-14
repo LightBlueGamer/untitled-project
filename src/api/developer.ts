@@ -5,8 +5,105 @@ import { getPool } from "../core/database.js";
 import { emptyProfile, houseDebugEstimate, houseGameView, houseLearningTactics, type HouseGame, type PlayerProfile } from "../game/casino/houseLearnsGame.js";
 import { houseBotLive, houseBotPondering, houseBotThinking } from "../game/casino/houseLearnsStorage.js";
 import { contextualTactics, contextKey, showdownKey, type LearningStreet, type Observation } from "../game/casino/houseLearnsLearning.js";
+import {
+    companions, type Companion, type CompanionBonus, type CompanionElement,
+    type CompanionFoodChainType, type CompanionStats,
+} from "../resources/companions.js";
+import { Rarity } from "../resources/rarities.js";
+import { companionImageUrl } from "../resources/companionImages.js";
+import { getCompanionCatalogEditTimes, saveCompanionDefinition } from "../game/companions/companionCatalog.js";
+import { imageSize } from "image-size";
+import { addBetaTester, listBetaTesters, removeBetaTester } from "../game/players/betaTesters.js";
 
 const router = Router();
+
+const bonusTypes: readonly CompanionBonus["type"][] = [
+    "experienceMultiplier", "balanceMultiplier", "casinoPayoutMultiplier", "experienceFlat",
+    "balanceFlat", "skillPointsFlat", "rareEncounterWeightMultiplier",
+];
+const foodChainTypes: readonly CompanionFoodChainType[] = ["prey", "predator"];
+const companionElements: readonly CompanionElement[] = ["fire", "water", "earth", "plants", "electricity", "air"];
+
+function text(value: unknown, label: string, max: number): string {
+    if (typeof value !== "string" || !value.trim() || /[\p{Cc}\p{Cf}]/u.test(value) || Array.from(value).length > max) {
+        throw new Error(`${label} must be non-empty and no more than ${max} characters.`);
+    }
+    return value.trim();
+}
+
+function finiteNumber(value: unknown, label: string, min: number, max: number, integer = false): number {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
+        throw new Error(`${label} is invalid.`);
+    }
+    return value;
+}
+
+function parseCompanion(body: Record<string, unknown>): Companion {
+    const rawStats = body.stats;
+    if (!rawStats || typeof rawStats !== "object") throw new Error("Stats are required.");
+    const statsInput = rawStats as Record<string, unknown>;
+    const stats = Object.fromEntries(["HP", "DMG", "DEF", "SPD", "CRIT"].map(stat =>
+        [stat, finiteNumber(statsInput[stat], stat, 0, 1_000_000, true)])) as unknown as CompanionStats;
+    if (stats.HP < 1) throw new Error("HP must be at least 1.");
+    const rawBonus = body.bonus;
+    if (!rawBonus || typeof rawBonus !== "object") throw new Error("Ability buff is required.");
+    const bonusInput = rawBonus as Record<string, unknown>;
+    if (typeof bonusInput.type !== "string" || !bonusTypes.includes(bonusInput.type as CompanionBonus["type"])) {
+        throw new Error("Choose a valid ability buff.");
+    }
+    const type = bonusInput.type as CompanionBonus["type"];
+    const multiplier = type.endsWith("Multiplier");
+    const bonus = {
+        type,
+        ...(multiplier
+            ? { multiplier: finiteNumber(bonusInput.multiplier, "Multiplier", 0.01, 100) }
+            : { amount: finiteNumber(bonusInput.amount, "Amount", 0, 1_000_000, type === "skillPointsFlat") }),
+    } as CompanionBonus;
+    if (typeof body.rarity !== "string" || !Object.values(Rarity).includes(body.rarity as Rarity)) {
+        throw new Error("Choose a valid rarity.");
+    }
+    const lore = text(body.lore, "Lore", 1_500);
+    const abilityDescription = text(body.abilityDescription, "Ability description", 500);
+    const foodChainType = body.foodChainType;
+    if (foodChainType !== null && !foodChainTypes.includes(foodChainType as CompanionFoodChainType)) {
+        throw new Error("Choose a valid prey/predator type.");
+    }
+    const elements = body.elements;
+    if (!Array.isArray(elements) || !elements.every(element =>
+        typeof element === "string" && companionElements.includes(element as CompanionElement))
+        || new Set(elements).size !== elements.length) {
+        throw new Error("Choose one or more valid elemental types without duplicates, or leave the elements empty.");
+    }
+    return {
+        name: text(body.name, "Name", 80),
+        lore,
+        abilityDescription,
+        description: `${lore} ${abilityDescription}`,
+        stats,
+        bonus,
+        rarity: body.rarity as Rarity,
+        chanceWeight: finiteNumber(body.chanceWeight, "Base weight", 0.000001, 1_000_000),
+        foodChainType: foodChainType as CompanionFoodChainType | null,
+        elements: elements as CompanionElement[],
+    };
+}
+
+function parseImage(value: unknown, label: string): { data: Buffer; extension: string } | null | undefined {
+    if (value === undefined) return undefined;
+    if (value === null) return null;
+    if (typeof value !== "string") throw new Error(`${label} image is invalid.`);
+    const match = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+    if (!match || value.length > 7_000_000) throw new Error(`${label} image must be PNG, JPEG, WEBP or GIF and at most 5 MB.`);
+    const data = Buffer.from(match[2], "base64");
+    if (!data.length || data.length > 5 * 1024 * 1024) throw new Error(`${label} image must be at most 5 MB.`);
+    const dimensions = imageSize(data);
+    const extension = match[1] === "jpeg" ? "jpg" : match[1];
+    if (dimensions.type !== extension) throw new Error(`${label} image contents do not match its file type.`);
+    if (dimensions.width > 4096 || dimensions.height > 4096 || dimensions.width * dimensions.height > 16_000_000) {
+        throw new Error(`${label} image is too large.`);
+    }
+    return { data, extension };
+}
 
 /** Previews are simulations, so they are cached per match revision rather than recomputed on every poll. */
 const previews = new Map<string, ReturnType<typeof houseDebugEstimate>>();
@@ -162,6 +259,106 @@ router.post("/bot-shop/refresh", async (request, response) => {
     } catch (error) {
         console.error("Failed to refresh bot shop:", error);
         response.status(500).json({ error: "Could not refresh the bot shop." });
+    }
+});
+
+router.get("/beta-testers", async (_request, response) => {
+    try {
+        response.setHeader("Cache-Control", "no-store");
+        response.json({ testers: await listBetaTesters() });
+    } catch (error) {
+        console.error("Failed to load beta testers:", error);
+        response.status(500).json({ error: "Could not load beta testers." });
+    }
+});
+
+router.post("/beta-testers", async (request, response) => {
+    const userId = request.body?.userId;
+    const note = request.body?.note;
+    if (!request.is("application/json") || request.get("X-Requested-With") !== "XMLHttpRequest" ||
+        typeof userId !== "string" || !/^\d{15,20}$/.test(userId.trim()) ||
+        (note !== undefined && (typeof note !== "string" || Array.from(note).length > 120))) {
+        response.status(400).json({ error: "Enter a valid Discord user ID and an optional note of up to 120 characters." });
+        return;
+    }
+    try {
+        response.json({ tester: await addBetaTester(userId.trim(), typeof note === "string" ? note.trim() || null : null) });
+    } catch (error) {
+        console.error("Failed to add beta tester:", error);
+        response.status(500).json({ error: "Could not add beta tester." });
+    }
+});
+
+router.delete("/beta-testers/:userId", async (request, response) => {
+    if (request.get("X-Requested-With") !== "XMLHttpRequest" || !/^\d{15,20}$/.test(request.params.userId)) {
+        response.status(400).json({ error: "Invalid beta tester." });
+        return;
+    }
+    try {
+        if (!await removeBetaTester(request.params.userId)) {
+            response.status(404).json({ error: "Beta tester not found." });
+            return;
+        }
+        response.sendStatus(204);
+    } catch (error) {
+        console.error("Failed to remove beta tester:", error);
+        response.status(500).json({ error: "Could not remove beta tester." });
+    }
+});
+
+router.get("/companions", async (_request, response) => {
+    try {
+        const editTimes = await getCompanionCatalogEditTimes();
+        response.setHeader("Cache-Control", "no-store");
+        response.json({
+            rarities: Object.values(Rarity),
+            bonusTypes,
+            foodChainTypes,
+            elements: companionElements,
+            companions: Object.entries(companions).map(([key, companion]) => ({
+                key,
+                ...companion,
+                lastEditedAt: editTimes.get(key)?.toISOString() ?? null,
+                images: {
+                    default: companionImageUrl(key) ?? null,
+                    male: companionImageUrl(key, "M") ?? null,
+                    pregnant: companionImageUrl(key, "F", true) ?? null,
+                },
+            })),
+        });
+    } catch (error) {
+        console.error("Failed to load companion catalog:", error);
+        response.status(500).json({ error: "Could not load the companion catalog." });
+    }
+});
+
+router.put("/companions/:key", async (request, response) => {
+    const key = request.params.key;
+    if (!request.is("application/json") || request.get("X-Requested-With") !== "XMLHttpRequest" ||
+        !Object.hasOwn(companions, key) || !request.body || typeof request.body !== "object") {
+        response.status(400).json({ error: "Invalid companion request." });
+        return;
+    }
+    try {
+        const body = request.body as Record<string, unknown>;
+        const companion = parseCompanion(body);
+        const rawImages = body.images && typeof body.images === "object"
+            ? body.images as Record<string, unknown> : {};
+        const images = {
+            default: parseImage(rawImages.default, "Default"),
+            male: parseImage(rawImages.male, "Male"),
+            pregnant: parseImage(rawImages.pregnant, "Pregnant"),
+        };
+        const changes = Object.fromEntries(Object.entries(images).filter(([, image]) => image !== undefined));
+        const lastEditedAt = await saveCompanionDefinition(key, companion, changes);
+        response.json({ key, ...companion, lastEditedAt: lastEditedAt.toISOString(), images: {
+            default: companionImageUrl(key) ?? null,
+            male: companionImageUrl(key, "M") ?? null,
+            pregnant: companionImageUrl(key, "F", true) ?? null,
+        } });
+    } catch (error) {
+        console.error("Failed to update companion:", error);
+        response.status(400).json({ error: error instanceof Error ? error.message : "Could not update companion." });
     }
 });
 

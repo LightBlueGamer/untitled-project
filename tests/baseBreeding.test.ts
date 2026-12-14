@@ -13,10 +13,16 @@ test("breeding skills stack with permanent bonuses and cap egg chance", () => {
         skills: ["egg_luck", "warm_nest", "selective_breeding"],
         prestigeBreedingChance: 0.05, prestigeHatchDurationMultiplier: 0.9,
     });
+
     expect(bonuses.eggChance).toBeCloseTo(0.6);
     expect(bonuses.hatchDuration).toBeCloseTo(0.81);
     expect(bonuses.potentialRolls).toBe(1);
     expect(breedingBonuses({ skills: ["egg_luck"], prestigeBreedingChance: 1 }).eggChance).toBe(1);
+});
+
+test("nurturing nest compounds per rank with existing hatch bonuses", () => {
+    const bonuses = breedingBonuses({ skills: ["warm_nest", "nurturing_nest", "nurturing_nest"], prestigeHatchDurationMultiplier: 0.9 });
+    expect(bonuses.hatchDuration).toBeCloseTo(0.9 * 0.9 * 0.99 ** 2);
 });
 
 test("inherits three distinct stats and rolls the others within five of either parent", () => {

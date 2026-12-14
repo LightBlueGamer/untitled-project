@@ -6,6 +6,7 @@ import { getDiscordProfile } from '../../web/discordProfile.js'
 import { profileNameEvents } from '../../web/profileNameEvents.js'
 import { getVoteStatus } from '../../game/players/voteStorage.js'
 import { currentVoteStreak, voteMilestoneReward, voteMilestones, voteStreakRewards } from '../../resources/votes.js'
+import { getProfileBadges, profileRoleBadges } from '../../game/players/profileBadges.js'
 
 const router = Router()
 
@@ -86,7 +87,10 @@ router.put('/me/settings', async (request, response, next) => {
 router.get('/', async (_request, response) => {
     try {
         const players = await Player.findAll()
-        response.json(players.map((player) => player.toJSON()))
+        response.json(players.map((player) => ({
+            ...player.toJSON(),
+            badges: profileRoleBadges(player.id),
+        })))
     } catch (error) {
         console.error('Failed to fetch player data:', error)
         response.status(500).json({ error: 'Failed to fetch player data' })
@@ -102,11 +106,11 @@ router.get('/:id', async (request, response) => {
             return
         }
 
-        const [discord, votes] = await Promise.all([getDiscordProfile(player.id), voteProfile(player.id)])
+        const [discord, votes, badges] = await Promise.all([getDiscordProfile(player.id), voteProfile(player.id), getProfileBadges(player.id)])
         const profileBonuses = player.getProfileBonuses(votes?.boost?.multiplier)
         response.setHeader('Cache-Control', 'no-store')
         response.json({ ...player.toJSON(), requiredXP: player.xpForNextLevel(player.level),
-            profileBonuses: votes ? profileBonuses : { ...profileBonuses, messageRewards: null }, discord, votes })
+            profileBonuses: votes ? profileBonuses : { ...profileBonuses, messageRewards: null }, discord, votes, badges })
     } catch (error) {
         console.error('Failed to fetch player data:', error)
         response.status(500).json({ error: 'Failed to fetch player data' })

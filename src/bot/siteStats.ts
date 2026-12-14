@@ -1,6 +1,7 @@
 import type { Client, Guild } from "discord.js";
 import { getCache } from "../core/database.js";
 import { websiteDiscordStatsKey } from "../web/websiteStats.js";
+import { adminStatusChannel } from "../admin/adminStatus.js";
 
 export async function getHumanMemberIds(guild: Guild): Promise<Set<string>> {
     const members = await guild.members.fetch();
@@ -20,9 +21,9 @@ export async function publishWebsiteDiscordStats(
         for (const id of members) uniqueUsers.add(id);
     }
 
-    await getCache().set(websiteDiscordStatsKey, JSON.stringify({
+    await getCache().multi().set(websiteDiscordStatsKey, JSON.stringify({
         guildCount: client.guilds.cache.size,
         uniqueUsers: uniqueUsers.size,
         updatedAt: new Date().toISOString(),
-    }));
+    })).publish(adminStatusChannel, "members").exec();
 }

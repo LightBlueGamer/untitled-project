@@ -2,10 +2,13 @@ node_modules/
 dist/
 .vscode/
 package-lock.json
-!desktop/admin/package-lock.json
 .env
 /DEBUG-COMMANDS.md
 /LEVEL-XP.md
 /announcements/
 desktop/presence/build/
 desktop/admin/build/
+desktop/admin/target/
+paniataro companions.txt
+paniataro rules.txt
+all companions.txt

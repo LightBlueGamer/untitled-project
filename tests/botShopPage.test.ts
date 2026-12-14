@@ -13,6 +13,8 @@ class Element {
     addEventListener(event: string, handler: (event?: unknown) => void) { this.listeners[event] = handler; }
     setAttribute = vi.fn();
     focus = vi.fn();
+    showModal = vi.fn();
+    close = vi.fn();
     contains() { return false; }
 }
 
@@ -209,5 +211,39 @@ describe("Bot Shop page", () => {
         node("#mallTab").listeners.keydown({ key: "ArrowLeft", preventDefault: vi.fn() });
         expect(node("#botShopTab").focus).toHaveBeenCalled();
         expect(node("#botShopPanel").classList.toggle).toHaveBeenLastCalledWith("hidden", false);
+    });
+
+    test("opens contribution insights and renders its category and item tree", async () => {
+        const nodes: Record<string, Element> = {};
+        const node = (selector: string) => nodes[selector] ??= new Element();
+        const fetch = vi.fn(async (url: string) => ({ ok: true, json: async () => {
+            if (url === "/api/bot-shop/contributions") return {
+                totalQuantity: "12", categories: [{ name: "Material", quantity: "12", percentage: 100 }],
+                contributors: [{
+                    playerId: "owner", name: "Ada", quantity: "9", percentage: 75,
+                    categories: [{
+                        name: "Material", quantity: "9", percentage: 75,
+                        items: [{ key: "iron_ore", name: "Iron Ore", quantity: "9", percentage: 100 }],
+                    }],
+                }],
+            };
+            if (url === "/api/bot-shop") return { generation: "1", nextRefreshAt: "2030-01-01T00:00:00Z", items: [], resaleItems: [] };
+            return { auctions: [], hasMore: false };
+        } }));
+        const context = createContext({
+            document: { querySelector: node, activeElement: null },
+            window: { setInterval: vi.fn(), addEventListener: vi.fn() },
+            location: { hash: "#mall" }, authReady: Promise.resolve({ user: null }), fetch, encodeURIComponent, BigInt,
+        });
+        runInContext(readFileSync("public/scripts/store.js", "utf8"), context);
+        node("#mallContributionsButton").listeners.click();
+        await vi.waitFor(() => expect(node("#mallContributionsStatus").textContent).toBe(""));
+        expect(node("#mallContributionsDialog").showModal).toHaveBeenCalledOnce();
+        expect(node("#mallContributionsContent").innerHTML).toContain("Tracked contributions");
+        expect(node("#mallContributionsContent").innerHTML).toContain("Ada");
+        expect(node("#mallContributionsContent").innerHTML).toContain("75% of category");
+        expect(node("#mallContributionsContent").innerHTML).toContain("Iron Ore");
+        node("#mallContributionsClose").listeners.click();
+        expect(node("#mallContributionsDialog").close).toHaveBeenCalledOnce();
     });
 });

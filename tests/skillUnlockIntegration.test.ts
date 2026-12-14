@@ -46,4 +46,24 @@ describe.skipIf(!databaseUrl)("skill unlocks on PostgreSQL", () => {
         expect((await unlockSkill(id, "experience_gain_2", 1)).status).toBe("unlocked");
         expect((await Player.findById(id))?.skillPoints).toBe(2);
     });
+
+    test("repeatable ranks charge increasing costs and reject stale or concurrent confirmations", async () => {
+        await db.pool.query("UPDATE players SET data = $2::jsonb WHERE id = $1", [
+            id, JSON.stringify({ name: id, skills: [], skillPoints: 10, prestige: 2 }),
+        ]);
+        expect((await unlockSkill(id, "endless_knowledge", 2, 0)).status).toBe("prerequisites");
+        await db.pool.query("UPDATE players SET data = jsonb_set(data, '{skills}', '[\"deep_focus\"]'::jsonb) WHERE id = $1", [id]);
+        expect((await unlockSkill(id, "endless_knowledge", 1, 0)).status).toBe("stale");
+        const results = await Promise.all([
+            unlockSkill(id, "endless_knowledge", 2, 0),
+            unlockSkill(id, "endless_knowledge", 2, 0),
+        ]);
+        expect(results.map(result => result.status).sort()).toEqual(["stale", "unlocked"]);
+        expect((await unlockSkill(id, "endless_knowledge", 2, 1)).status).toBe("unlocked");
+        expect((await Player.findById(id))?.toJSON()).toMatchObject({
+            skills: ["deep_focus", "endless_knowledge", "endless_knowledge"], skillPoints: 5,
+        });
+        expect((await unlockSkill(id, "endless_knowledge", 2, 2)).status).toBe("unlocked");
+        expect((await unlockSkill(id, "endless_knowledge", 2, 3)).status).toBe("insufficient-points");
+    });
 });

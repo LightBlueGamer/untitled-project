@@ -222,7 +222,11 @@ export function createAdditionalCompanions(): Record<string, Companion> {
             const { bonus, text } = specialtyBonus(specialty, level);
             result[key] = {
                 name,
+                lore: story,
+                abilityDescription: text,
                 description: `${story} ${text}`,
+                foodChainType: null,
+                elements: [],
                 rarity,
                 chanceWeight: 100 - index * 2,
                 stats: {

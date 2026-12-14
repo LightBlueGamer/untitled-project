@@ -1,7 +1,8 @@
 import type { PoolClient } from "pg";
 import { recordAssetAcquisition } from "../players/assetHighlights.js";
+import { createEventNotification } from "../players/notifications.js";
 import type { Data } from "../../classes/Player.js";
-import { EffectOperation, getSkill, SkillEffect } from "../../resources/skills.js";
+import { EffectOperation, getSkill, repeatableMultiplier, SkillEffect } from "../../resources/skills.js";
 import {
     companionIdentity, companionMaleChance, companionVariants, getCompanion,
     type CompanionStats, type CompanionVariant,
@@ -22,11 +23,12 @@ export function breedingBonuses(data: Partial<Data>) {
     let potentialRolls = 0;
     for (const key of new Set(data.skills ?? [])) {
         const skill = getSkill(key);
-        if (!skill || skill.operation === EffectOperation.Message) continue;
+        if (!skill || skill.repeatable || skill.operation === EffectOperation.Message) continue;
         if (skill.effect === SkillEffect.BreedingChance) eggChance = skill.skill(eggChance);
         if (skill.effect === SkillEffect.HatchDuration) hatchDuration = skill.skill(hatchDuration);
         if (skill.effect === SkillEffect.BreedingPotential) potentialRolls = skill.skill(potentialRolls);
     }
+    hatchDuration *= repeatableMultiplier(data.skills ?? [], SkillEffect.HatchDuration);
     return { eggChance: Math.min(1, eggChance), hatchDuration, potentialRolls };
 }
 
@@ -113,6 +115,8 @@ export async function processBreeding(client: PoolClient, user: string, now: num
                 [hatch.key, user, hatch.gender, hatch.hp, hatch.dmg, hatch.def, hatch.spd, hatch.crit, hatch.father_id, hatch.mother_id],
             );
             await recordAssetAcquisition(client, "companion", hatch.key, user);
+            await createEventNotification(client, user, "egg_hatched", "An egg hatched",
+                `Your ${getCompanion(hatch.key)?.name ?? hatch.key} egg hatched in your base.`, "/profile?tab=base");
             await client.query("DELETE FROM base_eggs WHERE id::text=$1 AND player_id=$2", [hatch.id, user]);
             eggs.splice(eggs.indexOf(hatch), 1);
             count++;

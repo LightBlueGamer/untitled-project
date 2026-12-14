@@ -2,8 +2,8 @@ import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
-import { createAnnouncement, writeAnnouncementDraft, writeAnnouncementPreview } from "../src/scripts/announcement.js";
+import { expect, test, vi } from "vitest";
+import { createAnnouncement, publishLatestAnnouncement, writeAnnouncementDraft, writeAnnouncementPreview } from "../src/scripts/announcement.js";
 
 const release = `# Changelog
 
@@ -168,6 +168,71 @@ test("rejects invalid existing announcements and supports Top.gg's default categ
         const path = await writeAnnouncementPreview(input);
         expect(await readFile(path, "utf8")).toBe("# A title\n\nA valid body.\n");
     } finally {
+        await rm(directory, { recursive: true, force: true });
+    }
+});
+
+test("publishes the latest released version's reviewed JSON with the project token", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "topgg-publish-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 201 }));
+    try {
+        const latest = { title: "Reviewed title", content: "Reviewed release notes.", category: "event" };
+        await writeFile(join(directory, "topgg-1.0.0.json"), JSON.stringify({ title: "Older release", content: "Older release notes." }));
+        await writeFile(join(directory, "topgg-1.1.0.json"), JSON.stringify(latest));
+        const confirm = vi.fn().mockResolvedValue(true);
+        const result = await publishLatestAnnouncement(release, directory, "test-token", confirm);
+        expect(result.version).toBe("1.1.0");
+        expect(result.title).toBe(latest.title);
+        expect(result.published).toBe(true);
+        expect(confirm).toHaveBeenCalledWith({ version: "1.1.0", path: join(directory, "topgg-1.1.0.json"), title: latest.title });
+        expect(fetchMock).toHaveBeenCalledOnce();
+        expect(fetchMock).toHaveBeenCalledWith("https://top.gg/api/v1/projects/@me/announcements", {
+            method: "POST",
+            headers: { Authorization: "Bearer test-token", "Content-Type": "application/json" },
+            body: JSON.stringify(latest),
+            redirect: "error",
+        });
+    } finally {
+        fetchMock.mockRestore();
+        await rm(directory, { recursive: true, force: true });
+    }
+});
+
+test("refuses to publish without a token or valid latest draft and surfaces API errors", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "topgg-publish-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response("Cooldown", { status: 429, headers: { "Retry-After": "120" } }),
+    );
+    const confirm = vi.fn().mockResolvedValue(true);
+    try {
+        await expect(publishLatestAnnouncement(release, directory, undefined, confirm)).rejects.toThrow("Set TOP_GG_TOKEN");
+        await writeFile(join(directory, "topgg-1.0.0.json"), JSON.stringify({ title: "Older release", content: "Older release notes." }));
+        await expect(publishLatestAnnouncement(release, directory, "test-token", confirm)).rejects.toThrow("No draft for release 1.1.0");
+        await writeFile(join(directory, "topgg-1.1.0.json"), JSON.stringify({ title: "x", content: "Invalid." }));
+        await expect(publishLatestAnnouncement(release, directory, "test-token", confirm)).rejects.toThrow("Invalid announcement");
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(confirm).not.toHaveBeenCalled();
+        await writeFile(join(directory, "topgg-1.1.0.json"), JSON.stringify({ title: "Valid title", content: "Valid release notes." }));
+        await expect(publishLatestAnnouncement(release, directory, "test-token", confirm)).rejects.toThrow("HTTP 429 (Retry-After: 120 seconds): Cooldown");
+        expect(fetchMock).toHaveBeenCalledOnce();
+    } finally {
+        fetchMock.mockRestore();
+        await rm(directory, { recursive: true, force: true });
+    }
+});
+
+test("does not send an announcement when confirmation is declined", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "topgg-publish-"));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+        await writeFile(join(directory, "topgg-1.1.0.json"), JSON.stringify({ title: "Valid title", content: "Valid release notes." }));
+        const confirm = vi.fn().mockResolvedValue(false);
+        const result = await publishLatestAnnouncement(release, directory, "test-token", confirm);
+        expect(confirm).toHaveBeenCalledWith({ version: "1.1.0", path: join(directory, "topgg-1.1.0.json"), title: "Valid title" });
+        expect(result.published).toBe(false);
+        expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+        fetchMock.mockRestore();
         await rm(directory, { recursive: true, force: true });
     }
 });

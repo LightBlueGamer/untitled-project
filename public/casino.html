@@ -22,7 +22,7 @@
             <strong id="casinoBalance">…</strong>
             <span class="balance-label">House-game payout boost</span>
             <strong id="casinoPayoutBonus">…</strong>
-            <span id="casinoBonusNote" class="muted-note">Plinko, Blackjack, Pass the Bills and solo poker</span>
+            <span id="casinoBonusNote" class="muted-note">Plinko, Blackjack, Pass the Bills and solo poker; Paniataro uses its own prize multiplier</span>
             <button id="soundToggle" class="nav-link" type="button" aria-pressed="true">🔊 Sound on</button>
           </div>
         </div>
@@ -37,6 +37,11 @@
             <span class="game-icon">♠</span>
             <span class="game-name">Blackjack</span>
             <span class="game-desc">Beat the dealer to 21. Blackjack pays 3:2.</span>
+          </button>
+          <button class="game-card" type="button" role="tab" data-game="painiataro" data-beta-only aria-selected="false">
+            <span class="game-icon">🃏</span>
+            <span class="game-name">Paniataro</span>
+            <span class="game-desc">Build poker hands, beat rising quotas and cash out at checkpoints.</span>
           </button>
           <button class="game-card" type="button" role="tab" data-game="bills" aria-selected="false">
             <span class="game-icon">🎲</span>
@@ -210,6 +215,147 @@
           </div>
         </div>
 
+        <div id="game-painiataro" class="panel game-panel hidden" data-beta-only role="tabpanel">
+          <details class="rules">
+            <summary>How to play</summary>
+            <ul>
+              <li>Bet at least $20, receive 8 cards and use up to 3 scored hands and 3 discards to reach the round quota. Discards replace selected cards without consuming a scored hand.</li>
+              <li>Select 1–5 cards and play the single highest poker hand they make. Card values are A 11, 2–10 as shown, J 10, Q 11 and K 12. In A-2-3-4-5 straights, the Ace is worth 1; A-K-Q-J-10 is worth the normal values.</li>
+              <li>Your score is added to the round total, then played cards are replaced. Clear the quota to advance; checkpoints arrive after rounds 3, 6, 9 and every third round afterward.</li>
+              <li>At each checkpoint, cash out the bet multiplied by the current prize multiplier, or continue. Failing to reach a quota loses the entire bet.</li>
+              <li>Every third round is a boss round: the quota is 20% higher and you choose 1 of 2 random boss rules. Defeating an easy, medium, or hard boss adds 0.05×, 0.10×, or 0.15× respectively to the prize multiplier.</li>
+              <li>At each checkpoint, choose one of three power cards before continuing. Prices are a percentage of the current pot, rounded up, and reduce your cash-out for the rest of the run. With five cards, replace one without a refund or skip the shop.</li>
+              <li>From Round 30 onward, skin one companion per run for 50% of your current cash-out pot, rounded up. Its card leaves your power set, while the pelt keeps a copy of its bonus.</li>
+              <li>Flip a power card to read its ability and activate it if needed. Cards that add playing cards add them to your deck for the rest of the run, even if replaced.</li>
+              <li>Paniataro uses the prize multiplier shown in the table, not the house-game payout boost.</li>
+            </ul>
+          </details>
+          <div class="painiataro-table">
+            <div class="painiataro-header">
+              <div class="painiataro-main-info">
+                <div class="painiataro-stats" aria-live="polite">
+                  <div><span class="eyebrow">Round</span><strong id="painiataroRound">—</strong></div>
+                  <div><span class="eyebrow">Quota</span><strong id="painiataroQuota">—</strong></div>
+                  <div><span class="eyebrow">Round score</span><strong id="painiataroRoundScore">—</strong></div>
+                  <div><span class="eyebrow">Hands left</span><strong id="painiataroHands">—</strong></div>
+                  <div><span class="eyebrow">Discards left</span><strong id="painiataroDiscards">—</strong></div>
+                  <div><span class="eyebrow">Return</span><strong id="painiataroMultiplier">—</strong></div>
+                </div>
+                <div class="painiataro-progress"><span id="painiataroProgress"></span></div>
+              </div>
+              <section id="painiataroPowerArea" class="painiataro-power-area hidden" aria-label="Power card slots">
+                <span class="eyebrow">Power cards</span>
+                <div id="painiataroPowers" class="painiataro-powers"></div>
+                <div id="painiataroPelts" class="painiataro-pelts hidden"></div>
+                <button id="painiataroSkinPlay" class="painiataro-skin-trigger hidden" type="button">Skin a companion</button>
+              </section>
+            </div>
+            <div id="painiataroBoss" class="painiataro-boss hidden" aria-live="polite">
+              <span id="painiataroBossReward" class="eyebrow"></span>
+              <strong id="painiataroBossName"></strong>
+              <span id="painiataroBossDescription"></span>
+            </div>
+            <div id="painiataroPlayArea" class="hidden">
+              <div class="painiataro-deck-note">
+                <span id="painiataroDeck">52-card deck</span>
+                <div id="painiataroSort" class="painiataro-sort" role="group" aria-label="Sort hand">
+                  <button id="painiataroSortValue" type="button" data-painiataro-sort="value" aria-pressed="true">Value</button>
+                  <button id="painiataroSortSuit" type="button" data-painiataro-sort="suit" aria-pressed="false">Suit</button>
+                </div>
+              </div>
+              <div id="painiataroHand" class="painiataro-hand" aria-label="Your hand"></div>
+              <div id="painiataroSelection" class="painiataro-hand-preview" aria-live="polite">Select 1–5 cards</div>
+              <div id="painiataroLast" class="painiataro-last hidden" aria-live="polite"></div>
+              <button id="painiataroDeckButton" class="painiataro-deck-button" type="button" aria-label="View full card deck">
+                <span aria-hidden="true">▰</span>
+                <small>Deck</small>
+              </button>
+              <div id="painiataroDeckViewer" class="painiataro-deck-viewer hidden" role="dialog" aria-modal="true" aria-labelledby="painiataroDeckTitle">
+                <div class="painiataro-deck-viewer-header">
+                  <h3 id="painiataroDeckTitle">Your deck</h3>
+                  <button id="painiataroDeckClose" class="nav-link" type="button">Close</button>
+                </div>
+                <p>Sorted by suit, then highest value first.</p>
+                <div id="painiataroDeckCards" class="painiataro-deck-cards"></div>
+              </div>
+            </div>
+            <div id="painiataroCheckpoint" class="painiataro-overlay hidden">
+              <span class="eyebrow">Checkpoint reached</span>
+              <h3>Bank the run or risk it all?</h3>
+              <p id="painiataroCashoutValue"></p>
+              <p id="painiataroCheckpointQuota"></p>
+              <div id="painiataroShop">
+                <p>Choose a power card to buy before continuing. Its cost is deducted from your cash-out balance.</p>
+                <div id="painiataroOffers" class="painiataro-offers"></div>
+                <div id="painiataroReplaceLabel" class="painiataro-replace-picker hidden">
+                  <p id="painiataroReplaceDescription"></p>
+                  <div id="painiataroReplaceCards" class="painiataro-replace-cards"></div>
+                  <input id="painiataroReplaceSlot" type="hidden" value="0">
+                </div>
+                <button id="painiataroSkipShop" class="nav-link hidden" type="button">Skip purchase</button>
+              </div>
+              <button id="painiataroSkinCheckpoint" class="painiataro-skin-trigger hidden" type="button">Skin a companion</button>
+              <p id="painiataroShopMessage" role="status"></p>
+              <div class="bet-shortcuts">
+                <button id="painiataroCashOut" class="btn" type="button">Cash out</button>
+                <button id="painiataroContinue" class="btn" type="button">Continue</button>
+                <button id="painiataroQuitCheckpoint" class="nav-link" type="button">Quit and forfeit</button>
+              </div>
+            </div>
+            <div id="painiataroRoundCleared" class="painiataro-overlay hidden">
+              <span class="eyebrow">Quota cleared</span>
+              <h3>You beat the quota!</h3>
+              <p id="painiataroNextQuota"></p>
+              <button id="painiataroSkinCleared" class="painiataro-skin-trigger hidden" type="button">Skin a companion</button>
+              <button id="painiataroNextRound" class="btn" type="button">Continue</button>
+            </div>
+            <div id="painiataroBossChoice" class="painiataro-overlay hidden">
+              <span class="eyebrow">Boss round</span>
+              <h3>Choose your opponent</h3>
+              <p>The selected boss raises this round's quota by 20% and awards a difficulty-based prize bonus.</p>
+              <div id="painiataroBossOptions" class="painiataro-boss-options"></div>
+              <button id="painiataroSkinBoss" class="painiataro-skin-trigger hidden" type="button">Skin a companion</button>
+              <p id="painiataroBossError" role="status"></p>
+            </div>
+            <div id="painiataroSkinArea" class="painiataro-overlay painiataro-skin-area hidden" role="dialog" aria-modal="true" aria-labelledby="painiataroSkinTitle">
+              <span class="eyebrow">One-time pelt opportunity</span>
+              <h3 id="painiataroSkinTitle">Skin a companion</h3>
+              <p id="painiataroSkinCost"></p>
+              <p>Choose a companion. Skinning removes its card from your power set, while the pelt keeps a copy of its bonus.</p>
+              <div id="painiataroSkinOptions" class="painiataro-skin-options"></div>
+              <p id="painiataroSkinError" role="status"></p>
+              <div class="bet-shortcuts">
+                <button id="painiataroSkinConfirm" class="btn" type="button">Confirm skinning</button>
+                <button id="painiataroSkinCancel" class="nav-link" type="button">Cancel</button>
+              </div>
+            </div>
+            <div id="painiataroLost" class="painiataro-overlay painiataro-lost-overlay hidden" role="alert">
+              <span class="eyebrow">Run over</span>
+              <h3>You lost :(</h3>
+              <p>Next time might be better</p>
+              <button id="painiataroLostAgain" class="btn" type="button">Try again</button>
+            </div>
+            <div id="painiataroResult" class="plinko-result" aria-live="polite"></div>
+          </div>
+          <div class="blackjack-controls">
+            <div id="painiataroStartControls" class="bj-bet">
+              <label for="painiataroBet" class="eyebrow">Bet (minimum $20)</label>
+              <input id="painiataroBet" class="search" type="number" min="20" step="1" value="20" inputmode="numeric">
+              <div class="bet-shortcuts">
+                <button type="button" class="nav-link" data-painiatarobet="half">½</button>
+                <button type="button" class="nav-link" data-painiatarobet="double">2×</button>
+                <button type="button" class="nav-link" data-painiatarobet="max">Max</button>
+                <button id="painiataroStart" class="btn" type="button">Start run</button>
+              </div>
+            </div>
+            <div id="painiataroActions" class="bj-actions hidden">
+              <button id="painiataroScore" class="btn" type="button">Score hand</button>
+              <button id="painiataroDiscard" class="btn" type="button">Discard</button>
+              <button id="painiataroQuit" class="nav-link" type="button">Quit run</button>
+            </div>
+          </div>
+        </div>
+
         <div id="game-blackjack" class="panel game-panel hidden" role="tabpanel">
           <details class="rules">
             <summary>How to play</summary>
@@ -324,6 +470,7 @@
     </div>
     <script src="/scripts/nav.js"></script>
     <script src="/scripts/casino.js"></script>
+    <script src="/scripts/painiataro.js"></script>
     <script src="/scripts/pokerCards.js"></script>
     <script src="/scripts/lobbies.js"></script>
     <script src="/scripts/houseLearns.js"></script>

@@ -5,7 +5,7 @@ import { startDiscordDuelUpdates } from "../companionDuels.js";
 import { startGuildRewardWorker } from "../guildRewardWorker.js";
 import { startDiscordTradeUpdates } from "../tradeUpdates.js";
 import { getCache } from "../../core/database.js";
-import { botHeartbeatKey } from "../../admin/adminStatus.js";
+import { adminStatusChannel, botHeartbeatKey } from "../../admin/adminStatus.js";
 
 export default {
     name: "clientReady",
@@ -13,18 +13,21 @@ export default {
     async execute(client: Client) {
         if (!client.user) return console.error(`No client user was found.`);
         const publishHeartbeat = async () => {
-            await getCache().set(botHeartbeatKey, JSON.stringify({
+            await getCache().multi().set(botHeartbeatKey, JSON.stringify({
                 updatedAt: new Date().toISOString(),
                 uptimeSeconds: process.uptime(),
                 ready: client.isReady(),
                 guildCount: client.guilds.cache.size,
-            }), { EX: 30 });
+            }), { EX: 30 }).publish(adminStatusChannel, "bot").exec();
         };
         const heartbeat = () => {
             void publishHeartbeat().catch(error => console.error("Failed to publish bot heartbeat:", error));
         };
         heartbeat();
         setInterval(heartbeat, 10_000).unref();
+        for (const event of [Events.ClientReady, Events.ShardReady, Events.ShardDisconnect, Events.ShardReconnecting, Events.ShardResume, Events.GuildCreate, Events.GuildDelete] as const) {
+            client.on(event, heartbeat);
+        }
         startDiscordDuelUpdates(client);
         startDiscordTradeUpdates(client);
         startGuildRewardWorker(client);

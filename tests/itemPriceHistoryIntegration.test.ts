@@ -14,7 +14,7 @@ describe.skipIf(!databaseUrl)("item price history PostgreSQL", () => {
         await db.initDatabase();
     });
     afterAll(async () => { await db.pool.end(); });
-    beforeEach(async () => { await db.pool.query("TRUNCATE item_circulation_history, item_circulation_samples, item_price_history, item_price_samples"); });
+    beforeEach(async () => { await db.pool.query("TRUNCATE item_scavenge_probability_samples, item_circulation_history, item_circulation_samples, item_price_history, item_price_samples"); });
 
     test("samples once per minute even with concurrent workers", async () => {
         await Promise.all(Array.from({ length: 5 }, () => history.sampleItemPrices()));
@@ -31,6 +31,53 @@ describe.skipIf(!databaseUrl)("item price history PostgreSQL", () => {
         expect(result.samples[0]).toMatchObject({ circulation: "0", circulationEstimated: false, circulationGapBefore: false });
         expect((await history.getItemPriceHistory("small_pouch", "1h")).samples[0].circulation).toBeNull();
         expect(result.startedAt).toBe(result.samples[0].at);
+    });
+
+    test("reconstructs past probabilities from circulation and records current probabilities including recent drops", async () => {
+        await db.pool.query(`INSERT INTO item_price_samples
+            SELECT date_trunc('minute', now()) - n * interval '1 minute' FROM unnest(ARRAY[3, 2]) AS n`);
+        await db.pool.query("INSERT INTO item_price_history SELECT 'iron_ore', MIN(sampled_at), 18 FROM item_price_samples");
+        await db.pool.query("INSERT INTO item_circulation_samples SELECT sampled_at FROM item_price_samples");
+        await db.pool.query(`INSERT INTO item_circulation_history
+            SELECT 'iron_ore', MIN(sampled_at), 100, false FROM item_price_samples`);
+        await db.pool.query(`INSERT INTO item_circulation_history
+            SELECT 'iron_ore', MAX(sampled_at), 200, false FROM item_price_samples`);
+        await db.pool.query(`INSERT INTO item_recent_scavenge_scores (item_key, score, updated_at)
+            VALUES ('iron_ore', 1000, now())
+            ON CONFLICT (item_key) DO UPDATE SET score=1000, updated_at=now()`);
+        try {
+            const { baselineScavengeProbabilities, getItemCirculation, getRecentScavengeScores } = await import("../src/game/items/itemStorage.js");
+            const historicalProbability = baselineScavengeProbabilities(new Map([["iron_ore", "100"]]), new Map()).get("iron_ore")!;
+            await history.sampleItemPrices();
+            const result = await history.getItemPriceHistory("iron_ore", "1h");
+            expect(result.samples).toHaveLength(3);
+            expect(result.samples[0].probability).toBeCloseTo(historicalProbability);
+            expect(result.samples[1].probability).toBeCloseTo(
+                baselineScavengeProbabilities(new Map([["iron_ore", "200"]]), new Map()).get("iron_ore")!,
+            );
+            expect(result.samples[1].probability).toBeLessThan(result.samples[0].probability!);
+            const currentProbability = baselineScavengeProbabilities(await getItemCirculation(), await getRecentScavengeScores()).get("iron_ore")!;
+            expect(result.samples[2].probability).toBeCloseTo(currentProbability, 6);
+            expect(result.samples[2].probability).toBeLessThan(result.samples[0].probability!);
+            expect((await history.getItemPriceHistory("small_pouch", "1h")).samples[0].probability).toBeNull();
+        } finally {
+            await db.pool.query("DELETE FROM item_recent_scavenge_scores WHERE item_key='iron_ore'");
+        }
+    });
+
+    test("preserves missing probability samples in minute and aggregated history", async () => {
+        await db.pool.query(`INSERT INTO item_price_samples
+            SELECT date_trunc('hour', now()) - interval '2 hours' + n * interval '1 minute'
+            FROM unnest(ARRAY[-1, 0, 1, 2, 3, 4, 5]) AS n`);
+        await db.pool.query("INSERT INTO item_price_history SELECT 'iron_ore', MIN(sampled_at), 18 FROM item_price_samples");
+        await db.pool.query(`INSERT INTO item_scavenge_probability_samples (sampled_at, probabilities)
+            SELECT sampled_at, '{"iron_ore":0.1}'::jsonb FROM item_price_samples
+            WHERE sampled_at NOT IN (date_trunc('hour', now()) - interval '119 minutes', date_trunc('hour', now()) - interval '117 minutes')`);
+        const minute = await history.getItemPriceHistory("iron_ore", "all");
+        expect(minute.samples.filter(sample => sample.probability === null)).toHaveLength(2);
+        const day = await history.getItemPriceHistory("iron_ore", "1d");
+        expect(day.samples.map(sample => sample.probability)).toEqual([0.1, 0.1, 0.1]);
+        expect(day.samples.map(sample => sample.probabilityGapBefore)).toEqual([false, true, false]);
     });
 
     test("records only changed prices while retaining every sample time", async () => {

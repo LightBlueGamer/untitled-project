@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Prestigious Beta</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
+    <script src="/scripts/theme.js"></script>
+    <link rel="stylesheet" href="/styles/main.css">
+  </head>
+  <body>
+    <div class="wrap beta-wrap">
+      <header id="siteHeader"></header>
+      <main>
+        <div class="beta-mode-banner" role="status">
+          <span class="beta-mode-badge">Beta sandbox</span>
+          <span>All progress on this page is fake and saved only in this browser.</span>
+        </div>
+        <section id="start" class="home-hero">
+          <div class="home-hero-copy">
+            <div class="eyebrow home-hero-eyebrow"><span aria-hidden="true">✦</span> An RPG for your Discord community</div>
+            <h1>Make your server <em>an adventure.</em></h1>
+            <p>Give your community a world to discover. Catch companions, uncover treasures, and grow stronger together as you chat.</p>
+            <div class="home-actions">
+              <a class="btn home-primary-action" href="/beta?tab=profile">Open beta profile <span aria-hidden="true">↗</span></a>
+              <a class="btn secondary-btn" href="/beta/casino">Try the beta casino</a>
+            </div>
+            <div class="home-hero-highlights" aria-label="Adventure highlights">
+              <span>Collect companions</span><span>Find treasures</span><span>Build your team</span>
+            </div>
+          </div>
+          <div class="home-hero-art" aria-hidden="true">
+            <div class="hero-orbit hero-orbit-outer"></div>
+            <div class="hero-orbit hero-orbit-inner"></div>
+            <div class="hero-sigil"><span>✦</span></div>
+            <span class="hero-star hero-star-one">✧</span>
+            <span class="hero-star hero-star-two">✦</span>
+            <span class="hero-art-caption">THE BETA AWAITS</span>
+          </div>
+        </section>
+
+        <section id="betaSandbox" class="panel beta-controls">
+          <div class="hero">
+            <div><h2>Beta profile sandbox</h2><p>Set fake values locally to test upcoming features.</p></div>
+            <button id="betaReset" class="btn secondary-btn" type="button">Reset sandbox</button>
+          </div>
+          <div class="beta-summary-grid">
+            <article class="beta-stat"><span class="eyebrow">Fake balance</span><strong id="betaBalanceDisplay"></strong><small>Local sandbox money</small></article>
+            <article class="beta-stat"><span class="eyebrow">Fake level</span><strong id="betaLevelDisplay"></strong><small>Editable for testing</small></article>
+            <article class="beta-stat"><span class="eyebrow">Fake experience</span><strong id="betaExperienceDisplay"></strong><small>Calculated locally</small></article>
+            <article class="beta-stat"><span class="eyebrow">Fake skill points</span><strong id="betaSkillPointsDisplay"></strong><small>Resettable at any time</small></article>
+          </div>
+          <form id="betaProfileForm" class="beta-profile-form">
+            <label>Money<input id="betaBalanceInput" type="number" min="0" max="999999999999" step="1" required></label>
+            <label>Level<input id="betaLevelInput" type="number" min="1" max="10000" step="1" required></label>
+            <label>Experience<input id="betaExperienceInput" type="number" min="0" max="999999999999" step="1" required></label>
+            <label>Skill points<input id="betaSkillPointsInput" type="number" min="0" max="1000000" step="1" required></label>
+            <button class="btn primary-btn" type="submit">Apply fake values</button>
+          </form>
+          <p id="betaStatus" class="status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="home-section home-features">
+          <div class="hero">
+            <div><div class="eyebrow">More than a bot</div><h2>A little adventure in every day.</h2><p>There’s always something new to discover with your community.</p></div>
+            <a class="home-text-link" href="/beta?tab=wiki">Explore the game guide <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="feature-grid">
+            <article class="panel feature-card"><span class="feature-icon" aria-hidden="true">✦</span><h3>Meet your companions</h3><p>Catch creatures that appear in chat, discover rare variants, and build a team of your favorites.</p></article>
+            <article class="panel feature-card"><span class="feature-icon" aria-hidden="true">◇</span><h3>Find something unexpected</h3><p>Scavenge for materials and treasures, craft useful tools, and trade with other players.</p></article>
+            <article class="panel feature-card"><span class="feature-icon" aria-hidden="true">✧</span><h3>Grow as you chat</h3><p>Earn XP and currency through conversation, then spend skill points to make your adventure your own.</p></article>
+            <article class="panel feature-card"><span class="feature-icon" aria-hidden="true">⚔</span><h3>Enter the arena</h3><p>Put your companion team to the test against a computer opponent or challenge another player.</p></article>
+            <article class="panel feature-card"><span class="feature-icon" aria-hidden="true">♠</span><h3>Play your hand</h3><p>Visit the casino for games including Blackjack and poker, with solo and multiplayer options.</p></article>
+            <article class="panel feature-card"><span class="feature-icon" aria-hidden="true">♜</span><h3>Leave your mark</h3><p>Choose your path through the skill tree, earn permanent prestige bonuses, and climb the leaderboard.</p></article>
+          </div>
+        </section>
+
+        <section class="home-section home-get-started">
+          <div><div class="eyebrow">Your first steps</div><h2>From conversation to quest.</h2><p>Your adventure starts right where your community already hangs out.</p></div>
+          <ol class="home-steps">
+            <li><span>01</span><div><strong>Bring the bot along</strong><p>Add Prestigious to your Discord server.</p></div></li>
+            <li><span>02</span><div><strong>Start chatting</strong><p>Earn rewards from eligible messages and watch for wild companions.</p></div></li>
+            <li><span>03</span><div><strong>Make it your own</strong><p>Scavenge, unlock skills, and build a team for the arena.</p></div></li>
+          </ol>
+        </section>
+
+        <section id="betaTabPage" class="panel hidden">
+          <div class="eyebrow">Prestigious Beta</div>
+          <h2 id="betaTabTitle"></h2>
+          <p id="betaTabDescription"></p>
+          <a class="btn secondary-btn" href="/beta">Back to beta home</a>
+        </section>
+      </main>
+    </div>
+    <script src="/scripts/nav.js"></script>
+    <script src="/scripts/beta.js"></script>
+  </body>
+</html>

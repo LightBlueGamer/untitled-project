@@ -7,6 +7,7 @@ let shopLoadPromise = null;
 let shopItems = [];
 let shopResaleItems = [];
 let shopUser = null;
+let mallContributionsPromise = null;
 async function marketRequest(path, body) {
   const response = await fetch(`/api/auctions${path}`, body === undefined ? { cache: 'no-store' } : {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(body)
@@ -204,6 +205,59 @@ async function purchaseShopItem(event) {
 for (const selector of ['#botShopListings', '#botShopResaleListings']) {
   document.querySelector(selector).addEventListener('submit', purchaseShopItem);
 }
+function contributionNumber(value) {
+  return BigInt(value).toLocaleString();
+}
+function contributionPercent(value) {
+  return `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+}
+function renderMallContributions(data) {
+  const content = document.querySelector('#mallContributionsContent');
+  if (!data.contributors.length) {
+    content.innerHTML = '<p>No attributed contributions yet.</p>';
+    return;
+  }
+  const categories = data.categories.map(category =>
+    `<div class="mall-category-summary"><span>${escapeMarket(category.name)}</span><strong>${contributionNumber(category.quantity)}</strong><small>${contributionPercent(category.percentage)} of the Mall</small></div>`
+  ).join('');
+  content.innerHTML = `<div class="mall-contributions-total"><span>Tracked contributions</span><strong>${contributionNumber(data.totalQuantity)} items</strong></div>
+    <section class="mall-category-summaries" aria-label="Contributions by category">${categories}</section>
+    <section class="mall-contributor-tree" aria-label="Contributor tree">
+      <h3>Contributor breakdown</h3>
+      ${data.contributors.map((contributor, index) => `<details class="mall-contributor"${index === 0 ? ' open' : ''}>
+        <summary><span class="mall-tree-rank">${index + 1}</span><span class="mall-tree-name">${escapeMarket(contributor.name)}</span><span class="mall-tree-count">${contributionNumber(contributor.quantity)} items</span><strong>${contributionPercent(contributor.percentage)}</strong></summary>
+        <div class="mall-contributor-bar" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Number(contributor.percentage)))}%"></span></div>
+        <div class="mall-category-tree">${contributor.categories.map(category => `<details>
+          <summary><span>${escapeMarket(category.name)}</span><span>${contributionNumber(category.quantity)} items</span><strong>${contributionPercent(category.percentage)} of category</strong></summary>
+          <div class="mall-item-tree">${category.items.map(item => `<div><a href="/item?key=${encodeURIComponent(item.key)}">${escapeMarket(item.name)}</a><span>${contributionNumber(item.quantity)} items</span><strong>${contributionPercent(item.percentage)} of item</strong></div>`).join('')}</div>
+        </details>`).join('')}</div>
+      </details>`).join('')}
+    </section>`;
+}
+async function loadMallContributions() {
+  if (mallContributionsPromise) return mallContributionsPromise;
+  const status = document.querySelector('#mallContributionsStatus');
+  status.textContent = 'Loading contributions…';
+  mallContributionsPromise = (async () => {
+    try {
+      const response = await fetch('/api/bot-shop/contributions', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      renderMallContributions(data);
+      status.textContent = '';
+    } catch (error) {
+      status.textContent = `Could not load contributions. ${error.message}`;
+    }
+  })().finally(() => { mallContributionsPromise = null; });
+  return mallContributionsPromise;
+}
+document.querySelector('#mallContributionsButton').addEventListener('click', () => {
+  document.querySelector('#mallContributionsDialog').showModal();
+  void loadMallContributions();
+});
+document.querySelector('#mallContributionsClose').addEventListener('click', () => {
+  document.querySelector('#mallContributionsDialog').close();
+});
 window.setInterval(() => {
   if ((!panels[1].classList.contains('hidden') || !panels[2].classList.contains('hidden')) &&
       !document.querySelector('#botShopListings').contains(document.activeElement) &&

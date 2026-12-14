@@ -113,6 +113,14 @@ async function regenerate(client: PoolClient): Promise<void> {
         VALUES (true,1,clock_timestamp(),clock_timestamp()+interval '24 hours')
         ON CONFLICT (singleton) DO UPDATE SET generation=bot_shop_state.generation+1,
         refreshed_at=EXCLUDED.refreshed_at,next_refresh_at=EXCLUDED.next_refresh_at`);
+    await client.query(`WITH preference AS (
+        SELECT user_id,mode FROM notification_preferences WHERE type='shop_restock' AND mode<>'off'
+    ), created AS (
+        INSERT INTO notifications (user_id,title,message,link)
+        SELECT user_id,'Shop restocked','The Bot Shop has restocked.','/store' FROM preference RETURNING id,user_id
+    )
+    INSERT INTO notification_push_queue (notification_id,type)
+    SELECT created.id,'shop_restock' FROM created JOIN preference USING (user_id) WHERE preference.mode='push'`);
     await client.query("DELETE FROM bot_shop_purchases WHERE purchased_at < clock_timestamp()-interval '30 days'");
 }
 
@@ -158,6 +166,61 @@ export async function getBotShopHistory(page: number) {
     return { hasMore: rows.rows.length > 50, entries: rows.rows.slice(0, 50).map(row => ({
         ...row, name: Object.hasOwn(items, row.item_key) ? items[row.item_key].name : row.item_key,
     })) };
+}
+
+export async function getBotShopContributions() {
+    const result = await getPool().query<{ player_id: string; player_name: string; item_key: string; quantity: string }>(
+        `SELECT c.player_id,COALESCE(p.data->>'name',c.player_id) AS player_name,c.item_key,c.quantity::text
+         FROM bot_shop_resale_contributions c
+         JOIN players p ON p.id=c.player_id
+         ORDER BY c.player_id,c.item_key`);
+    let total = 0n;
+    const contributorTotals = new Map<string, bigint>();
+    const categoryTotals = new Map<string, bigint>();
+    const itemTotals = new Map<string, bigint>();
+    const contributorCategories = new Map<string, Map<string, { quantity: bigint; items: Map<string, bigint> }>>();
+    const names = new Map<string, string>();
+    for (const row of result.rows) {
+        const item = Object.hasOwn(items, row.item_key) ? items[row.item_key] : undefined;
+        if (!item) throw new Error(`Unknown Mall contribution item ${row.item_key}`);
+        const quantity = BigInt(row.quantity);
+        total += quantity;
+        names.set(row.player_id, row.player_name);
+        contributorTotals.set(row.player_id, (contributorTotals.get(row.player_id) ?? 0n) + quantity);
+        categoryTotals.set(item.category, (categoryTotals.get(item.category) ?? 0n) + quantity);
+        itemTotals.set(row.item_key, (itemTotals.get(row.item_key) ?? 0n) + quantity);
+        let categories = contributorCategories.get(row.player_id);
+        if (!categories) contributorCategories.set(row.player_id, categories = new Map());
+        let category = categories.get(item.category);
+        if (!category) categories.set(item.category, category = { quantity: 0n, items: new Map() });
+        category.quantity += quantity;
+        category.items.set(row.item_key, (category.items.get(row.item_key) ?? 0n) + quantity);
+    }
+    const percentage = (quantity: bigint, denominator: bigint) => denominator === 0n ? 0
+        : Number((quantity * 10_000n + denominator / 2n) / denominator) / 100;
+    return {
+        totalQuantity: total.toString(),
+        categories: [...categoryTotals].map(([name, quantity]) => ({
+            name, quantity: quantity.toString(), percentage: percentage(quantity, total),
+        })).sort((a, b) => Number(BigInt(b.quantity) - BigInt(a.quantity)) || a.name.localeCompare(b.name)),
+        contributors: [...contributorTotals].map(([playerId, quantity]) => ({
+            playerId,
+            name: names.get(playerId)!,
+            quantity: quantity.toString(),
+            percentage: percentage(quantity, total),
+            categories: [...contributorCategories.get(playerId)!].map(([name, category]) => ({
+                name,
+                quantity: category.quantity.toString(),
+                percentage: percentage(category.quantity, categoryTotals.get(name) ?? 0n),
+                items: [...category.items].map(([key, itemQuantity]) => ({
+                    key,
+                    name: items[key].name,
+                    quantity: itemQuantity.toString(),
+                    percentage: percentage(itemQuantity, itemTotals.get(key) ?? 0n),
+                })).sort((a, b) => Number(BigInt(b.quantity) - BigInt(a.quantity)) || a.name.localeCompare(b.name)),
+            })).sort((a, b) => Number(BigInt(b.quantity) - BigInt(a.quantity)) || a.name.localeCompare(b.name)),
+        })).sort((a, b) => Number(BigInt(b.quantity) - BigInt(a.quantity)) || a.name.localeCompare(b.name)),
+    };
 }
 
 export async function getBotShop() {

@@ -21,6 +21,7 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/private ./private
 COPY --from=builder /app/CHANGELOG.md ./CHANGELOG.md
 COPY --from=builder /app/src/resources/companion-images ./src/resources/companion-images
+COPY --from=builder /app/src/resources/badges ./src/resources/badges
 
 RUN addgroup -S non-root && adduser -S -G non-root non-root \
     && chown -R non-root:non-root /app

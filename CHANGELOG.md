@@ -3,6 +3,40 @@
 Notable changes to Prestigious are recorded here, newest release first.
 For instructions and gameplay details, see the [feature guide](README.md).
 
+## Unreleased
+
+### Items
+
+- Require confirmation to sell tools; equipped tools cannot be sold, and tools
+  are excluded from auto-sell and bulk sales.
+
+### Profiles
+
+- Show developer, artist, and top-three money and XP badges as small symbols on
+  profiles and Discord profile cards instead of on leaderboard rows.
+- Center the symbols inside Discord profile card badges and make the artist
+  pencil easier to see.
+
+### Notifications
+
+- Add a notification inbox and opt-in device alerts, with per-event settings for
+  shop restocks, auctions, scavenging, base activity and pinned recipes. Existing
+  alerts remain unchanged.
+- Enable inbox notifications by default; device alerts remain opt-in.
+- Prompt to enable this browser when choosing a device alert in profile settings,
+  and show device controls there.
+
+### Companions
+
+- Show total Potential on individual companion cards and allow sorting copies
+  within a group by that total.
+
+### Skills
+
+- Add repeatable Endless Knowledge, Growing Fortune, Nurturing Nest, and Quick
+  Scavenger upgrades for XP, message money, new egg incubation, and scavenging
+  cooldowns. Each rank costs one more point than the previous rank.
+
 ## [1.2.0] - 2026-12-06
 
 ### Base

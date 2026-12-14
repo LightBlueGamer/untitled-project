@@ -22,6 +22,23 @@ let autoSellSaving = false;
 let saleProtectionRequest = 0;
 let saleProtectionSaving = false;
 let saleProtectionData = null;
+let notificationSettingsRequest = 0;
+const notificationSettingLabels = [
+  ['shop_restock', 'Shop restocked'],
+  ['auction_bid', 'A bid on your auction'],
+  ['auction_host_end', 'Your auction ends'],
+  ['auction_participant_end', 'An auction you bid on ends'],
+  ['auction_outbid', 'You are outbid'],
+  ['auction_reminder_60', 'Auction you bid on: 60-minute reminder'],
+  ['auction_reminder_15', 'Auction you bid on: 15-minute reminder'],
+  ['auction_reminder_5', 'Auction you bid on: 5-minute reminder'],
+  ['scavenge_ready', 'Scavenging cooldown ends'],
+  ['building_complete', 'Base building completed'],
+  ['farm_ready', 'Crop ready to harvest'],
+  ['bank_income', 'Bank income generated'],
+  ['egg_hatched', 'Hatchery egg hatches'],
+  ['recipe_ready', 'Pinned recipe ingredients collected'],
+];
 let profileItemsRequest = 0;
 let scavengeRequest = 0;
 let scavengePending = false;
@@ -458,6 +475,7 @@ function selectProfileTab(tab, focus = false, remember = false) {
     void loadDetailedOverviewSetting(profileId);
     void loadAutoSellSetting(profileId);
     void loadSaleProtectionSettings(profileId);
+    void loadNotificationSettings(profileId);
   }
   if (previous === 'settings' && tab === 'items' && profileId) void loadProfileItems(profileId);
   if (tab === 'skills' && skillFrameProfile !== profileId) {
@@ -471,6 +489,60 @@ function selectProfileTab(tab, focus = false, remember = false) {
     void loadProfile(profileId, true);
   }
 }
+
+async function loadNotificationSettings(id) {
+  const request = ++notificationSettingsRequest;
+  const section = $('#notificationPreferences');
+  try {
+    const response = await fetch('/api/notifications/preferences', { cache: 'no-store' });
+    if (response.status === 404) return;
+    if (!response.ok) throw new Error(`Request failed (${response.status}).`);
+    const data = await response.json();
+    if (profileId !== id || request !== notificationSettingsRequest) return;
+    if (!data.preferences || notificationSettingLabels.some(([type]) => !['off', 'inbox', 'push'].includes(data.preferences[type]))) {
+      throw new Error('Invalid notification settings.');
+    }
+    $('#notificationPreferenceFields').innerHTML = notificationSettingLabels.map(([type, label]) => `
+      <label class="notification-preference-row">${label}
+        <select class="profile-theme-select" data-notification-type="${type}" aria-label="${label}">
+          <option value="off">Off</option><option value="inbox">Inbox only</option><option value="push">Inbox and device</option>
+        </select>
+      </label>`).join('');
+    for (const select of section.querySelectorAll('[data-notification-type]')) {
+      select.value = data.preferences[select.dataset.notificationType];
+      select.dataset.saved = select.value;
+    }
+    $('#notificationPreferenceStatus').textContent = '';
+    section.classList.remove('hidden');
+  } catch (error) {
+    if (profileId === id && request === notificationSettingsRequest) {
+      section.classList.remove('hidden');
+      $('#notificationPreferenceStatus').textContent = `Could not load notification settings. ${error.message}`;
+    }
+  }
+}
+
+if (isProfilePage) $('#notificationPreferenceFields').addEventListener('change', async event => {
+  const select = event.target.closest('[data-notification-type]');
+  if (!select) return;
+  const previous = select.dataset.saved;
+  select.disabled = true;
+  let deviceError = null;
+  if (select.value === 'push') {
+    try { await window.deviceNotifications.enable(); }
+    catch (error) { deviceError = error; }
+  }
+  try {
+    await window.notificationCenter.request('/preferences', { type: select.dataset.notificationType, mode: select.value });
+    select.dataset.saved = select.value;
+    $('#notificationPreferenceStatus').textContent = deviceError
+      ? 'Notification setting saved, but this browser is not enabled. See the device notification status above.'
+      : 'Notification setting saved.';
+  } catch (error) {
+    select.value = previous;
+    $('#notificationPreferenceStatus').textContent = `Could not save notification setting. ${error.message}`;
+  } finally { select.disabled = false; }
+});
 
 async function loadProfile(id, fresh = false) {
   const companionLoad = ++companionRequest;
@@ -543,6 +615,18 @@ async function loadProfile(id, fresh = false) {
     $('#profilePageStatus').textContent = '';
     $('#profileContent').classList.remove('hidden');
     $('#profileName').textContent = p.name || 'Unknown adventurer';
+    const badges = p.badges;
+    const profileBadge = (symbol, label, style) =>
+      `<span class="profile-badge ${style}" role="img" aria-label="${label}" title="${label}">${symbol}</span>`;
+    $('#profileBadges').innerHTML = [
+      ...(badges?.developer ? [profileBadge('<img src="/api/credits/developer-badge" alt="">', 'Developer', 'profile-badge-developer')] : []),
+      ...(badges?.artist ? [profileBadge('<img src="/api/credits/artist-badge" alt="">', 'Artist', 'profile-badge-artist')] : []),
+      ...[['moneyRank', '$', 'Money'], ['xpRank', '★', 'XP']].flatMap(([key, symbol, label]) => {
+        const rank = badges?.[key];
+        return Number.isInteger(rank) && rank >= 1 && rank <= 3
+          ? [profileBadge(`${symbol}<small>${rank}</small>`, `${label} rank #${rank}`, `profile-badge-place-${rank}`)] : [];
+      }),
+    ].join('');
     $('#avatar').textContent = (p.name || '?').charAt(0).toUpperCase();
     const avatar = $('#profileAvatar');
     const hasAvatar = Boolean(p.discord?.avatarUrl);
@@ -1037,9 +1121,12 @@ async function loadProfileItems(id) {
         const protectedFromSale = ownProfile && ((pins?.protectItems && ingredient)
           || (protections && (protections.items.includes(item.key) || protections.categories.includes(item.category)
             || protections.rarities.includes(item.rarity))));
-        const sellable = ownProfile && saleSettingsKnown && !protectedFromSale && Number.isSafeInteger(item.price) && item.price > 0;
+        const sellable = ownProfile && saleSettingsKnown && !protectedFromSale && !equipped
+          && Number.isSafeInteger(item.price) && item.price > 0;
+        const bulkSellable = sellable && item.category !== 'Tool';
         const sellForm = sellable
-          ? `<form class="profile-sell-form" data-item="${esc(item.key)}" data-price="${esc(item.price)}">
+          ? `<form class="profile-sell-form" data-item="${esc(item.key)}" data-name="${name}" data-price="${esc(item.price)}"
+              data-tool="${item.category === 'Tool'}">
               <label>Quantity <input type="number" name="quantity" min="1" max="${esc(item.quantity)}" step="1" value="1" required></label>
               <button type="submit" class="btn">Sell for $${item.price.toLocaleString()} each</button>
             </form>`
@@ -1047,8 +1134,8 @@ async function loadProfileItems(id) {
         const useButton = currentUser?.id === id && item.usable
           ? `<button type="button" class="btn secondary-btn profile-use-button" data-use-item="${esc(item.key)}">Use ${name}</button>`
           : '';
-        return `<li class="profile-collection-card${sellable ? ' profile-sale-card' : ''} rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
-          ${sellable ? `<button type="button" class="profile-sale-select-button" aria-label="Select ${name} for sale" aria-pressed="false" aria-keyshortcuts="Control+A Meta+A"></button>` : ''}
+        return `<li class="profile-collection-card${bulkSellable ? ' profile-sale-card' : ''} rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
+          ${bulkSellable ? `<button type="button" class="profile-sale-select-button" aria-label="Select ${name} for sale" aria-pressed="false" aria-keyshortcuts="Control+A Meta+A"></button>` : ''}
           <a class="profile-collection-name" href="/item?key=${encodeURIComponent(item.key)}">${name}</a>
           ${ingredient ? '<span title="Needed for a pinned recipe" aria-label="Needed for a pinned recipe">⭐</span>' : ''}
           ${protectedFromSale ? '<span class="profile-collection-kind">Protected from sale</span>' : ''}
@@ -1102,7 +1189,8 @@ if (isProfilePage) {
 
 function selectedSaleForms() {
   return [...$('#profileItems').querySelectorAll('.profile-sale-select-button[aria-pressed="true"]')]
-    .map(button => button.closest('.profile-sale-card').querySelector('.profile-sell-form'));
+    .map(button => button.closest('.profile-sale-card').querySelector('.profile-sell-form'))
+    .filter(form => form.dataset.tool !== 'true');
 }
 
 function updateSaleSelection() {
@@ -1433,6 +1521,8 @@ async function sellProfileItem(event) {
     $('#profileSaleStatus').textContent = 'Choose a whole number between 1 and the number you own.';
     return;
   }
+  const isTool = form.dataset.tool === 'true';
+  if (isTool && !window.confirm(`Confirm selling ${quantity} × ${form.dataset.name} at $${Number(form.dataset.price).toLocaleString()} each? Equipped tools cannot be sold.`)) return;
   salePending = true;
   form.querySelector('button').disabled = true;
   $('#profileSaleStatus').textContent = 'Selling item…';
@@ -1442,7 +1532,8 @@ async function sellProfileItem(event) {
       const response = await fetch('/api/items/sell', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item: form.dataset.item, quantity, expectedPrice: Number(form.dataset.price) }),
+        body: JSON.stringify({ item: form.dataset.item, quantity, expectedPrice: Number(form.dataset.price),
+          ...(isTool ? { confirmed: true } : {}) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
@@ -1608,6 +1699,10 @@ function renderCompanionComparison() {
 }
 
 function renderProfileCompanions() {
+  if (!profileCompanionGroup && profileCompanionSort.key === 'POTENTIAL') {
+    profileCompanionSort = { key: '', direction: 'desc' };
+  }
+  updateProfileCompanionSortIndicators();
   if (!profileCompanions) return;
   if (profileCompanionGroup) {
     renderProfileCompanionInstances();
@@ -1655,6 +1750,11 @@ function renderProfileCompanions() {
       : profileCompanions.length ? '<p>No companions match your search.</p>' : '<p>No companions yet.</p>');
 }
 
+function companionPotentialTotal(copy) {
+  const values = companionCompareStats.map(stat => copy.potential?.[stat]);
+  return values.every(Number.isFinite) ? values.reduce((total, value) => total + value, 0) : null;
+}
+
 async function loadProfileCompanionInstances(id, request) {
   $('#profileCompanions').textContent = 'Loading individual companions…';
   try {
@@ -1684,8 +1784,8 @@ function renderProfileCompanionInstances() {
     if (priority || !profileCompanionSort.key) return priority;
     const stat = profileCompanionSort.key;
     const direction = profileCompanionSort.direction === 'asc' ? 1 : -1;
-    const left = a.stats?.[stat];
-    const right = b.stats?.[stat];
+    const left = stat === 'POTENTIAL' ? companionPotentialTotal(a) : a.stats?.[stat];
+    const right = stat === 'POTENTIAL' ? companionPotentialTotal(b) : b.stats?.[stat];
     if (!Number.isFinite(left) || !Number.isFinite(right)) return Number(Number.isFinite(right)) - Number(Number.isFinite(left));
     return (left - right) * direction;
   });
@@ -1705,6 +1805,7 @@ function renderProfileCompanionInstances() {
       const rarity = String(copy.rarity ?? '').toLowerCase();
       const name = copy.name ?? `${copy.key} (retired)`;
       const isNew = currentUser?.id === profileId && copy.isNew;
+      const potential = companionPotentialTotal(copy);
       return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}${copy.equipped ? ' companion-equipped' : ''}${copy.teamSlot ? ' companion-on-team' : ''}${isNew ? ' companion-new' : ''}">
         ${companionPortrait(copy.imageUrl)}
         <div class="profile-companion-card-heading">
@@ -1719,6 +1820,7 @@ function renderProfileCompanionInstances() {
         </div>
         <span class="profile-collection-kind">${esc(copy.gender === 'M' ? 'Male' : 'Female')}${copy.nickname && copy.speciesName ? ` · ${esc(copy.speciesName)}` : ''}</span>
         <p class="profile-collection-effect"><strong>Stats:</strong> ${formatCompanionStats(copy.stats)}</p>
+        <p class="profile-collection-effect"><strong>Total Potential:</strong> ${potential === null ? '—' : `${esc(potential)} / 155`}</p>
         <div class="companion-card-tools">
           <a class="btn secondary-btn" href="/family?id=${encodeURIComponent(copy.id)}">Family</a>
           <label class="companion-compare-toggle"><input type="checkbox" data-compare-companion="${esc(copy.id)}" ${profileCompanionCompare.has(String(copy.id)) ? 'checked' : ''}> Compare</label>
@@ -1821,11 +1923,12 @@ function updateProfileCompanionSortIndicators() {
   $('#profileCompanionSort').querySelectorAll('.sort-button').forEach(button => {
     const active = button.dataset.sort === profileCompanionSort.key;
     button.classList.toggle('active', active);
+    button.classList.toggle('hidden', button.dataset.sort === 'POTENTIAL' && !profileCompanionGroup);
     button.setAttribute('aria-pressed', String(active));
     const direction = profileCompanionSort.direction === 'desc' ? 'descending' : 'ascending';
     button.setAttribute('aria-label', `Sort by ${button.dataset.sort === 'DMG' ? 'Damage'
       : button.dataset.sort === 'DEF' ? 'Defense' : button.dataset.sort === 'SPD' ? 'Speed'
-        : button.dataset.sort === 'CRIT' ? 'Crit' : 'HP'}${active ? `, ${direction}` : ''}`);
+        : button.dataset.sort === 'CRIT' ? 'Crit' : button.dataset.sort === 'POTENTIAL' ? 'total Potential' : 'HP'}${active ? `, ${direction}` : ''}`);
     button.querySelector('.sort-arrow').textContent = active
       ? profileCompanionSort.direction === 'desc' ? '▼' : '▲' : '↕';
   });
@@ -2047,6 +2150,7 @@ if (!isProfilePage) {
       $('#profileCompanionEquipmentConfirm').replaceChildren();
       profileCompanionGroup = group.dataset.companionGroup;
       profileCompanionInstancePage = 0;
+      updateProfileCompanionSortIndicators();
       if (profileCompanionInstances) renderProfileCompanions();
       else void loadProfileCompanionInstances(profileId, companionRequest);
       return;

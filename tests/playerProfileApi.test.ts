@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 
@@ -7,10 +7,14 @@ vi.mock("../src/game/players/voteStorage.js", () => ({ getVoteStatus: vi.fn().mo
 import Player from "../src/classes/Player.js";
 import router from "../src/api/routes/player.js";
 import { getVoteStatus } from "../src/game/players/voteStorage.js";
+import { getProfileBadges } from "../src/game/players/profileBadges.js";
 
 let server: Server;
 let url: string;
 
+beforeEach(() => {
+    vi.spyOn(Player, "findAll").mockResolvedValue([]);
+});
 beforeAll(async () => {
     const app = express();
     app.use("/api/players", router);
@@ -23,7 +27,46 @@ beforeAll(async () => {
 
 afterAll(async () => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+});
+
+describe("player leaderboard badges", () => {
+    test("marks configured developer and artist without returning their IDs as configuration", async () => {
+        vi.stubEnv("DEVELOPER_ID", "developer-id");
+        vi.stubEnv("ARTIST_ID", "artist-id");
+        vi.spyOn(Player, "findAll").mockResolvedValue([
+            new Player("Developer", "developer-id"),
+            new Player("Artist", "artist-id"),
+            new Player("Adventurer", "other-id"),
+        ]);
+
+        const response = await fetch(url);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject([
+            { id: "developer-id", badges: { developer: true, artist: false } },
+            { id: "artist-id", badges: { developer: false, artist: true } },
+            { id: "other-id", badges: { developer: false, artist: false } },
+        ]);
+    });
+
+    test("uses independent top-three ranks, breaking ties by player ID", async () => {
+        vi.stubEnv("DEVELOPER_ID", "b");
+        vi.stubEnv("ARTIST_ID", "b");
+        const players = [
+            new Player("A", "a", { balance: 100, experience: 5 }),
+            new Player("B", "b", { balance: 100, experience: 20 }),
+            new Player("C", "c", { balance: 50, experience: 15 }),
+            new Player("D", "d", { balance: 0, experience: 10 }),
+        ];
+        vi.mocked(Player.findAll).mockResolvedValue(players);
+        vi.spyOn(Player, "findById").mockResolvedValue(players[1]);
+        expect(await getProfileBadges("b")).toEqual({ developer: true, artist: true, moneyRank: 2, xpRank: 1 });
+        expect(await getProfileBadges("a")).toMatchObject({ moneyRank: 1, xpRank: null });
+        expect(await getProfileBadges("d")).toMatchObject({ moneyRank: null, xpRank: 3 });
+        expect((await (await fetch(`${url}/b`)).json()).badges)
+            .toEqual({ developer: true, artist: true, moneyRank: 2, xpRank: 1 });
+    });
 });
 
 describe("player profile XP", () => {

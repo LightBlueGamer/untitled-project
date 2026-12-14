@@ -152,9 +152,10 @@ describe.skipIf(!databaseUrl)("profile card art PostgreSQL", () => {
         expect([image.width, image.height]).toEqual([1100, 500]);
         const { default: Player } = await import("../src/classes/Player.js");
         const { profileImage } = await import("../src/bot/ledgerImages.js");
+        const { getProfileBadges } = await import("../src/game/players/profileBadges.js");
         expect(previewBytes).toEqual(profileImage(
             new Player("Hero", "1", { level: 1, experience: 45, equippedCompanions: ["retired"] }),
-            [{ key: "retired" }], art.normalizeProfileArt(png()),
+            [{ key: "retired" }], art.normalizeProfileArt(png()), await getProfileBadges("1"),
         ));
         expect((await db.pool.query("SELECT COUNT(*)::int AS count FROM profile_card_art")).rows[0].count).toBe(0);
         expect((await fetch(`${url}/me/card?kind=active`)).status).toBe(200);

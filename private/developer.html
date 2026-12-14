@@ -18,7 +18,10 @@
             <h1>Developer dashboard</h1>
             <p>Global debug settings and the latest 500 diagnostic events.</p>
           </div>
-          <button id="refreshDebug" class="btn secondary-btn" type="button">Refresh</button>
+          <div class="hero-links">
+            <a class="btn secondary-btn" href="/developer/companions">Admin compendium</a>
+            <button id="refreshDebug" class="btn secondary-btn" type="button">Refresh</button>
+          </div>
         </div>
         <p id="debugStatus" class="status" role="status" aria-live="polite">Loading diagnostics…</p>
         <div class="profile-tabs" role="tablist" aria-label="Developer sections">
@@ -37,6 +40,19 @@
           <p>Generate a new global selection and reset the 24-hour restock timer.</p>
           <button id="refreshBotShop" class="btn secondary-btn" type="button">Restock Bot Shop</button>
           <p id="botShopDeveloperStatus" class="status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="panel developer-settings" aria-label="Beta tester access">
+          <h2>Beta testers</h2>
+          <p>Allow Discord users to access <a href="/beta">/beta</a>. The beta sandbox uses browser-local fake data and cannot modify the real database.</p>
+          <form id="betaTesterForm" class="developer-house-search">
+            <label for="betaTesterId">Discord user ID</label>
+            <input id="betaTesterId" class="search" inputmode="numeric" pattern="[0-9]{15,20}" maxlength="20" required>
+            <label for="betaTesterNote">Note</label>
+            <input id="betaTesterNote" class="search" maxlength="120" placeholder="Optional">
+            <button class="btn secondary-btn" type="submit">Add / update tester</button>
+          </form>
+          <p id="betaTesterStatus" class="status" role="status" aria-live="polite">Loading beta testers…</p>
+          <div id="betaTesterList" class="developer-house-players"></div>
         </section>
         <section class="panel developer-settings" aria-label="House Learns diagnostics">
           <h2>The House Learns</h2>

@@ -1,5 +1,10 @@
 const $ = selector => document.querySelector(selector);
 
+const betaMode = location.pathname.startsWith('/beta/');
+if (!betaMode) {
+  document.querySelectorAll('[data-beta-only]').forEach(element => element.remove());
+}
+
 const balanceElement = $('#casinoBalance');
 const resultElement = $('#plinkoResult');
 const historyElement = $('#plinkoHistory');
@@ -214,7 +219,8 @@ function updateTotals() {
 async function api(path, options) {
   const response = await fetch(`/api/casino${path}`, {
     cache: 'no-store',
-    ...options
+    ...options,
+    headers: { ...(options?.headers ?? {}), ...(betaMode ? { 'X-Beta-Mode': '1' } : {}) },
   });
   if (response.status === 401) {
     window.location.replace('/');
@@ -506,6 +512,16 @@ function setControlsDisabled(disabled) {
 }
 
 async function refreshBalance() {
+  if (location.pathname.startsWith('/beta/')) {
+    try {
+      const profile = JSON.parse(localStorage.getItem('prestigious-beta-profile-v1'));
+      setBalance(Number.isSafeInteger(profile?.balance) && profile.balance >= 0 ? profile.balance : 2500);
+      setCasinoPayoutMultiplier(0);
+      return;
+    } catch (error) {
+      console.error('Could not restore beta balance:', error);
+    }
+  }
   try {
     const data = await api('/balance');
     setBalance(data.balance);
@@ -666,6 +682,9 @@ function selectGame(name, selected) {
   if (name === 'leaderboard') {
     loadLeaderboard();
   }
+  if (name === 'painiataro' && window.resumePainiataro) {
+    window.resumePainiataro(false);
+  }
   if (name === 'house-learns') window.refreshHouseLearns();
 }
 
@@ -730,7 +749,7 @@ async function loadLeaderboard() {
       data.biggestWins.map((row, index) => [
         cell(index + 1),
         cell(row.name),
-        cell(row.game === 'plinko' ? 'Plinko' : row.game === 'bills' ? 'Pass the Bills' : row.game === 'poker' ? 'Poker' : 'Blackjack'),
+        cell(row.game === 'plinko' ? 'Plinko' : row.game === 'bills' ? 'Pass the Bills' : row.game === 'poker' ? 'Poker' : row.game === 'painiataro' ? 'Paniataro' : 'Blackjack'),
         cell(format(row.bet)),
         cell(format(row.payout), 'win'),
         cell(`${formatMultiplier(row.multiplier)}×`)
@@ -1203,7 +1222,7 @@ autoButton.addEventListener('click', toggleAuto);
 })();
 
 // Bets are whole numbers only: block decimal characters and strip any pasted ones.
-['#plinkoBet', '#bjBet', '#billsBet'].forEach(selector => {
+['#plinkoBet', '#bjBet', '#billsBet', '#painiataroBet'].forEach(selector => {
   const input = $(selector);
   input.addEventListener('keydown', event => {
     if (['.', ',', 'e', 'E', '+', '-'].includes(event.key)) {
@@ -1227,4 +1246,5 @@ authReady.then(async auth => {
   updateTotals();
   await Promise.all([loadMultipliers(), refreshBalance()]);
   window.resumeBlackjack();
+  window.resumePainiataro?.();
 });

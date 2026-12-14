@@ -1,7 +1,7 @@
 import { json, Router } from "express";
 import { loadSession } from "../../web/auth.js";
 import Player from "../../classes/Player.js";
-import { calculateScavengeWeights, consumePlayerItem, getAutoSellSetting, getItemCirculation, getPlayerItemProfile, getPlayerScavengeState, getRecentScavengeScores, getSaleProtections, scavengeExperience, scavengeForPlayer, scavengeOdds, sellPlayerItem, sellPlayerItems, setAutoSellSetting, setSaleProtection, validSaleProtection } from "../../game/items/itemStorage.js";
+import { baselineItemWeights, consumePlayerItem, getAutoSellSetting, getItemCirculation, getPlayerItemProfile, getPlayerScavengeState, getRecentScavengeScores, getSaleProtections, scavengeExperience, scavengeForPlayer, scavengeOdds, sellPlayerItem, sellPlayerItems, setAutoSellSetting, setSaleProtection, validSaleProtection } from "../../game/items/itemStorage.js";
 import { Backpack, BackpackUpgrade, CraftableItem, describeConsumableBonus, describeExperienceConsumable, describeToolBonus, items, ItemCategory, Tool } from "../../resources/items.js";
 import { getLootboxInventory } from "../../game/items/lootboxStorage.js";
 import { changeRecipePin, describePinnedRecipes, getRecipePinState, recipeIngredients, setRecipeSaleProtection } from "../../game/items/recipePins.js";
@@ -11,14 +11,6 @@ import { getItemPriceHistory, isPriceHistoryRange } from "../../game/items/itemP
 import { getAssetHighlights } from "../../game/players/assetHighlights.js";
 
 const router = Router();
-
-function baselineItemWeights(circulation: ReadonlyMap<string, string>, recentScores: ReadonlyMap<string, number>) {
-    const candidates = Object.entries(items).filter(([, item]) => item.canScavenge)
-        .map(([key, item]) => ({ key, item }));
-    const counts = new Map([...circulation].map(([key, quantity]) => [key, Number(quantity)]));
-    const weights = calculateScavengeWeights(candidates, counts, [], new Player("Baseline", ""), [], recentScores);
-    return { candidates, weights };
-}
 
 function itemOdds(circulation: ReadonlyMap<string, string>, recentScores: ReadonlyMap<string, number>): Map<string, number | null> {
     const { candidates, weights } = baselineItemWeights(circulation, recentScores);
@@ -305,15 +297,20 @@ router.post("/sell", async (request, response, next) => {
     next();
 }, json({ limit: "4kb" }), async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
-    const { item, quantity, expectedPrice } = request.body ?? {};
+    const { item, quantity, expectedPrice, confirmed } = request.body ?? {};
     if (typeof item !== "string" || !Number.isSafeInteger(quantity) || quantity < 1 ||
+        (confirmed !== undefined && typeof confirmed !== "boolean") ||
         (expectedPrice !== undefined && (!Number.isSafeInteger(expectedPrice) || expectedPrice < 1))) {
         response.status(400).json({ error: "Choose an item and a positive whole-number quantity." });
         return;
     }
-    const result = await sellPlayerItem(response.locals.userId, item, quantity, expectedPrice);
+    const result = await sellPlayerItem(response.locals.userId, item, quantity, expectedPrice, confirmed === true);
     if (result.status === "invalid") {
         response.status(400).json({ error: "That item cannot be sold." });
+    } else if (result.status === "confirmation-required") {
+        response.status(409).json({ error: "Confirm the sale of this tool before selling it." });
+    } else if (result.status === "equipped") {
+        response.status(409).json({ error: "Unequip this tool before selling it." });
     } else if (result.status === "unowned") {
         response.status(409).json({ error: `You only own ${result.owned} of that item.`, owned: result.owned });
     } else if (result.status === "protected") {
@@ -381,7 +378,7 @@ router.post(["/use", "/sell-batch"], async (request, response, next) => {
         } else if (result.status === "unowned") {
             response.status(409).json({ error: `You only own ${result.owned} of ${items[result.key].name}. Nothing was sold.`, item: result.key, owned: result.owned });
         } else if (result.status === "protected") {
-            response.status(409).json({ error: `${items[result.key].name} is protected by your sale settings or as an ingredient in a pinned recipe. Nothing was sold.`, item: result.key });
+            response.status(409).json({ error: `${items[result.key].name} is protected by your sale settings, a pinned recipe, or the bulk-sale tool restriction. Nothing was sold.`, item: result.key });
         } else if (result.status === "price-changed") {
             response.status(409).json({ error: `${items[result.key].name}'s price changed. Refresh and check the new price. Nothing was sold.`, item: result.key });
         } else if (result.status === "protection-unavailable") {

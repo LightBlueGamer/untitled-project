@@ -147,6 +147,20 @@ describe("scavenging", () => {
         expect(formatRemaining(1_200)).toBe("2 seconds");
     });
 
+    test("quick scavenger compounds after existing cooldown bonuses and the old minimum", () => {
+        const player = new Player("Test", "1", { skills: ["scavenging_efficiency", "quick_scavenger", "quick_scavenger"] });
+        expect(getScavengeCooldownMs(player)).toBe(Math.floor(scavengeCooldownMs * 0.85 * 0.995 ** 2));
+        const many = new Player("Test", "2", { skills: Array(2000).fill("quick_scavenger") });
+        expect(getScavengeCooldownMs(many)).toBe(Math.max(1, Math.floor(scavengeCooldownMs * 0.995 ** 2000)));
+        class ShortBaseCooldown extends Player {
+            override get scavengeCooldownMultiplier() { return 0.1 * 0.995 ** 2; }
+        }
+        const shortBase = new ShortBaseCooldown("Test", "4", { skills: ["quick_scavenger", "quick_scavenger"] });
+        expect(getScavengeCooldownMs(shortBase)).toBe(Math.floor(60_000 * 0.995 ** 2));
+        const extreme = new Player("Test", "3", { skills: Array(200000).fill("quick_scavenger") });
+        expect(getScavengeCooldownMs(extreme)).toBe(1);
+    });
+
     test("consumables grant timed scavenging effects", () => {
         expect(items.trail_rations.consumableBonus).toMatchObject({
             type: "extraFindChance",

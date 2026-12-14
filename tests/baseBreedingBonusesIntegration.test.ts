@@ -86,7 +86,7 @@ describe.skipIf(!databaseUrl)("breeding progression on PostgreSQL", () => {
         ]);
         expect(attempts.filter(result => result.status === "fulfilled")).toHaveLength(1);
         let state = await base.getBase(user);
-        expect(state.breeding.eggs[0].readyAt).toBe(new Date(target.ready_at.getTime() - 3600000).toISOString());
+        expect(state.breeding.eggs[0].readyAt).toBe(new Date(target.ready_at.getTime() - 5 * 60_000).toISOString());
         expect(state.breeding.hatchItems).toEqual([]);
         await give(user, "hatch_crystal_eternal");
         await base.accelerateBaseEgg(user, target.id, "hatch_crystal_eternal");
@@ -106,7 +106,7 @@ describe.skipIf(!databaseUrl)("breeding progression on PostgreSQL", () => {
         await expect(base.accelerateBaseEgg(user, target.id, "hatch_crystal_common")).rejects.toThrow("already ready");
         const state = await base.getBase(user);
         expect(Date.parse(state.breeding.eggs[0].readyAt)).toBeLessThanOrEqual(Date.parse(state.serverNow));
-        expect(state.breeding.hatchItems).toMatchObject([{ key: "hatch_crystal_common", quantity: 1, hours: 1 }]);
+        expect(state.breeding.hatchItems).toMatchObject([{ key: "hatch_crystal_common", quantity: 1, minutes: 5 }]);
         expect(state.base.companions).toHaveLength(5);
     });
 

@@ -328,32 +328,36 @@ integration("companion storage with PostgreSQL", () => {
         await equipPlayerTool("replace-tool-sale", "iron_pick");
         const [result, sale] = await Promise.all([
             equipPlayerTool("replace-tool-sale", "field_satchel", "iron_pick"),
-            sellPlayerItem("replace-tool-sale", "field_satchel", 1),
+            sellPlayerItem("replace-tool-sale", "field_satchel", 1, undefined, true),
         ]);
         expect(["equipped", "unowned"]).toContain(result);
-        expect(sale.status).toBe("sold");
-        expect((await getPlayerScavengeState("replace-tool-sale")).equippedTools).not.toContain("field_satchel");
+        expect(["sold", "equipped"]).toContain(sale.status);
+        const equipped = (await getPlayerScavengeState("replace-tool-sale")).equippedTools;
+        if (sale.status === "sold") expect(equipped).not.toContain("field_satchel");
+        else expect(equipped).toContain("field_satchel");
     });
 
-    test("bulk sale atomically credits inventory and unequips sold-out tools", async () => {
+    test("bulk sale protects tools and atomically sells other inventory", async () => {
         await mocks.pool!.query(`INSERT INTO players (id, data) VALUES ('bulk-sale', '{"balance":10}')`);
         await mocks.pool!.query("INSERT INTO player_items VALUES ($1, $2, 1), ($1, $3, 3)", ["bulk-sale", "iron_pick", "wild_berries"]);
         await equipPlayerTool("bulk-sale", "iron_pick");
-        const rejected = await sellPlayerItems("bulk-sale", [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 4 }]);
+        const protectedTool = await sellPlayerItems("bulk-sale", [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 1 }]);
+        expect(protectedTool).toEqual({ status: "protected", key: "iron_pick" });
+        const rejected = await sellPlayerItems("bulk-sale", [{ item: "wild_berries", quantity: 4 }]);
         expect(rejected).toEqual({ status: "unowned", key: "wild_berries", owned: 3 });
         expect((await getPlayerScavengeState("bulk-sale")).equippedTools).toEqual(["iron_pick"]);
         expect((await Player.findById("bulk-sale"))?.balance).toBe(10);
-        const sale = await sellPlayerItems("bulk-sale", [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 2 }]);
+        const sale = await sellPlayerItems("bulk-sale", [{ item: "wild_berries", quantity: 2 }]);
         expect(sale.status).toBe("sold");
         if (sale.status !== "sold") throw new Error("Expected successful sale");
-        expect(sale.items.map(item => item.unequipped)).toEqual([true, false]);
-        expect((await getPlayerScavengeState("bulk-sale")).equippedTools).toEqual([]);
+        expect(sale.items.map(item => item.unequipped)).toEqual([false]);
+        expect((await getPlayerScavengeState("bulk-sale")).equippedTools).toEqual(["iron_pick"]);
         expect((await Player.findById("bulk-sale"))?.balance).toBe(10 + sale.proceeds);
         expect((await mocks.pool!.query("SELECT item_key, quantity FROM player_items WHERE player_id = $1", ["bulk-sale"])).rows)
-            .toEqual([{ item_key: "wild_berries", quantity: 1 }]);
+            .toEqual([{ item_key: "iron_pick", quantity: 1 }, { item_key: "wild_berries", quantity: 1 }]);
     });
 
-    test("a concurrent consumable use and bulk sale cannot double-spend inventory", async () => {
+    test("bulk sale cannot include an equipped tool during a concurrent consumable use", async () => {
         await mocks.pool!.query(`INSERT INTO players (id, data) VALUES ('bulk-use-race', '{}')`);
         await mocks.pool!.query("INSERT INTO player_items VALUES ($1, $2, 1), ($1, $3, 1)", ["bulk-use-race", "iron_pick", "wild_berries"]);
         await equipPlayerTool("bulk-use-race", "iron_pick");
@@ -361,16 +365,10 @@ integration("companion storage with PostgreSQL", () => {
             sellPlayerItems("bulk-use-race", [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 1 }]),
             consumePlayerItem("bulk-use-race", "wild_berries"),
         ]);
-        if (sale.status === "sold") {
-            expect(used).toBe("unowned");
-            expect((await getPlayerScavengeState("bulk-use-race")).equippedTools).toEqual([]);
-            expect(await getPlayerItemBonuses("bulk-use-race")).toEqual([]);
-        } else {
-            expect(sale).toEqual({ status: "unowned", key: "wild_berries", owned: 0 });
-            expect(used).toMatchObject({ status: "used" });
-            expect((await getPlayerScavengeState("bulk-use-race")).equippedTools).toEqual(["iron_pick"]);
-            expect(await getPlayerItemBonuses("bulk-use-race")).toMatchObject([{ type: "scavengeRarity", multiplier: 1.05 }]);
-        }
+        expect(sale).toEqual({ status: "protected", key: "iron_pick" });
+        expect(used).toMatchObject({ status: "used" });
+        expect((await getPlayerScavengeState("bulk-use-race")).equippedTools).toEqual(["iron_pick"]);
+        expect(await getPlayerItemBonuses("bulk-use-race")).toMatchObject([{ type: "scavengeRarity", multiplier: 1.05 }]);
     });
 
     test("using overlapping consumables stacks chance bonuses additively and rarity bonuses multiplicatively", async () => {

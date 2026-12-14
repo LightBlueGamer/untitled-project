@@ -2,7 +2,7 @@ import type { Client } from "discord.js";
 import type { PoolClient } from "pg";
 import { getCache, getPool } from "../core/database.js";
 import { PrestigeBuff } from "../resources/prestigeBuffs.js";
-import { EffectOperation, getSkill, type MessageSkill, type MessageSkillReward, type Skill, SkillEffect } from "../resources/skills.js";
+import { EffectOperation, getSkill, repeatableMultiplier, skillRank, type MessageSkill, type MessageSkillReward, type Skill, SkillEffect } from "../resources/skills.js";
 import { loseCompanion, obtainCompanion, type OwnedCompanion } from "../game/companions/companionStorage.js";
 import { applyCompanionBonuses, companionIdentity, getCompanion, type Companion } from "../resources/companions.js";
 import { globalLevelXp } from "../core/levelCurve.js";
@@ -249,8 +249,11 @@ export default class Player {
                 balance: rewardRange("balance", messageBalanceRange),
             },
             prestige,
-            skills: this.skills.map(getSkill).filter((skill): skill is Skill => skill !== undefined)
-                .map(skill => ({ name: skill.name, description: skill.description })),
+            skills: [...new Set(this.skills)].flatMap(key => {
+                const skill = getSkill(key);
+                return skill ? [{ name: skill.repeatable ? `${skill.name} (Rank ${skillRank(this.skills, key)})` : skill.name,
+                    description: skill.description }] : [];
+            }),
             companions: this.activeCompanions.map(companion => ({ name: companion.name, description: companion.description })),
         };
     }
@@ -593,7 +596,7 @@ export default class Player {
         const unlocked = this.skills
             .map(getSkill)
             .filter((skill): skill is Exclude<Skill, MessageSkill> =>
-                skill !== undefined && skill.operation !== EffectOperation.Message && skill.effect === effect);
+                skill !== undefined && !skill.repeatable && skill.operation !== EffectOperation.Message && skill.effect === effect);
 
         let result = amount;
 
@@ -605,7 +608,7 @@ export default class Player {
             result = skill.skill(result);
         }
 
-        return result;
+        return result * repeatableMultiplier(this.skills, effect);
     }
 
     private applyPassiveExperienceSkills(amount: number): number {

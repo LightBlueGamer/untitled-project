@@ -20,6 +20,38 @@ describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
     });
     afterAll(async () => { await db.pool.end(); });
 
+    test("notifies opted-in hosts and all distinct bidders when an auction ends", async () => {
+        const [seller, first, second] = ["notify-seller", "notify-first", "notify-second"].map(role => `${prefix}-${role}`);
+        for (const id of [seller, first, second]) {
+            await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$2::jsonb)", [id, JSON.stringify({ balance: 10000 })]);
+        }
+        await db.pool.query("UPDATE notification_preferences SET mode='off' WHERE user_id=ANY($1::text[])", [[seller, first, second]]);
+        await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,'wild_berries',1)", [seller]);
+        await db.pool.query(`INSERT INTO notification_preferences (user_id,type,mode) VALUES
+            ($1,'auction_bid','inbox'),($1,'auction_host_end','inbox'),
+            ($2,'auction_participant_end','inbox'),($2,'auction_outbid','inbox'),
+            ($3,'auction_participant_end','inbox')
+            ON CONFLICT (user_id,type) DO UPDATE SET mode=EXCLUDED.mode`, [seller, first, second]);
+        const listing = await auctions.createAuction(seller, {
+            kind: "item", key: "wild_berries", quantity: 1, title: "Notices", description: "", price: 100, hours: 2,
+        });
+        await auctions.bidAuction(listing.id, first, 100);
+        await auctions.bidAuction(listing.id, second, 105);
+        await auctions.bidAuction(listing.id, first, 111);
+        await auctions.bidAuction(listing.id, first, 117);
+        await auctions.endAuction(listing.id, seller);
+        const result = await db.pool.query<{ user_id: string; title: string }>(
+            "SELECT user_id,title FROM notifications WHERE user_id=ANY($1::text[]) ORDER BY id", [[seller, first, second]],
+        );
+        expect(result.rows.filter(row => row.user_id === seller && row.title === "Your auction received a bid")).toHaveLength(4);
+        expect(result.rows.filter(row => row.user_id === seller && row.title === "Your auction ended")).toHaveLength(1);
+        expect(result.rows.filter(row => row.user_id === first && row.title === "You were outbid")).toHaveLength(1);
+        expect(result.rows.filter(row => row.user_id === second && row.title === "You were outbid")).toHaveLength(0);
+        for (const bidder of [first, second]) {
+            expect(result.rows.filter(row => row.user_id === bidder && row.title === "Auction ended")).toHaveLength(1);
+        }
+    });
+
     test("reserves assets and funds, handles concurrent bids, settlement and backpack claims", async () => {
         const listing = await auctions.createAuction(ids[0], { kind: "item", key: "wild_berries", quantity: 2, title: "Berries", description: "", price: 100, hours: 2 });
         const stock = await db.pool.query("SELECT quantity FROM player_items WHERE player_id=$1 AND item_key='wild_berries'", [ids[0]]);
@@ -147,11 +179,14 @@ describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
         expect((await db.pool.query("SELECT bonus_type,multiplier,duration_minutes FROM player_lootbox_boosts WHERE player_id=$1", [ids[2]])).rows).toContainEqual({ bonus_type: "experience", multiplier: 1.5, duration_minutes: 30 });
     });
 
-    test("unequips a listed tool and refuses a lootbox with a pending reward", async () => {
+    test("refuses to list equipped tools and lootboxes with pending rewards", async () => {
         await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,'iron_pick',1)", [ids[0]]);
         await db.pool.query("INSERT INTO player_scavenge_state (player_id,equipped_tools) VALUES ($1,ARRAY['iron_pick']) ON CONFLICT (player_id) DO UPDATE SET equipped_tools=ARRAY['iron_pick']", [ids[0]]);
-        const tool = await auctions.createAuction(ids[0], { kind: "item", key: "iron_pick", quantity: 1, title: "Pick", description: "", price: 100, hours: 2 });
-        expect((await db.pool.query("SELECT equipped_tools FROM player_scavenge_state WHERE player_id=$1", [ids[0]])).rows[0].equipped_tools).toEqual([]);
+        const toolInput = { kind: "item" as const, key: "iron_pick", quantity: 1, title: "Pick", description: "", price: 100, hours: 2 };
+        await expect(auctions.createAuction(ids[0], toolInput)).rejects.toThrow("Unequip this tool");
+        expect((await db.pool.query("SELECT equipped_tools FROM player_scavenge_state WHERE player_id=$1", [ids[0]])).rows[0].equipped_tools).toEqual(["iron_pick"]);
+        await db.pool.query("UPDATE player_scavenge_state SET equipped_tools='{}' WHERE player_id=$1", [ids[0]]);
+        const tool = await auctions.createAuction(ids[0], toolInput);
         await auctions.endAuction(tool.id, ids[0]);
         const box = await db.pool.query("INSERT INTO player_lootboxes (player_id,rarity,pending_reward) VALUES ($1,'rare','{}'::jsonb) RETURNING id::text", [ids[0]]);
         const balance = (await Player.findById(ids[0]))!.balance;

@@ -9,6 +9,7 @@ class Element {
     attributes: Record<string, string> = {};
     children: Element[] = [];
     disabled = false;
+    hidden = false;
     matchSelector = "";
     listeners: Record<string, (event: { target: Element; clientX?: number; clientY?: number; key?: string; preventDefault?: () => void }) => void> = {};
     classList = { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() };
@@ -27,8 +28,10 @@ function setup(fetch: ReturnType<typeof vi.fn>) {
     const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
     const marker = new Element();
     const countMarker = new Element();
+    const probabilityMarker = new Element();
     Object.assign(nodes.priceHistoryChart, {
-        querySelector: (selector: string) => selector === ".price-marker" ? marker : countMarker,
+        querySelector: (selector: string) => selector === ".price-marker" ? marker
+            : selector === ".circulation-marker" ? countMarker : probabilityMarker,
         getBoundingClientRect: () => ({ left: 10, top: 20, width: 760, height: 240 }),
     });
     const buttons = ["1h", "1d", "1w", "1m", "1y", "all"].map(range => {
@@ -40,7 +43,7 @@ function setup(fetch: ReturnType<typeof vi.fn>) {
         querySelectorAll: () => buttons,
         contains: (element: Element) => buttons.includes(element),
     });
-    const seriesButtons = ["price", "circulation"].map(series => {
+    const seriesButtons = ["price", "circulation", "probability"].map(series => {
         const button = new Element();
         button.dataset.priceSeries = series;
         return button;
@@ -54,12 +57,12 @@ function setup(fetch: ReturnType<typeof vi.fn>) {
         document: { querySelector: (selector: string) => nodes[selector.slice(1)], createElement: () => new Element() },
     });
     runInContext(readFileSync("public/scripts/item-price-history.js", "utf8"), context);
-    return { nodes, buttons, seriesButtons, marker, countMarker,
+    return { nodes, buttons, seriesButtons, marker, countMarker, probabilityMarker,
         click: (index: number) => ranges.listeners.click({ target: buttons[index] }),
         selectSeries: (index: number) => series.listeners.click({ target: seriesButtons[index] }) };
 }
 
-type Sample = { at: string; price: number; gapBefore: boolean; circulation?: string | null; circulationEstimated?: boolean | null; circulationGapBefore?: boolean };
+type Sample = { at: string; price: number; gapBefore: boolean; circulation?: string | null; circulationEstimated?: boolean | null; circulationGapBefore?: boolean; probability?: number | null; probabilityGapBefore?: boolean };
 const response = (range: string, samples: Sample[]) => ({
     ok: true, json: async () => ({ range, startedAt: samples[0]?.at ?? null, samples }),
 });
@@ -73,7 +76,8 @@ test("highlights visible trends and filters the lines", async () => {
     ];
     const { nodes, countMarker, marker, seriesButtons, selectSeries } = setup(vi.fn().mockResolvedValue(response("1d", samples)));
     await vi.waitFor(() => expect(nodes.priceHistoryChart.innerHTML).toContain('class="circulation-line"'));
-    expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["true", "true"]);
+    expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["true", "true", "false"]);
+    expect(seriesButtons[2].hidden).toBe(true);
     expect(nodes.priceHistoryChart.innerHTML).not.toContain("circulation-estimate");
     expect(nodes.priceHistoryChart.innerHTML).not.toMatch(/class="(?:price|circulation)-point"/);
     const target = new Element();
@@ -109,7 +113,7 @@ test("highlights visible trends and filters the lines", async () => {
     expect(countMarker.attributes.visibility).toBe("hidden");
     selectSeries(0);
     expect(nodes.priceHistoryChart.attributes["data-visible"]).toBe("circulation");
-    expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["false", "true"]);
+    expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["false", "true", "false"]);
     expect(nodes.priceHistorySummary.textContent).toContain("Latest sampled $40");
     expect(nodes.priceHistoryChart.attributes["data-highlight"]).toBeUndefined();
     nodes.priceHistoryChart.listeners.pointermove({ target: nodes.priceHistoryChart, clientX: 297, clientY: 140 });
@@ -122,14 +126,14 @@ test("highlights visible trends and filters the lines", async () => {
     expect(countMarker.attributes.visibility).toBe("hidden");
     selectSeries(1);
     expect(nodes.priceHistoryChart.attributes["data-visible"]).toBe("none");
-    expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["false", "false"]);
+    expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["false", "false", "false"]);
     nodes.priceHistoryChart.listeners.pointermove({ target: nodes.priceHistoryChart, clientX: 297, clientY: 140 });
     expect(nodes.priceHistoryChart.attributes["data-highlight"]).toBeUndefined();
     nodes.priceHistoryChart.listeners.focus({ target: nodes.priceHistoryChart });
     expect(nodes.priceHistoryChart.attributes["data-highlight"]).toBeUndefined();
     selectSeries(0);
     expect(nodes.priceHistoryChart.attributes["data-visible"]).toBe("price");
-    expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["true", "false"]);
+    expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["true", "false", "false"]);
     nodes.priceHistoryChart.listeners.pointermove({ target: nodes.priceHistoryChart, clientX: 297, clientY: 90 });
     expect(nodes.priceHistoryTooltip.textContent).toContain("Price $35");
     expect(nodes.priceHistoryTooltip.textContent).not.toContain("Circulation");
@@ -235,6 +239,36 @@ describe("item price history page", () => {
         click(2);
         await vi.waitFor(() => expect(nodes.priceHistoryChart.attributes["data-visible"]).toBe("circulation"));
         expect(seriesButtons[1].disabled).toBe(false);
-        expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["false", "true"]);
+        expect(seriesButtons.map(button => button.attributes["aria-pressed"])).toEqual(["false", "true", "false"]);
+    });
+
+    test("plots and toggles probability, preserves gaps, and supports keyboard navigation", async () => {
+        const samples: Sample[] = [
+            { at: "2026-01-01T00:00:00Z", price: 20, gapBefore: false, probability: 0.02, probabilityGapBefore: false },
+            { at: "2026-01-01T00:01:00Z", price: 25, gapBefore: false, probability: null, probabilityGapBefore: true },
+            { at: "2026-01-01T00:02:00Z", price: 30, gapBefore: false, probability: 0.04, probabilityGapBefore: true },
+        ];
+        const { nodes, seriesButtons, probabilityMarker, selectSeries } = setup(vi.fn().mockResolvedValue(response("1d", samples)));
+        await vi.waitFor(() => expect(nodes.priceHistoryChart.innerHTML).toContain('class="probability-line"'));
+        expect(seriesButtons[2].disabled).toBe(false);
+        expect(seriesButtons[2].hidden).toBe(false);
+        expect(nodes.priceHistoryChart.innerHTML).toMatch(/class="probability-line" d="M [^"]+ L [^"]+ M [^"]+ L [^"]+"/);
+        nodes.priceHistoryChart.listeners.focus({ target: nodes.priceHistoryChart });
+        nodes.priceHistoryChart.listeners.keydown({ target: nodes.priceHistoryChart, key: "ArrowUp", preventDefault: vi.fn() });
+        expect(nodes.priceHistoryTooltip.textContent).toContain("Probability 4%");
+        expect(probabilityMarker.attributes.visibility).toBe("visible");
+        nodes.priceHistoryChart.listeners.keydown({ target: nodes.priceHistoryChart, key: "ArrowLeft", preventDefault: vi.fn() });
+        expect(nodes.priceHistoryTooltip.textContent).toContain("Probability 2%");
+        selectSeries(2);
+        expect(nodes.priceHistoryChart.attributes["data-show-probability"]).toBe("false");
+        nodes.priceHistoryChart.listeners.pointermove({ target: nodes.priceHistoryChart, clientX: 110, clientY: 100 });
+        expect(nodes.priceHistoryTooltip.textContent).not.toContain("Probability");
+    });
+
+    test("disables probability when the API supports it but the item has none", async () => {
+        const samples: Sample[] = [{ at: "2026-01-01T00:00:00Z", price: 20, gapBefore: false, probability: null, probabilityGapBefore: false }];
+        const { seriesButtons } = setup(vi.fn().mockResolvedValue(response("1d", samples)));
+        await vi.waitFor(() => expect(seriesButtons[2].disabled).toBe(true));
+        expect(seriesButtons[2].hidden).toBe(false);
     });
 });

@@ -5,6 +5,7 @@ import { profileImage } from "../bot/ledgerImages.js";
 import { profileCardCompanions } from "../bot/profileCard.js";
 import { getPool } from "../core/database.js";
 import { getApprovedProfileArt, normalizeProfileArt, profileArtMaxBytes, profileArtModerators } from "../game/players/profileCardArt.js";
+import { getProfileBadges } from "../game/players/profileBadges.js";
 import { loadSession } from "../web/auth.js";
 
 const router = Router();
@@ -87,9 +88,9 @@ async function sendCardPreview(userId: string, artwork: Buffer | null, response:
         response.status(404).json({ error: "Player not found. Participate in Discord first." });
         return;
     }
-    const companions = await profileCardCompanions(player);
+    const [companions, badges] = await Promise.all([profileCardCompanions(player), getProfileBadges(userId)]);
     response.setHeader("X-Content-Type-Options", "nosniff");
-    response.type("gif").send(profileImage(player, companions, artwork));
+    response.type("gif").send(profileImage(player, companions, artwork, badges));
 }
 
 router.get("/me/card", async (request, response) => {

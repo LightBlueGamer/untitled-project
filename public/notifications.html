@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Notifications | Prestigious</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/notification-icon-192.png">
+    <script src="/scripts/theme.js"></script><link rel="stylesheet" href="/styles/main.css">
+  </head>
+  <body><div class="wrap"><header id="siteHeader"></header><main>
+    <div class="hero"><div><div class="eyebrow">Your inbox</div><h1>Notifications</h1><p>Keep track of your updates.</p></div></div>
+    <section class="panel notification-page">
+      <div class="notification-menu-heading"><h2>Inbox</h2><button id="inboxReadAll" class="btn secondary-btn" type="button">Mark all read</button></div>
+      <p id="inboxStatus" class="status" role="status">Loading notifications…</p>
+      <div id="inboxList"></div>
+      <button id="inboxMore" class="btn secondary-btn hidden" type="button">Load more</button>
+    </section>
+    <section class="panel notification-page">
+      <h2>Device notifications</h2>
+      <p>Enable notifications for this browser to receive updates even when the site is closed. Choose notification types in <a href="/profile?tab=settings">profile settings</a> when available.</p>
+      <p>On iPhone and iPad, add Prestigious to your Home Screen and open it there first.</p>
+      <p id="pushStatus" class="status" role="status">Checking device notification support…</p>
+      <button id="pushEnable" class="btn hidden" type="button">Enable device notifications</button>
+      <button id="pushDisable" class="btn secondary-btn hidden" type="button">Disable on this device</button>
+    </section>
+  </main></div><script src="/scripts/nav.js"></script><script src="/scripts/device-notifications.js"></script><script src="/scripts/notifications.js"></script></body>
+</html>

@@ -27,6 +27,7 @@
             <div class="profile-identity-text">
               <div class="eyebrow">Adventurer's record</div>
               <h2 id="profileName">Adventurer</h2>
+              <div id="profileBadges" class="profile-badges" aria-label="Profile badges"></div>
               <p id="profileUsername" class="profile-username"></p>
               <div id="profileRank" class="profile-rank"></div>
             </div>
@@ -82,6 +83,7 @@
               <button type="button" class="sort-button" data-sort="DEF" aria-label="Sort by Defense" aria-pressed="false">Defense <span class="sort-arrow" aria-hidden="true">↕</span></button>
               <button type="button" class="sort-button" data-sort="SPD" aria-label="Sort by Speed" aria-pressed="false">Speed <span class="sort-arrow" aria-hidden="true">↕</span></button>
               <button type="button" class="sort-button" data-sort="CRIT" aria-label="Sort by Crit" aria-pressed="false">Crit <span class="sort-arrow" aria-hidden="true">↕</span></button>
+              <button type="button" class="sort-button hidden" data-sort="POTENTIAL" aria-label="Sort by total Potential" aria-pressed="false">Potential <span class="sort-arrow" aria-hidden="true">↕</span></button>
             </div>
           </div>
           <p id="profileCompanionNewStatus" role="status" aria-live="polite"></p>
@@ -208,6 +210,15 @@
             <p id="profileNameStatus" role="status" aria-live="polite"></p>
           </form>
           <div id="profileDetailSettings" class="hidden">
+            <section id="notificationPreferences" class="hidden" aria-labelledby="notificationPreferencesTitle">
+              <h4 id="notificationPreferencesTitle">Notifications</h4>
+              <p class="profile-settings-hint">Choose which updates go to your inbox or also notify your devices. Enable device notifications on each browser you use.</p>
+              <p id="pushStatus" class="status" role="status">Checking device notification support…</p>
+              <button id="pushEnable" class="btn hidden" type="button">Enable device notifications</button>
+              <button id="pushDisable" class="btn secondary-btn hidden" type="button">Disable on this device</button>
+              <div id="notificationPreferenceFields" class="notification-preference-fields"></div>
+              <p id="notificationPreferenceStatus" role="status" aria-live="polite"></p>
+            </section>
             <section aria-labelledby="profileCardArtTitle">
               <h4 id="profileCardArtTitle">Discord profile card artwork</h4>
               <p class="profile-settings-hint">Upload a PNG, JPEG, or non-animated WebP up to 10 MB. Recommended size: 1100 × 500 pixels (22:10 aspect ratio). Images are center-cropped and must be at most 4096 pixels per side and 8 megapixels. Artwork must be approved before appearing on Discord. Your current artwork remains active while a new upload is reviewed.</p>
@@ -261,6 +272,7 @@
       </section>
     </div>
     <script src="/scripts/nav.js"></script>
+    <script src="/scripts/device-notifications.js"></script>
     <script src="/scripts/base.js"></script>
     <script src="/scripts/profile-card-art.js"></script>
     <script src="/scripts/main.js"></script>

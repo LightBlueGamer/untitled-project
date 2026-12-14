@@ -81,7 +81,7 @@ describe("item catalog", () => {
     test("craftable items and tools use valid ingredients and have prices from their recipes", () => {
         for (const [key, item] of Object.entries(items)) {
             if (!(item instanceof CraftableItem)) continue;
-            expect(item.canScavenge).toBe(!!item.hatchHours);
+            expect(item.canScavenge).toBe(!!item.hatchMinutes);
             expect(item.recipe.size).toBeGreaterThan(0);
             const recipeValue = [...item.recipe].reduce((sum, [ingredient, amount]) => {
                 expect(Object.values(items)).toContain(ingredient);
@@ -102,9 +102,9 @@ describe("item catalog", () => {
     test("every consumable has a timed scavenging, XP, or egg hatching effect", () => {
         const consumables = Object.values(items).filter(item => item.category === ItemCategory.Consumable);
         expect(consumables.length).toBeGreaterThan(0);
-        expect(consumables.every(item => item.consumableBonus || item.experienceConsumable || item.hatchHours)).toBe(true);
+        expect(consumables.every(item => item.consumableBonus || item.experienceConsumable || item.hatchMinutes)).toBe(true);
         for (const item of consumables) {
-            if (item.hatchHours || item.experienceConsumable) continue;
+            if (item.hatchMinutes || item.experienceConsumable) continue;
             expect(["scavengeRarity", "extraFindChance"]).toContain(item.consumableBonus?.type);
             expect(item.consumableBonus?.multiplier).toBeGreaterThan(
                 item.consumableBonus?.type === "extraFindChance" ? 0 : 1,
@@ -135,7 +135,7 @@ describe("item catalog", () => {
     test("Hatch Crystals can be scavenged at every rarity and upgraded from the previous tier", () => {
         const crystals = Object.values(hatchCrystals);
         expect(crystals.map(item => item.rarity)).toEqual(Object.values(Rarity));
-        expect(crystals.map(item => item.hatchHours)).toEqual([1, 2, 4, 8, 16, 32, 64]);
+        expect(crystals.map(item => item.hatchMinutes)).toEqual([5, 10, 20, 40, 80, 160, 320]);
         for (const [index, item] of crystals.entries()) {
             expect(item.canScavenge).toBe(true);
             expect(getScavengeWeight(item)).toBeGreaterThan(0);

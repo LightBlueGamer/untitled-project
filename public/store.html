@@ -56,7 +56,7 @@
       <div id="botShopListings" class="market-grid"></div>
     </section>
     <section id="mallPanel" class="panel market-section hidden" role="tabpanel" aria-labelledby="mallTab">
-      <div class="hero"><div><div class="eyebrow">The merchant's collection</div><h2>The Mall</h2></div></div>
+      <div class="hero"><div><div class="eyebrow">The merchant's collection</div><h2>The Mall</h2></div><button id="mallContributionsButton" class="btn secondary-btn" type="button">Contribution insights</button></div>
       <p id="mallStatus" class="status" role="status" aria-live="polite">Loading shop…</p>
       <div class="market-form shop-filters" aria-label="Filter The Mall items">
         <label>Search items <input id="mallSearch" class="search" type="search" placeholder="Search by name"></label>
@@ -65,5 +65,11 @@
       </div>
       <div id="botShopResaleListings" class="market-grid"></div>
     </section>
+    <dialog id="mallContributionsDialog" class="mall-contributions-dialog" aria-labelledby="mallContributionsTitle">
+      <div class="mall-contributions-heading"><div><div class="eyebrow">The community collection</div><h2 id="mallContributionsTitle">Mall contributions</h2></div><button id="mallContributionsClose" class="icon-btn" type="button" aria-label="Close contribution insights">&times;</button></div>
+      <p class="mall-contributions-note">Shows items sold into The Mall and Auto-Sold finds. Purchased items remain in the original contributor's total; the Mall's existing stock at launch was attributed to its original contributor.</p>
+      <p id="mallContributionsStatus" class="status" role="status" aria-live="polite">Loading contributions…</p>
+      <div id="mallContributionsContent"></div>
+    </dialog>
   </main></div><script src="/scripts/nav.js"></script><script src="/scripts/store.js"></script></body>
 </html>

@@ -60,6 +60,7 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
       WEBSITE_URL: ${WEBSITE_URL}
       DEVELOPER_ID: ${DEVELOPER_ID}
+      ARTIST_ID: ${ARTIST_ID:-}
     depends_on:
       log-permissions:
         condition: service_completed_successfully
@@ -107,6 +108,9 @@ services:
       DEVELOPERS: ${DEVELOPERS:-}
       ARTIST_ID: ${ARTIST_ID:-}
       PROFILE_ART_MODERATOR_IDS: ${PROFILE_ART_MODERATOR_IDS:-}
+      WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
+      WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
+      WEB_PUSH_SUBJECT: ${WEB_PUSH_SUBJECT:-}
     depends_on:
       log-permissions:
         condition: service_completed_successfully

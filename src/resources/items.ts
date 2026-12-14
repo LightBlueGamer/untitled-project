@@ -73,7 +73,7 @@ export class Item {
     readonly blacklistTools: Tool[];
     consumableBonus?: ConsumableBonus;
     experienceConsumable?: ExperienceConsumable;
-    hatchHours?: number;
+    hatchMinutes?: number;
 
     constructor(
         name: string,
@@ -606,17 +606,18 @@ for (const [key, tool] of Object.entries(tools)) {
 
 export const hatchCrystals: Record<string, Item> = {};
 const hatchMaterials = ["pine_resin", "moonleaf", "amber_shard", "silver_ore", "sunstone", "echo_crystal", "worldglass"];
+const hatchMinutes = [5, 10, 20, 40, 80, 160, 320];
 for (const [index, rarity] of Object.values(Rarity).entries()) {
-    const hours = 2 ** index;
+    const minutes = hatchMinutes[index];
     const name = `${rarity} Hatch Crystal`;
-    const description = `Use on an egg in your base Hatchery to remove ${hours} hour${hours === 1 ? "" : "s"} of remaining incubation.`;
+    const description = `Use on an egg in your base Hatchery to remove ${minutes} minute${minutes === 1 ? "" : "s"} of remaining incubation.`;
     const previous = Object.values(hatchCrystals)[index - 1];
     const weight = scaleScavengeWeight(rarity, 10_000_000);
     const crystal = previous
         ? new CraftableItem(name, description, rarity, ItemCategory.Consumable,
             new Map([[previous, 2], [scavengableItems[hatchMaterials[index]], 2]]), [], [], weight)
         : new Item(name, description, 50, rarity, ItemCategory.Consumable, weight, true);
-    crystal.hatchHours = hours;
+    crystal.hatchMinutes = minutes;
     hatchCrystals[`hatch_crystal_${rarity.toLowerCase()}`] = crystal;
 }
 

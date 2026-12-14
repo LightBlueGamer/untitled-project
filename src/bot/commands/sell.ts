@@ -1,6 +1,7 @@
-import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
 import { sellPlayerItem } from "../../game/items/itemStorage.js";
+import { items } from "../../resources/items.js";
 
 export default {
     devMode: false,
@@ -14,9 +15,45 @@ export default {
         await interaction.deferReply({ flags: [MessageFlags.Ephemeral] });
         try {
             const player = await Player.get(interaction.user.id, interaction.client);
-            const result = await sellPlayerItem(player.id, interaction.options.getString("item", true), interaction.options.getInteger("quantity") ?? 1);
+            const itemKey = interaction.options.getString("item", true);
+            const amount = interaction.options.getInteger("quantity") ?? 1;
+            let result = await sellPlayerItem(player.id, itemKey, amount);
+            if (result.status === "confirmation-required") {
+                const item = Object.hasOwn(items, itemKey) ? items[itemKey] : undefined;
+                const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+                    new ButtonBuilder().setCustomId("sell:confirm").setLabel("Confirm sale").setStyle(ButtonStyle.Danger),
+                    new ButtonBuilder().setCustomId("sell:cancel").setLabel("Cancel").setStyle(ButtonStyle.Secondary),
+                );
+                await interaction.editReply({
+                    content: `Confirm selling ${amount} × **${item?.name ?? itemKey}**? Equipped tools cannot be sold.`,
+                    components: [row],
+                });
+                let confirmation;
+                try {
+                    confirmation = await (await interaction.fetchReply()).awaitMessageComponent({
+                        filter: component => component.user.id === interaction.user.id,
+                        time: 30_000,
+                    });
+                } catch (error) {
+                    if (error instanceof Error && "code" in error && error.code === "InteractionCollectorError") {
+                        await interaction.editReply({ content: "Tool sale confirmation expired. Nothing was sold.", components: [] });
+                        return;
+                    }
+                    throw error;
+                }
+                await confirmation.deferUpdate();
+                if (confirmation.customId !== "sell:confirm") {
+                    await interaction.editReply({ content: "Tool sale cancelled. Nothing was sold.", components: [] });
+                    return;
+                }
+                result = await sellPlayerItem(player.id, itemKey, amount, undefined, true);
+            }
             if (result.status === "invalid") {
                 await interaction.editReply("Choose a sellable item and a positive quantity.");
+            } else if (result.status === "confirmation-required") {
+                await interaction.editReply("Confirm the sale of this tool before selling it.");
+            } else if (result.status === "equipped") {
+                await interaction.editReply("Unequip this tool before selling it.");
             } else if (result.status === "unowned") {
                 await interaction.editReply(`You do not have enough of that item (you own ${result.owned}).`);
             } else if (result.status === "protected") {

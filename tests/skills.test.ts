@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 
 const mocks = vi.hoisted(() => ({
     session: null as { id: string } | null,
-    player: null as { name?: string; skills: string[]; skillPoints: number } | null,
+    player: null as { name?: string; skills: string[]; skillPoints: number; prestigeLevel?: number } | null,
     invalidate: vi.fn(),
     query: vi.fn(),
     findById: vi.fn(),
@@ -49,9 +49,11 @@ beforeEach(() => {
     mocks.invalidate.mockReset();
     mocks.query.mockReset();
     mocks.findById.mockReset().mockImplementation(async () => mocks.player);
-    mocks.query.mockImplementation(async (_sql, [id, key, cost, prerequisites]) => {
+    mocks.query.mockImplementation(async (_sql, [id, key, cost, prerequisites, , expectedRank, expectedPrestige]) => {
         const player = mocks.player;
-        if (id !== "player-1" || !player || player.skills.includes(key) ||
+        if (id !== "player-1" || !player ||
+            (expectedRank === undefined ? player.skills.includes(key) :
+                player.skills.filter(owned => owned === key).length !== expectedRank || player.prestigeLevel !== expectedPrestige) ||
             prerequisites.some((prerequisite: string) => !player.skills.includes(prerequisite)) || player.skillPoints < cost) {
             return { rows: [] };
         }
@@ -114,6 +116,19 @@ describe("skill tree API", () => {
                 prerequisites,
             }));
         }
+    });
+
+    test("repeatable purchases require the displayed rank and prestige", async () => {
+        mocks.player = { skills: ["deep_focus"], skillPoints: 5, prestigeLevel: 3 };
+        const catalogResponse = await fetch(baseUrl);
+        const data = await catalogResponse.json();
+        expect(data.prestige).toBe(3);
+        expect(data.skills).toContainEqual(expect.objectContaining({ key: "endless_knowledge", repeatable: true }));
+        expect((await buy("endless_knowledge")).status).toBe(400);
+        expect((await buy("endless_knowledge?rank=0&prestige=3")).status).toBe(200);
+        expect((await buy("endless_knowledge?rank=0&prestige=3")).status).toBe(409);
+        expect((await buy("endless_knowledge?rank=1&prestige=3")).status).toBe(200);
+        expect(mocks.player.skillPoints).toBe(0);
     });
 
     test("rejects unknown skills, missing players, prerequisites and insufficient points", async () => {

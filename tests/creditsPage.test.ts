@@ -57,15 +57,18 @@ describe("credits page", () => {
         expect(fetch).toHaveBeenCalledWith("/api/credits", { cache: "no-store" });
         const cards = nodes.get("#creditsPeople")!.children;
         expect(cards[0].children[0].textContent).toBe("Developer");
+        expect(cards[0].children[1].children[0].children[0].src)
+            .toBe("/api/credits/developer-badge");
         expect(cards[0].children[1].children[1].children.map(child => child.textContent)).toEqual(["Alice", "@alice"]);
         expect(cards[0].children[2].href).toBe("/profile?id=123456789012345678");
         expect(cards[1].children[2].href).toBe("/profile?id=234567890123456789");
         expect(cards[1].children[1].children[1].children.map(child => child.textContent))
             .toEqual(["Lexi", "Discord profile could not be loaded."]);
+        expect(cards[1].children[1].children[0].children[0].src)
+            .toBe("/api/credits/artist-badge");
         const avatar = cards[0].children[1].children[0];
-        avatar.children[0].events.get("error")!();
-        expect(avatar.attributes.get("aria-label")).toBe("Discord avatar unavailable");
-        expect(avatar.children).toHaveLength(0);
+        expect(avatar.children).toHaveLength(1);
+        expect(avatar.children[0].src).toBe("/api/credits/developer-badge");
 
         const top = nodes.get("#creditsArtTop")!;
         const left = nodes.get("#creditsArtLeft")!;
@@ -92,6 +95,8 @@ describe("credits page", () => {
         await vi.waitFor(() => expect(nodes.get("#creditsPeople")!.children).toHaveLength(1));
         const card = nodes.get("#creditsPeople")!.children[0];
         expect(card.children[1].children[1].children.map(child => child.textContent)).toEqual(["Lexi", "@artist"]);
+        expect(card.children[1].children[0].children[0].src)
+            .toBe("/api/credits/artist-badge");
         expect(card.children).toHaveLength(2);
         expect(nodes.get("#creditsArtStatus")!.textContent).toBe("No companion artwork is available yet.");
         expect(nodes.get("#creditsShuffle")!.disabled).toBe(true);

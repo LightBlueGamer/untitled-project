@@ -21,7 +21,12 @@
       identity.className = 'credits-card-identity';
       const avatar = document.createElement('div');
       avatar.className = 'credits-avatar';
-      if (entry.profile) {
+      if (entry.role === 'Artist' || entry.role === 'Developer') {
+        const img = document.createElement('img');
+        img.src = entry.role === 'Artist' ? '/api/credits/artist-badge' : '/api/credits/developer-badge';
+        img.alt = `${entry.role} badge`;
+        avatar.append(img);
+      } else if (entry.profile) {
         const img = document.createElement('img');
         img.src = entry.profile.avatarUrl;
         img.alt = '';
@@ -32,7 +37,7 @@
           avatar.textContent = '✦';
           avatar.setAttribute('aria-label', 'Discord avatar unavailable');
         });
-        avatar.append(img);
+          avatar.append(img);
       } else {
         avatar.setAttribute('aria-hidden', 'true');
         avatar.textContent = '✦';

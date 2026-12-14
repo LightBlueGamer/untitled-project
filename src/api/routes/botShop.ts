@@ -1,10 +1,11 @@
 import { json, Router, type ErrorRequestHandler } from "express";
 import { loadSession } from "../../web/auth.js";
-import { BotShopError, botShopAlert, buyBotShopItem, buyResaleItem, getBotShop, getBotShopHistory, readBotShopAlert } from "../../game/economy/botShop.js";
+import { BotShopError, botShopAlert, buyBotShopItem, buyResaleItem, getBotShop, getBotShopContributions, getBotShopHistory, readBotShopAlert } from "../../game/economy/botShop.js";
 
 const router = Router();
 router.use((_request, response, next) => { response.setHeader("Cache-Control", "no-store"); next(); });
 router.get("/", async (_request, response) => { response.json(await getBotShop()); });
+router.get("/contributions", async (_request, response) => { response.json(await getBotShopContributions()); });
 router.get("/history", async (request, response) => {
     const page = request.query.page ?? "0";
     if (typeof page !== "string" || !/^(0|[1-9]\d{0,6})$/.test(page)) throw new BotShopError("Invalid history page.");

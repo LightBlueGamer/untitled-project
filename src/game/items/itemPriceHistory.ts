@@ -1,5 +1,5 @@
 import { getPool } from "../../core/database.js";
-import { getItemCirculation } from "./itemStorage.js";
+import { baselineScavengeProbabilities, getItemCirculation, getRecentScavengeScores } from "./itemStorage.js";
 import { itemPrices } from "./itemPricing.js";
 import { ItemCategory, items } from "../../resources/items.js";
 
@@ -37,7 +37,10 @@ export async function sampleItemPrices(): Promise<void> {
         const countSample = await client.query(
             `INSERT INTO item_circulation_samples (sampled_at) VALUES ($1) ON CONFLICT DO NOTHING RETURNING sampled_at`, [sampledAt],
         );
-        if (priceSample.rows.length || countSample.rows.length) {
+        const probabilitySample = await client.query(
+            `INSERT INTO item_scavenge_probability_samples (sampled_at) VALUES ($1) ON CONFLICT DO NOTHING RETURNING sampled_at`, [sampledAt],
+        );
+        if (priceSample.rows.length || countSample.rows.length || probabilitySample.rows.length) {
             const circulation = await getItemCirculation(client);
             const prices = itemPrices(circulation);
             const entries = [...prices.entries()];
@@ -80,6 +83,13 @@ export async function sampleItemPrices(): Promise<void> {
                     [keys, quantities, sampledAt],
                 );
             }
+            if (probabilitySample.rows.length) {
+                const probabilities = baselineScavengeProbabilities(circulation, await getRecentScavengeScores(client));
+                await client.query(
+                    `UPDATE item_scavenge_probability_samples SET probabilities = $2::jsonb WHERE sampled_at = $1`,
+                    [sampledAt, JSON.stringify(Object.fromEntries(probabilities))],
+                );
+            }
         }
         await client.query("COMMIT");
     } catch (error) {
@@ -104,40 +114,82 @@ export async function getItemPriceHistory(key: string, range: PriceHistoryRange)
     const result = await pool.query<{
         sampled_at: Date; price: string; gap_before: boolean;
         circulation: string | null; circulation_estimated: boolean | null; circulation_gap_before: boolean;
+        probability: number | null; probability_gap_before: boolean; first_probability: Date | null;
     }>(
         `WITH runs AS (
              SELECT s.sampled_at, LAG(s.sampled_at) OVER (ORDER BY s.sampled_at) AS previous,
                  c.sampled_at IS NOT NULL AS has_count,
-                 (SELECT MIN(sampled_at) FROM item_circulation_samples) AS first_count
+                 p.sampled_at IS NOT NULL AS has_probability,
+                 (SELECT MIN(sampled_at) FROM item_circulation_samples) AS first_count,
+                 (SELECT MIN(sampled_at) FROM item_scavenge_probability_samples) AS first_probability
              FROM item_price_samples s LEFT JOIN item_circulation_samples c USING (sampled_at)
+             LEFT JOIN item_scavenge_probability_samples p USING (sampled_at)
              WHERE s.sampled_at >= $2 AND s.sampled_at <= now()
          ), buckets AS (
              SELECT MIN(sampled_at) AS first_at, MAX(sampled_at) AS sampled_at,
                  BOOL_OR(previous IS NOT NULL AND sampled_at - previous > interval '90 seconds') AS gap_before,
                  BOOL_OR((previous IS NOT NULL AND sampled_at - previous > interval '90 seconds')
-                     OR (first_count IS NOT NULL AND sampled_at > first_count AND NOT has_count)) AS circulation_gap_before
+                     OR (first_count IS NOT NULL AND sampled_at > first_count AND NOT has_count)) AS circulation_gap_before,
+                 BOOL_OR((previous IS NOT NULL AND sampled_at - previous > interval '90 seconds')
+                     OR (first_probability IS NOT NULL AND sampled_at > first_probability AND NOT has_probability)) AS probability_gap_before
              FROM runs GROUP BY FLOOR(EXTRACT(EPOCH FROM sampled_at) / $3::double precision)
          ), first_bucket AS (
              SELECT * FROM buckets ORDER BY first_at LIMIT 1
          ), points AS (
-             SELECT sampled_at, gap_before, circulation_gap_before FROM buckets
+             SELECT sampled_at, gap_before, circulation_gap_before, probability_gap_before FROM buckets
              UNION ALL
-             SELECT first_at, false, false FROM first_bucket WHERE first_at < sampled_at
+             SELECT first_at, false, false, false FROM first_bucket WHERE first_at < sampled_at
          )
          SELECT b.sampled_at, b.gap_before, b.circulation_gap_before, h.price::text,
              CASE WHEN c.estimated OR cs.sampled_at IS NOT NULL THEN c.quantity::text END AS circulation,
-             CASE WHEN c.estimated OR cs.sampled_at IS NOT NULL THEN c.estimated END AS circulation_estimated
+             CASE WHEN c.estimated OR cs.sampled_at IS NOT NULL THEN c.estimated END AS circulation_estimated,
+             (ps.probabilities ->> $1)::double precision AS probability, b.probability_gap_before,
+             (SELECT MIN(sampled_at) FROM item_scavenge_probability_samples) AS first_probability
          FROM points b JOIN LATERAL (
              SELECT price FROM item_price_history
              WHERE item_key = $1 AND sampled_at <= b.sampled_at ORDER BY sampled_at DESC LIMIT 1
          ) h ON true
          LEFT JOIN item_circulation_samples cs ON cs.sampled_at = b.sampled_at
+         LEFT JOIN item_scavenge_probability_samples ps ON ps.sampled_at = b.sampled_at
          LEFT JOIN LATERAL (
              SELECT quantity, estimated FROM item_circulation_history
              WHERE item_key = $1 AND sampled_at <= b.sampled_at ORDER BY sampled_at DESC LIMIT 1
          ) c ON true ORDER BY b.sampled_at`,
         [key, start, bucketSeconds],
     );
+    const historical = items[key]?.canScavenge ? result.rows.filter(row =>
+        row.circulation !== null && (!row.first_probability || row.sampled_at < row.first_probability)) : [];
+    const estimates = new Map<number, number>();
+    if (historical.length) {
+        const keys = Object.entries(items).filter(([, item]) => item.canScavenge).map(([itemKey]) => itemKey);
+        const counts = await pool.query<{ sampled_at: Date; item_key: string; quantity: string }>(
+            `SELECT points.sampled_at, candidates.item_key,
+                 COALESCE(previous.quantity, first.quantity, 0)::text AS quantity
+             FROM unnest($1::timestamptz[]) AS points(sampled_at)
+             CROSS JOIN unnest($2::text[]) AS candidates(item_key)
+             LEFT JOIN LATERAL (
+                 SELECT quantity FROM item_circulation_history
+                 WHERE item_key = candidates.item_key AND sampled_at <= points.sampled_at
+                 ORDER BY sampled_at DESC LIMIT 1
+             ) previous ON true
+             LEFT JOIN LATERAL (
+                 SELECT quantity FROM item_circulation_history
+                 WHERE item_key = candidates.item_key ORDER BY sampled_at LIMIT 1
+             ) first ON previous.quantity IS NULL
+             ORDER BY points.sampled_at`,
+            [historical.map(row => row.sampled_at), keys],
+        );
+        const byTime = new Map<number, Map<string, string>>();
+        for (const row of counts.rows) {
+            const at = row.sampled_at.getTime();
+            if (!byTime.has(at)) byTime.set(at, new Map());
+            byTime.get(at)!.set(row.item_key, row.quantity);
+        }
+        for (const [at, circulation] of byTime) {
+            const probability = baselineScavengeProbabilities(circulation, new Map()).get(key);
+            if (probability !== undefined) estimates.set(at, probability);
+        }
+    }
     return {
         range,
         startedAt: startedAt.toISOString(),
@@ -145,6 +197,9 @@ export async function getItemPriceHistory(key: string, range: PriceHistoryRange)
             at: row.sampled_at.toISOString(), price: Number(row.price), gapBefore: row.gap_before,
             circulation: row.circulation, circulationEstimated: row.circulation_estimated,
             circulationGapBefore: row.circulation_gap_before,
+            probability: row.probability ?? estimates.get(row.sampled_at.getTime()) ?? null,
+            probabilityGapBefore: row.probability_gap_before
+                || (estimates.has(row.sampled_at.getTime()) && row.circulation_gap_before),
         })),
     };
 }

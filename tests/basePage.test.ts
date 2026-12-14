@@ -207,7 +207,7 @@ test("hatchery breeds stored companions manually and shows egg parents", async (
                 feedPerAttempt: 2, cooldownMinutes: 5,
                 eggs: accelerated ? [] : [{ id: "3", name: "Scout Egg", readyAt: "2099-01-01T00:00:00Z",
                     father: { id: "1", name: "Scout" }, mother: { id: "2", name: "Scout" } }],
-                hatchItems: accelerated ? [] : [{ key: "hatch_crystal_common", name: "Common Hatch Crystal", hours: 1, quantity: 1 }],
+                hatchItems: accelerated ? [] : [{ key: "hatch_crystal_common", name: "Common Hatch Crystal", minutes: 5, quantity: 1 }],
             },
         }) };
     });
@@ -236,6 +236,7 @@ test("hatchery breeds stored companions manually and shows egg parents", async (
     expect(hatchery.innerHTML).toContain("— pregnant");
     expect(nodes["#baseStatus"].textContent).toBe("Success! Scout is pregnant and an egg is on its way.");
     expect(hatchery.innerHTML).toContain("Common Hatch Crystal");
+    expect(hatchery.innerHTML).toContain("Common Hatch Crystal · -5m");
     const accelerate = { dataset: { breedingAction: "accelerate", eggId: "3" } };
     await handlers.click({ target: { closest: () => accelerate } });
     expect(fetch).toHaveBeenCalledWith("/api/base/egg", expect.objectContaining({

@@ -116,6 +116,29 @@ describe("skill tree page", () => {
         await runInContext('purchaseSkill("child")', context);
         expect(fetch).toHaveBeenCalledTimes(1);
     });
+
+    test("repeatable ranks show next cost and use the displayed rank for purchases", async () => {
+        const repeatable = { key: "endless", name: "Endless", description: "Repeats", prerequisites: ["root"], cost: 2, effect: "experience", repeatable: true };
+        const data = { skills: [...catalog, repeatable], unlocked: ["root", "endless", "endless"], skillPoints: 5, prestige: 3 };
+        const fetch = vi.fn().mockResolvedValueOnce(response({ ...data }))
+            .mockResolvedValueOnce(response({ unlocked: [...data.unlocked, "endless"], skillPoints: 1 }));
+        const { context, elements } = createPage(fetch);
+        await vi.waitFor(() => expect(elements.skillPoints.textContent).toBe("Available skill points: 5"));
+        runInContext('selectSkill("endless")', context);
+        expect(elements.skillDetails.innerHTML).toContain("Rank 2");
+        expect(elements.skillDetails.innerHTML).toContain("Next cost: 4 points");
+        expect(elements.skillDetails.innerHTML).toContain("Upgrade for 4 points");
+        await runInContext('purchaseSkill("endless")', context);
+        expect(fetch).toHaveBeenLastCalledWith("/api/skills/endless?rank=2&prestige=3", { method: "POST" });
+        expect(elements.skillDetails.innerHTML).toContain("Rank 3");
+        expect(elements.skillDetails.innerHTML).toContain("Next cost: 5 points");
+
+        const other = createPage(vi.fn().mockResolvedValue(response({ ...data, name: "Other" })), "?player=other");
+        await vi.waitFor(() => expect(other.elements.skillPoints.textContent).toBe("Available skill points: 5"));
+        runInContext('selectSkill("endless")', other.context);
+        expect(other.elements.skillDetails.innerHTML).toContain("Rank 2");
+        expect(other.elements.skillDetails.innerHTML).not.toContain("skill-purchase");
+    });
     test("renders prerequisites, costs and updates the tree after a purchase", async () => {
         const fetch = vi.fn()
             .mockResolvedValueOnce(response({ skills: catalog, unlocked: [], skillPoints: 3 }))

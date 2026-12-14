@@ -284,7 +284,8 @@ router.get("/wiki/:key", async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.json({
         key: request.params.key, name: companion.name, rarity: companion.rarity,
-        description: companion.description, stats: companion.stats,
+        description: companion.description, lore: companion.lore,
+        abilityDescription: companion.abilityDescription, stats: companion.stats,
         ...(imageUrl ? { imageUrl } : {}),
         ...(maleImageUrl ? { maleImageUrl } : {}),
         ...(pregnantImageUrl ? { pregnantImageUrl } : {}),
@@ -299,12 +300,12 @@ router.get("/wiki/:key", async (request, response) => {
         ],
         ...(request.query.details === "1" ? { rawDetails: {
             key: request.params.key,
-            baseWeight: 1,
+            baseWeight: companions[identity.baseKey].chanceWeight,
             rarityWeight: rarityWeights[companion.rarity],
             circulationDivisor: companionCirculationDivisor(Number(counts.find(item => item.key === identity.baseKey)?.quantity ?? "0")),
             rarityIndividualTotal: Object.entries(companions)
                 .filter(([, entry]) => entry.rarity === companion.rarity)
-                .reduce((sum, [key]) => sum + 1
+                .reduce((sum, [key, entry]) => sum + entry.chanceWeight
                     / companionCirculationDivisor(Number(counts.find(item => item.key === key)?.quantity ?? "0")), 0),
             adjustedWeight: weight.weight,
             totalWeight: total,

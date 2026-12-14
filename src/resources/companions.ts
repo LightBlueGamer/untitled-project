@@ -70,152 +70,190 @@ export type CompanionBonus =
     | { readonly type: "skillPointsFlat"; readonly amount: number }
     | { readonly type: "rareEncounterWeightMultiplier"; readonly multiplier: number };
 
+export type CompanionFoodChainType = "prey" | "predator";
+export type CompanionElement = "fire" | "water" | "earth" | "plants" | "electricity" | "air";
+
 export interface Companion {
     readonly name: string;
+    readonly lore: string;
+    readonly abilityDescription: string;
     readonly description: string;
     readonly stats: CompanionStats;
     readonly bonus: CompanionBonus;
     readonly rarity: Rarity;
     readonly chanceWeight: number;
+    readonly foodChainType: CompanionFoodChainType | null;
+    readonly elements: readonly CompanionElement[];
+}
+
+type CompanionDefinition = Omit<Companion, "description" | "foodChainType" | "elements"> & {
+    readonly foodChainType?: CompanionFoodChainType | null;
+    readonly elements?: readonly CompanionElement[];
+};
+
+function defineCompanion(companion: CompanionDefinition): Companion {
+    return {
+        ...companion,
+        foodChainType: companion.foodChainType ?? null,
+        elements: companion.elements ?? [],
+        description: `${companion.lore} ${companion.abilityDescription}`,
+    };
 }
 
 const catalog: Record<string, Companion> = {
-    mossprout: {
+    mossprout: defineCompanion({
         name: "Mossprout",
-        description: "A curious seedling that grows brighter as its trainer learns. Grants 5% more XP.",
+        lore: "A curious seedling that grows brighter as its trainer learns.",
+        abilityDescription: "Grants 5% more XP.",
         stats: { HP: 45, DMG: 12, DEF: 18, SPD: 16, CRIT: 3 },
         bonus: { type: "experienceMultiplier", multiplier: 1.05 },
         rarity: Rarity.Common,
         chanceWeight: 100,
-    },
-    coinling: {
+    }),
+    coinling: defineCompanion({
         name: "Coinling",
-        description: "A shiny little scavenger that collects loose change. Grants 5% more money.",
+        lore: "A shiny little scavenger that collects loose change.",
+        abilityDescription: "Grants 5% more money.",
         stats: { HP: 38, DMG: 14, DEF: 12, SPD: 22, CRIT: 5 },
         bonus: { type: "balanceMultiplier", multiplier: 1.05 },
         rarity: Rarity.Common,
         chanceWeight: 85,
-    },
-    sparkit: {
+    }),
+    sparkit: defineCompanion({
         name: "Sparkit",
-        description: "A restless spark with a knack for inspiring its trainer. Adds 4 XP to rewards.",
+        lore: "A restless spark with a knack for inspiring its trainer.",
+        abilityDescription: "Adds 4 XP to rewards.",
         stats: { HP: 42, DMG: 24, DEF: 10, SPD: 28, CRIT: 7 },
         bonus: { type: "experienceFlat", amount: 4 },
         rarity: Rarity.Uncommon,
         chanceWeight: 100,
-    },
-    burrowbuck: {
+    }),
+    burrowbuck: defineCompanion({
         name: "Burrowbuck",
-        description: "A treasure-sniffing burrower that shares its finds. Adds $12 to money rewards.",
+        lore: "A treasure-sniffing burrower that shares its finds.",
+        abilityDescription: "Adds $12 to money rewards.",
         stats: { HP: 55, DMG: 19, DEF: 23, SPD: 20, CRIT: 4 },
         bonus: { type: "balanceFlat", amount: 12 },
         rarity: Rarity.Uncommon,
         chanceWeight: 85,
-    },
-    glimmerfox: {
+    }),
+    glimmerfox: defineCompanion({
         name: "Glimmerfox",
-        description: "Its glowing tracks lead to unusual creatures. Multiplies Rare-or-higher encounter weights by 1.25.",
+        lore: "Its glowing tracks lead to unusual creatures.",
+        abilityDescription: "Multiplies Rare-or-higher encounter weights by 1.25.",
         stats: { HP: 57, DMG: 28, DEF: 20, SPD: 38, CRIT: 10 },
         bonus: { type: "rareEncounterWeightMultiplier", multiplier: 1.25 },
         rarity: Rarity.Rare,
         chanceWeight: 100,
-    },
-    runowl: {
+    }),
+    runowl: defineCompanion({
         name: "Runowl",
-        description: "A patient keeper of forgotten lessons. Grants one extra skill point per level.",
+        lore: "A patient keeper of forgotten lessons.",
+        abilityDescription: "Grants one extra skill point per level.",
         stats: { HP: 65, DMG: 30, DEF: 27, SPD: 29, CRIT: 8 },
         bonus: { type: "skillPointsFlat", amount: 1 },
         rarity: Rarity.Epic,
         chanceWeight: 100,
-    },
-    solmane: {
+    }),
+    solmane: defineCompanion({
         name: "Solmane",
-        description: "A radiant guardian whose warmth accelerates training. Grants 15% more XP.",
+        lore: "A radiant guardian whose warmth accelerates training.",
+        abilityDescription: "Grants 15% more XP.",
         stats: { HP: 90, DMG: 48, DEF: 42, SPD: 45, CRIT: 12 },
         bonus: { type: "experienceMultiplier", multiplier: 1.15 },
         rarity: Rarity.Legendary,
         chanceWeight: 100,
-    },
-    prismoth: {
+    }),
+    prismoth: defineCompanion({
         name: "Prismoth",
-        description: "A wandering moth that reveals hidden trails. Multiplies Rare-or-higher encounter weights by 1.5.",
+        lore: "A wandering moth that reveals hidden trails.",
+        abilityDescription: "Multiplies Rare-or-higher encounter weights by 1.5.",
         stats: { HP: 80, DMG: 45, DEF: 35, SPD: 60, CRIT: 16 },
         bonus: { type: "rareEncounterWeightMultiplier", multiplier: 1.5 },
         rarity: Rarity.Mythic,
         chanceWeight: 100,
-    },
-    auroragon: {
+    }),
+    auroragon: defineCompanion({
         name: "Auroragon",
-        description: "An ancient sky dragon whose presence attracts fortune. Grants 25% more money.",
+        lore: "An ancient sky dragon whose presence attracts fortune.",
+        abilityDescription: "Grants 25% more money.",
         stats: { HP: 120, DMG: 70, DEF: 60, SPD: 55, CRIT: 18 },
         bonus: { type: "balanceMultiplier", multiplier: 1.25 },
         rarity: Rarity.Eternal,
         chanceWeight: 100,
-    },
-    pebblepup: {
+    }),
+    pebblepup: defineCompanion({
         name: "Pebblepup",
-        description: "A playful stone pup that finds spare coins. Adds $5 to money rewards.",
+        lore: "A playful stone pup that finds spare coins.",
+        abilityDescription: "Adds $5 to money rewards.",
         stats: { HP: 52, DMG: 15, DEF: 25, SPD: 14, CRIT: 3 },
         bonus: { type: "balanceFlat", amount: 5 },
         rarity: Rarity.Common,
         chanceWeight: 75,
-    },
-    dewkip: {
+    }),
+    dewkip: defineCompanion({
         name: "Dewkip",
-        description: "A small pond wanderer that keeps its trainer focused. Grants 3% more XP.",
+        lore: "A small pond wanderer that keeps its trainer focused.",
+        abilityDescription: "Grants 3% more XP.",
         stats: { HP: 48, DMG: 13, DEF: 16, SPD: 23, CRIT: 4 },
         bonus: { type: "experienceMultiplier", multiplier: 1.03 },
         rarity: Rarity.Common,
         chanceWeight: 70,
-    },
-    bramblet: {
+    }),
+    bramblet: defineCompanion({
         name: "Bramblet",
-        description: "A thorny companion with a knack for finding treats. Grants 8% more money.",
+        lore: "A thorny companion with a knack for finding treats.",
+        abilityDescription: "Grants 8% more money.",
         stats: { HP: 54, DMG: 23, DEF: 28, SPD: 17, CRIT: 6 },
         bonus: { type: "balanceMultiplier", multiplier: 1.08 },
         rarity: Rarity.Uncommon,
         chanceWeight: 75,
-    },
-    starglider: {
+    }),
+    starglider: defineCompanion({
         name: "Starglider",
-        description: "A night glider that charts hidden trails. Multiplies Rare-or-higher encounter weights by 1.15.",
+        lore: "A night glider that charts hidden trails.",
+        abilityDescription: "Multiplies Rare-or-higher encounter weights by 1.15.",
         stats: { HP: 60, DMG: 26, DEF: 22, SPD: 40, CRIT: 9 },
         bonus: { type: "rareEncounterWeightMultiplier", multiplier: 1.15 },
         rarity: Rarity.Rare,
         chanceWeight: 80,
-    },
-    frostlynx: {
+    }),
+    frostlynx: defineCompanion({
         name: "Frostlynx",
-        description: "A quiet hunter whose icy focus sharpens practice. Grants 10% more XP.",
+        lore: "A quiet hunter whose icy focus sharpens practice.",
+        abilityDescription: "Grants 10% more XP.",
         stats: { HP: 70, DMG: 38, DEF: 30, SPD: 42, CRIT: 11 },
         bonus: { type: "experienceMultiplier", multiplier: 1.10 },
         rarity: Rarity.Epic,
         chanceWeight: 75,
-    },
-    gildrake: {
+    }),
+    gildrake: defineCompanion({
         name: "Gildrake",
-        description: "A small dragon that carries a surprising hoard. Adds $40 to money rewards.",
+        lore: "A small dragon that carries a surprising hoard.",
+        abilityDescription: "Adds $40 to money rewards.",
         stats: { HP: 92, DMG: 52, DEF: 45, SPD: 36, CRIT: 11 },
         bonus: { type: "balanceFlat", amount: 40 },
         rarity: Rarity.Legendary,
         chanceWeight: 70,
-    },
-    dreamwhale: {
+    }),
+    dreamwhale: defineCompanion({
         name: "Dreamwhale",
-        description: "A gentle sky swimmer that remembers every lesson. Adds 20 XP to rewards.",
+        lore: "A gentle sky swimmer that remembers every lesson.",
+        abilityDescription: "Adds 20 XP to rewards.",
         stats: { HP: 110, DMG: 40, DEF: 58, SPD: 28, CRIT: 7 },
         bonus: { type: "experienceFlat", amount: 20 },
         rarity: Rarity.Mythic,
         chanceWeight: 50,
-    },
-    chronowing: {
+    }),
+    chronowing: defineCompanion({
         name: "Chronowing",
-        description: "An ancient traveler that guides its trainer along hidden paths. Grants one extra skill point per level.",
+        lore: "An ancient traveler that guides its trainer along hidden paths.",
+        abilityDescription: "Grants one extra skill point per level.",
         stats: { HP: 105, DMG: 60, DEF: 48, SPD: 70, CRIT: 17 },
         bonus: { type: "skillPointsFlat", amount: 1 },
         rarity: Rarity.Eternal,
         chanceWeight: 80,
-    },
+    }),
 };
 
 for (const [key, companion] of Object.entries(createAdditionalCompanions())) {
@@ -224,6 +262,11 @@ for (const [key, companion] of Object.entries(createAdditionalCompanions())) {
 }
 
 export const companions: Readonly<Record<string, Companion>> = catalog;
+
+export function replaceCompanion(key: string, definition: CompanionDefinition): void {
+    if (!Object.hasOwn(catalog, key)) throw new Error(`Unknown companion: ${key}`);
+    catalog[key] = defineCompanion(definition);
+}
 
 export const companionVariants = {
     silver: { name: "Silver", multiplier: 1.1, denominator: 1_000 },
@@ -287,6 +330,8 @@ export function getCompanion(key: string): Companion | undefined {
     return {
         ...base,
         name: `${variant.name} ${base.name}`,
+        lore: base.lore,
+        abilityDescription: `${describeBonus(bonus)}.`,
         description: `Base: ${base.description} ${variant.name} bonus: ${describeBonus(bonus)}.`,
         stats: {
             HP: stat(base.stats.HP),
@@ -346,7 +391,7 @@ export function companionSelectionWeights(
         [rarity, [Rarity.Common, Rarity.Uncommon].includes(rarity) ? 1 : boost]));
     const weights = raritySelectionWeights(entries.map(([key, companion]) => ({
         rarity: companion.rarity,
-        weight: 1 / companionCirculationDivisor(counts.get(key) ?? 0),
+        weight: companion.chanceWeight / companionCirculationDivisor(counts.get(key) ?? 0),
     })), multipliers);
     return entries.map(([key], index) => ({ key, weight: weights[index] }));
 }

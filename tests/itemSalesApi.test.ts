@@ -226,19 +226,32 @@ describe("website item sales", () => {
         expect(mocks.sell).not.toHaveBeenCalled();
     });
 
-    test("uses the session owner and reports sale proceeds and unequipped tools", async () => {
-        mocks.sell.mockResolvedValue({ status: "sold", item: items.iron_pick, amount: 1, proceeds: 50, unequipped: true });
-        const result = await sell({ playerId: "another-player", item: "iron_pick", quantity: 1 });
+    test("uses the session owner and reports sale proceeds", async () => {
+        mocks.sell.mockResolvedValue({ status: "sold", item: items.wild_berries, amount: 1, proceeds: 4, unequipped: false });
+        const result = await sell({ playerId: "another-player", item: "wild_berries", quantity: 1 });
         expect(result.status).toBe(200);
         expect(result.headers.get("cache-control")).toBe("no-store");
-        expect(mocks.sell).toHaveBeenCalledWith("owner", "iron_pick", 1, undefined);
-        expect(await result.json()).toEqual({ item: "Iron Pick", quantity: 1, proceeds: 50, unequipped: true });
+        expect(mocks.sell).toHaveBeenCalledWith("owner", "wild_berries", 1, undefined, false);
+        expect(await result.json()).toEqual({ item: "Wild Berries", quantity: 1, proceeds: 4, unequipped: false });
+    });
+
+    test("requires explicit confirmation to sell tools and rejects equipped tools", async () => {
+        mocks.sell.mockResolvedValueOnce({ status: "confirmation-required" })
+            .mockResolvedValueOnce({ status: "equipped" });
+        const unconfirmed = await sell({ item: "iron_pick", quantity: 1 });
+        expect(unconfirmed.status).toBe(409);
+        expect((await unconfirmed.json()).error).toContain("Confirm");
+        expect(mocks.sell).toHaveBeenCalledWith("owner", "iron_pick", 1, undefined, false);
+        const confirmed = await sell({ item: "iron_pick", quantity: 1, confirmed: true });
+        expect(confirmed.status).toBe(409);
+        expect((await confirmed.json()).error).toContain("Unequip");
+        expect(mocks.sell).toHaveBeenLastCalledWith("owner", "iron_pick", 1, undefined, true);
     });
 
     test("rejects malformed, fractional, negative and unsafe quantities", async () => {
         for (const body of [{ quantity: 1 }, { item: "iron_pick", quantity: 0 }, { item: "iron_pick", quantity: -1 },
             { item: "iron_pick", quantity: 1.5 }, { item: "iron_pick", quantity: "1" },
-            { item: "iron_pick", quantity: Number.MAX_SAFE_INTEGER + 1 }]) {
+            { item: "iron_pick", quantity: Number.MAX_SAFE_INTEGER + 1 }, { item: "wild_berries", quantity: 1, confirmed: "yes" }]) {
             expect((await sell(body)).status).toBe(400);
         }
         expect(mocks.sell).not.toHaveBeenCalled();
@@ -257,13 +270,13 @@ describe("website item sales", () => {
         const single = await sell({ item: "iron_ore", quantity: 1 });
         expect(single.status).toBe(409);
         expect((await single.json()).error).toContain("protected");
-        mocks.sellBatch.mockResolvedValue({ status: "protected", key: "iron_ore" });
+        mocks.sellBatch.mockResolvedValue({ status: "protected", key: "iron_pick" });
         const batch = await fetch(url.replace(/\/sell$/, "/sell-batch"), {
             method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
-            body: JSON.stringify({ items: [{ item: "iron_ore", quantity: 1 }] }),
+            body: JSON.stringify({ items: [{ item: "iron_pick", quantity: 1 }] }),
         });
         expect(batch.status).toBe(409);
-        expect((await batch.json()).error).toContain("Nothing was sold");
+        expect((await batch.json()).error).toContain("bulk-sale tool restriction");
     });
 
     test("reports stale prices without selling single or batch selections", async () => {
@@ -271,7 +284,7 @@ describe("website item sales", () => {
         const single = await sell({ item: "iron_ore", quantity: 1, expectedPrice: 18 });
         expect(single.status).toBe(409);
         expect((await single.json()).error).toContain("price changed");
-        expect(mocks.sell).toHaveBeenCalledWith("owner", "iron_ore", 1, 18);
+        expect(mocks.sell).toHaveBeenCalledWith("owner", "iron_ore", 1, 18, false);
         mocks.sellBatch.mockResolvedValue({ status: "price-changed", key: "iron_ore" });
         const batch = await fetch(url.replace(/\/sell$/, "/sell-batch"), {
             method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },

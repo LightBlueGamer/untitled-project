@@ -3,9 +3,20 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
     set: vi.fn(),
     fetch: vi.fn(),
+    publish: vi.fn(),
+    exec: vi.fn(),
 }));
 vi.mock("../src/core/database.js", () => ({
-    getCache: () => ({ set: mocks.set }),
+    getCache: () => ({
+        multi: () => {
+            const transaction = {
+                set: mocks.set.mockReturnThis(),
+                publish: mocks.publish.mockReturnThis(),
+                exec: mocks.exec,
+            };
+            return transaction;
+        },
+    }),
 }));
 
 import { getHumanMemberIds, publishWebsiteDiscordStats } from "../src/bot/siteStats.js";
@@ -13,6 +24,8 @@ import { getHumanMemberIds, publishWebsiteDiscordStats } from "../src/bot/siteSt
 beforeEach(() => {
     mocks.set.mockReset().mockResolvedValue("OK");
     mocks.fetch.mockReset();
+    mocks.publish.mockReset();
+    mocks.exec.mockReset().mockResolvedValue(["OK", 1]);
 });
 
 describe("website Discord stats", () => {
@@ -48,5 +61,7 @@ describe("website Discord stats", () => {
             guildCount: 2,
             uniqueUsers: 2,
         });
+        expect(mocks.publish).toHaveBeenCalledWith("admin:status-changed", "members");
+        expect(mocks.exec).toHaveBeenCalledOnce();
     });
 });

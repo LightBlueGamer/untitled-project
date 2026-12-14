@@ -1,6 +1,10 @@
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 
+export class LogShortenedError extends Error {
+    constructor() { super("Log file was shortened; reload from the beginning"); }
+}
+
 export async function readLogs(directory: string, request: { offset?: number; filter?: string; tail?: boolean }) {
     if (!Number.isSafeInteger(request.offset) || (request.offset ?? -1) < 0) throw new Error("Invalid offset");
     if (typeof request.filter !== "string") throw new Error("Invalid filter");
@@ -27,7 +31,7 @@ export async function readLogs(directory: string, request: { offset?: number; fi
                 position = start;
             }
         }
-        if (offset > stat.size) throw new Error("Log file was shortened; reload from the beginning");
+        if (offset > stat.size) throw new LogShortenedError();
         const lines: string[] = [];
         const buffer = Buffer.alloc(65536);
         let pending = Buffer.alloc(0);

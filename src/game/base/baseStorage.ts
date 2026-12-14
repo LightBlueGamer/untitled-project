@@ -7,6 +7,7 @@ import { companionImageUrl } from "../../resources/companionImages.js";
 import { backpacks, items } from "../../resources/items.js";
 import { attemptBreeding, processBreeding, readBreeding } from "./baseBreeding.js";
 import { harvestFarm, isSeedKey, plantSeed, readFarm } from "./baseFarm.js";
+import { createEventNotification } from "../players/notifications.js";
 
 export const baseLimits = { items: 50, money: 50_000, companions: 5 } as const;
 export const baseBuildings = {
@@ -127,6 +128,12 @@ async function loadBaseState(client: PoolClient, user: string) {
         const lastPaid = (bank.last_paid_at ?? bank.ready_at).getTime();
         const days = Math.max(0, Math.floor((now - lastPaid) / dayMs));
         if (days) {
+            const previousMoney = money;
+            const preference = await client.query<{ enabled_at: Date }>(
+                "SELECT enabled_at FROM notification_preferences WHERE user_id=$1 AND type='bank_income' AND mode<>'off'", [user],
+            );
+            const enabledAt = preference.rows[0]?.enabled_at.getTime() ?? Infinity;
+            let notifiableIncome = 0;
             let day = 1;
             while (day <= days) {
                 const payoutTime = lastPaid + day * dayMs;
@@ -139,12 +146,21 @@ async function loadBaseState(client: PoolClient, user: string) {
                     day = Math.max(day + 1, Math.ceil((vault.ready_at.getTime() - lastPaid) / dayMs));
                     continue;
                 }
-                money = Math.min(capacity, money + income);
+                const nextMoney = Math.min(capacity, money + income);
+                if (payoutTime >= enabledAt) notifiableIncome += nextMoney - money;
+                money = nextMoney;
                 day++;
             }
             await client.query("UPDATE player_bases SET money=$2 WHERE player_id=$1", [user, money]);
             await client.query("UPDATE base_buildings SET last_paid_at=$2 WHERE player_id=$1 AND slot=$3",
                 [user, new Date(lastPaid + days * dayMs), bank.slot]);
+            if (notifiableIncome > 0) {
+                const totalIncome = money - previousMoney;
+                const message = notifiableIncome === totalIncome
+                    ? `Your bank generated $${notifiableIncome} in income.`
+                    : `Your bank generated $${notifiableIncome} since notifications were enabled; $${totalIncome} was credited in total.`;
+                await createEventNotification(client, user, "bank_income", "Bank income", message, "/profile?tab=base");
+            }
         }
     }
     return { money, now, buildings, limits: buildingLimits(buildings, now) };
@@ -154,6 +170,38 @@ async function lockPlayer(client: PoolClient, user: string): Promise<Partial<Dat
     const row = await client.query<{ data: Partial<Data> }>("SELECT data FROM players WHERE id=$1 FOR UPDATE", [user]);
     if (!row.rows[0]) throw new BaseError("Player not found. Start playing on Discord first.", 404);
     return row.rows[0].data;
+}
+
+export async function settleBankBeforeEnabling(client: PoolClient, user: string): Promise<void> {
+    const player = await client.query(`SELECT p.id FROM players p WHERE p.id=$1
+        AND EXISTS (SELECT 1 FROM base_buildings b WHERE b.player_id=p.id AND b.kind='bank')
+        FOR UPDATE OF p`, [user]);
+    if (player.rowCount) await loadBaseState(client, user);
+}
+
+export async function tickBaseIncome(): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+        const client = await getPool().connect();
+        try {
+            await client.query("BEGIN");
+            const result = await client.query<{ id: string }>(`
+                SELECT p.id FROM players p
+                JOIN notification_preferences pref ON pref.user_id=p.id AND pref.type='bank_income' AND pref.mode<>'off'
+                JOIN base_buildings b ON b.player_id=p.id AND b.kind='bank'
+                WHERE COALESCE(b.last_paid_at,b.ready_at)+interval '24 hours'<=clock_timestamp()
+                ORDER BY p.id FOR UPDATE OF p SKIP LOCKED LIMIT 1
+            `);
+            if (!result.rows.length) {
+                await client.query("COMMIT");
+                return;
+            }
+            await loadBaseState(client, result.rows[0].id);
+            await client.query("COMMIT");
+        } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+        } finally { client.release(); }
+    }
 }
 
 export async function getBase(user: string) {
@@ -187,8 +235,8 @@ export async function getBase(user: string) {
             farm,
             breeding: {
                 ...breeding,
-                hatchItems: ownedItems.rows.filter(row => items[row.key]?.hatchHours).map(row => ({
-                    key: row.key, name: items[row.key].name, quantity: row.quantity, hours: items[row.key].hatchHours,
+                hatchItems: ownedItems.rows.filter(row => items[row.key]?.hatchMinutes).map(row => ({
+                    key: row.key, name: items[row.key].name, quantity: row.quantity, minutes: items[row.key].hatchMinutes,
                 })),
             },
             buildings: state.buildings.map(building => ({
@@ -304,7 +352,7 @@ export async function changeBaseFarm(user: string, action: "plant" | "harvest", 
 
 export async function accelerateBaseEgg(user: string, eggId: string, itemKey: string): Promise<void> {
     const item = Object.hasOwn(items, itemKey) ? items[itemKey] : undefined;
-    if (!/^[1-9]\d*$/.test(eggId) || !item?.hatchHours) throw new BaseError("Choose an egg and a Hatch Crystal.");
+    if (!/^[1-9]\d*$/.test(eggId) || !item?.hatchMinutes) throw new BaseError("Choose an egg and a Hatch Crystal.");
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
@@ -326,7 +374,7 @@ export async function accelerateBaseEgg(user: string, eggId: string, itemKey: st
             await client.query("UPDATE player_items SET quantity=quantity-1 WHERE player_id=$1 AND item_key=$2", [user, itemKey]);
         }
         await client.query("UPDATE base_eggs SET ready_at=$3 WHERE id::text=$1 AND player_id=$2",
-            [eggId, user, new Date(Math.max(state.now, egg.ready_at.getTime() - item.hatchHours * 60 * 60_000))]);
+            [eggId, user, new Date(Math.max(state.now, egg.ready_at.getTime() - item.hatchMinutes * 60_000))]);
         await processBreeding(client, user, state.now);
         await client.query("COMMIT");
     } catch (error) {

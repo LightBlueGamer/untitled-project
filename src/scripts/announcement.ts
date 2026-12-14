@@ -1,7 +1,9 @@
 import { mkdir, open, readFile, unlink, type FileHandle } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
+import { config } from "dotenv";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const contentLimit = 2000;
@@ -15,17 +17,21 @@ function markdownText(text: string): string {
         .replace(/\s+/g, " ").trim();
 }
 
-export function createAnnouncement(changelog: string, requestedVersion?: string) {
+function findRelease(lines: string[], requestedVersion?: string) {
     if (requestedVersion !== undefined && !versionPattern.test(requestedVersion)) {
         throw new Error("Choose a release version such as 1.0.0.");
     }
-    const lines = changelog.replace(/\r\n?/g, "\n").split("\n");
     const start = lines.findIndex(line => {
         const version = line.match(releaseHeading)?.[1];
         return version !== undefined && versionPattern.test(version) && (!requestedVersion || version === requestedVersion);
     });
     if (start < 0) throw new Error(requestedVersion ? `Release ${requestedVersion} was not found in CHANGELOG.md.` : "No released version was found in CHANGELOG.md.");
-    const version = lines[start].match(releaseHeading)![1];
+    return { start, version: lines[start].match(releaseHeading)![1] };
+}
+
+export function createAnnouncement(changelog: string, requestedVersion?: string) {
+    const lines = changelog.replace(/\r\n?/g, "\n").split("\n");
+    const { start, version } = findRelease(lines, requestedVersion);
     const title = `Prestigious — V${version} Official Release`;
     if (title.length > 100) throw new Error("Announcement title exceeds Top.gg's 100-character limit.");
 
@@ -132,9 +138,7 @@ export async function writeAnnouncementDraft(changelog: string, output?: string,
     return { ...draft, path, previewPath };
 }
 
-export async function writeAnnouncementPreview(input: string, output?: string) {
-    const path = resolve(input);
-    const announcement: unknown = JSON.parse(await readFile(path, "utf8"));
+function validateAnnouncement(announcement: unknown): asserts announcement is { title: string; content: string; category?: string } {
     if (!announcement || typeof announcement !== "object"
         || !("title" in announcement) || typeof announcement.title !== "string"
         || announcement.title.length < 3 || announcement.title.length > 100
@@ -146,14 +150,67 @@ export async function writeAnnouncementPreview(input: string, output?: string) {
     if (typeof category !== "string" || !["announcement", "event", "new_feature"].includes(category)) {
         throw new Error("Invalid announcement category. Use announcement, event, or new_feature.");
     }
+}
+
+export async function writeAnnouncementPreview(input: string, output?: string) {
+    const path = resolve(input);
+    const announcement: unknown = JSON.parse(await readFile(path, "utf8"));
+    validateAnnouncement(announcement);
     const previewPath = resolve(output ?? previewPathFor(path));
     await writeDraftFiles([{ path: previewPath, content: previewMarkdown({ title: announcement.title, content: announcement.content }) }]);
     return previewPath;
 }
 
+export async function publishLatestAnnouncement(
+    changelog: string,
+    directory: string,
+    token: string | undefined,
+    confirm: (draft: { version: string; path: string; title: string }) => Promise<boolean>,
+) {
+    if (!token?.trim()) throw new Error("Set TOP_GG_TOKEN to your Top.gg v1 project token.");
+    const { version } = findRelease(changelog.replace(/\r\n?/g, "\n").split("\n"));
+    const path = resolve(directory, `topgg-${version}.json`);
+    let json: string;
+    try {
+        json = await readFile(path, "utf8");
+    } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+            throw new Error(`No draft for release ${version} at ${path}. Run npm run announcement and review the JSON first.`);
+        }
+        throw error;
+    }
+    const announcement: unknown = JSON.parse(json);
+    validateAnnouncement(announcement);
+    const draft = { version, path, title: announcement.title };
+    if (!await confirm(draft)) return { ...draft, published: false };
+    const response = await fetch("https://top.gg/api/v1/projects/@me/announcements", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token.trim()}`, "Content-Type": "application/json" },
+        body: JSON.stringify(announcement),
+        redirect: "error",
+    });
+    if (!response.ok) {
+        const detail = await response.text();
+        const retryAfter = response.headers.get("retry-after");
+        throw new Error(`Top.gg returned HTTP ${response.status}${retryAfter ? ` (Retry-After: ${retryAfter} seconds)` : ""}${detail ? `: ${detail}` : ""}`);
+    }
+    return { ...draft, published: true };
+}
+
+function confirmPublication(draft: { version: string; path: string; title: string }): Promise<boolean> {
+    const readline = createInterface({ input: process.stdin, output: process.stdout });
+    return new Promise(resolve => {
+        readline.once("close", () => resolve(false));
+        readline.question(`Publish version ${draft.version} to Top.gg?\nTitle: ${draft.title}\nDraft: ${draft.path}\nConfirm [y/N]: `, answer => {
+            resolve(["y", "yes"].includes(answer.trim().toLowerCase()));
+            readline.close();
+        });
+    });
+}
+
 async function main() {
     const { values } = parseArgs({
-        options: { version: { type: "string" }, output: { type: "string" }, preview: { type: "string" }, help: { type: "boolean" } },
+        options: { version: { type: "string" }, output: { type: "string" }, preview: { type: "string" }, publish: { type: "boolean" }, help: { type: "boolean" } },
     });
     if (values.help) {
         console.log("Usage: npm run announcement -- [--version 1.0.0] [--output path.json]");
@@ -161,7 +218,24 @@ async function main() {
         console.log("Existing JSON: npm run announcement -- --preview path.json [--output review.md]");
         console.log("Editing the Markdown preview does not change the JSON payload.");
         console.log("Uses whole-bullet highlights within Top.gg's 2,000-character body limit.");
-        console.log("Never overwrites an existing file, reads credentials, or publishes anything.");
+        console.log("Never overwrites an existing file or publishes anything.");
+        console.log("Publish the latest release's reviewed JSON: npm run announcement:publish");
+        return;
+    }
+    if (values.publish) {
+        if (values.version !== undefined || values.output !== undefined || values.preview !== undefined) {
+            throw new Error("--publish uses only the latest release's default draft; it cannot be combined with other options.");
+        }
+        const result = config({ path: resolve(root, ".env"), quiet: true });
+        if (result.error && (!("code" in result.error) || result.error.code !== "ENOENT")) throw result.error;
+        const published = await publishLatestAnnouncement(
+            await readFile(resolve(root, "CHANGELOG.md"), "utf8"),
+            resolve(root, "announcements"),
+            process.env.TOP_GG_TOKEN,
+            confirmPublication,
+        );
+        if (published.published) console.log(`Published ${published.title} from ${published.path} to Top.gg.`);
+        else console.log(`Publication of version ${published.version} cancelled; nothing was sent.`);
         return;
     }
     if (values.preview !== undefined) {
@@ -182,7 +256,7 @@ async function main() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     main().catch(error => {
-        console.error("Could not create announcement:", error instanceof Error ? error.message : error);
+        console.error("Announcement command failed:", error instanceof Error ? error.message : error);
         process.exitCode = 1;
     });
 }

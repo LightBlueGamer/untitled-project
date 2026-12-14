@@ -133,7 +133,7 @@ function renderBaseHatchery() {
         : `<span data-base-countdown="egg" data-ready-at="${baseEscape(egg.readyAt)}" aria-live="off">${baseEscape(baseCountdown(egg.readyAt, 'egg'))}</span>`}</p>
         ${Date.parse(egg.readyAt) > Date.now() + baseClockOffset && hatchItems.length
           ? `<label>Hatch Crystal <select class="search" id="baseEggItem-${baseEscape(egg.id)}" ${disabled}>${hatchItems.map(item =>
-            `<option value="${baseEscape(item.key)}">${baseEscape(item.name)} · -${item.hours}h · ${item.quantity} owned</option>`).join('')}</select></label>
+            `<option value="${baseEscape(item.key)}">${baseEscape(item.name)} · -${item.minutes}m · ${item.quantity} owned</option>`).join('')}</select></label>
             <button type="button" class="btn secondary-btn" data-breeding-action="accelerate" data-egg-id="${baseEscape(egg.id)}" ${disabled}>Use on ${baseEscape(egg.name)}</button>` : ''}`).join('') : '<p>No eggs yet.</p>'}
       <button type="button" class="btn secondary-btn" data-breeding-action="refresh" ${disabled}>Refresh hatchery</button></div>
     <div class="base-hatchery-eggs"><strong>Companions in your base</strong>

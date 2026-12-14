@@ -5,6 +5,7 @@ import {
     type Response,
 } from "express";
 import { getCache } from "../core/database.js";
+import { isBetaTester } from "../game/players/betaTesters.js";
 
 const SESSION_COOKIE = "ledger_session";
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -314,10 +315,12 @@ authApiRouter.get("/me", async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
 
     const user = await loadSession(request.headers.cookie);
+    const betaAccess = user ? await isBetaTester(user.id) : false;
 
     response.json({
         enabled: oauthConfiguration() !== null,
         user: user && { id: user.id, username: user.username, displayName: user.displayName },
         isDeveloper: canAccessDeveloperPanel(user),
+        isBetaTester: betaAccess,
     });
 });

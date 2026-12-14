@@ -14,11 +14,13 @@ import { profilePages } from './web/profilePages.js'
 import { changelogPages } from './web/changelogPages.js'
 import votesRouter from './api/votes.js'
 import { tickTrades } from './game/economy/tradeStorage.js'
-import { tickBaseBreeding } from './game/base/baseStorage.js'
+import { tickBaseBreeding, tickBaseIncome } from './game/base/baseStorage.js'
+import { tickNotificationPush, tickNotificationTimers } from './game/players/notifications.js'
 import { websiteAssets } from './web/websiteAssets.js'
 import { readdir } from 'node:fs/promises'
 import { sampleItemPrices } from './game/items/itemPriceHistory.js'
 import profileCardArtRouter from './api/profileCardArt.js'
+import { requireBetaTester } from './web/betaAccess.js'
 
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -41,14 +43,36 @@ app.use(changelogPages(projectRoot, website.sendPage))
 app.use('/api/topgg/vote', votesRouter)
 app.use('/api', apiRouter)
 app.use('/api/auth', authApiRouter)
-app.use('/api/casino', express.json(), casinoRouter)
-app.use('/api/developer', requireDeveloper, express.json(), developerRouter)
+app.use('/api/casino', express.json(), (request, response, next) => {
+    const isBetaPainiataro = request.path.startsWith('/painiataro/')
+        || request.path === '/painiataro';
+    if (request.get('X-Beta-Mode') === '1'
+        && !isBetaPainiataro
+        && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+        response.status(403).json({ error: 'Beta mode is read-only. This action was not applied.' })
+        return
+    }
+    next()
+}, casinoRouter)
+app.use('/api/developer', requireDeveloper, express.json({ limit: '22mb' }), developerRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/profile-card-art', profileCardArtRouter)
 app.use('/auth', authRouter)
 
 app.get(['/developer', '/developer.html'], requireDeveloper, async (_request, response) => {
     await website.sendPage(response, join(projectRoot, 'private', 'developer.html'))
+})
+
+app.get('/developer/companions', requireDeveloper, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'private', 'admin-compendium.html'))
+})
+
+app.get('/beta', requireBetaTester, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'private', 'beta.html'))
+})
+
+app.get('/beta/casino', requireBetaTester, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'casino.html'))
 })
 
 app.get(['/admin', '/admin.html', '/admin/:guildId'], requireLogin, async (_request, response) => {
@@ -158,6 +182,9 @@ app.get('/auction', async (_request, response) => { await website.sendPage(respo
 app.get('/trade', requireLogin, async (_request, response) => {
     await website.sendPage(response, join(projectRoot, 'public', 'trade.html'))
 })
+app.get(['/notifications', '/notifications.html'], requireLogin, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'public', 'notifications.html'))
+})
 app.get(['/base.html', '/base'], (_request, response) => {
     response.redirect(302, '/profile?view=profile&tab=base')
 })
@@ -194,7 +221,10 @@ async function startServer(): Promise<void> {
     await tickBotShop()
     await tickTrades()
     await tickBaseBreeding()
+    await tickBaseIncome()
+    await tickNotificationTimers()
     await sampleItemPrices()
+    let pushRunning = false
     setInterval(() => {
         void tickAuctions().catch(error => console.error('Auction maintenance failed:', error))
     }, 60_000).unref()
@@ -213,6 +243,16 @@ async function startServer(): Promise<void> {
     setInterval(() => {
         void tickBaseBreeding().catch(error => console.error('Base breeding maintenance failed:', error))
     }, 60_000).unref()
+    setInterval(() => {
+        void tickBaseIncome().catch(error => console.error('Base income maintenance failed:', error))
+        void tickNotificationTimers().catch(error => console.error('Notification timers failed:', error))
+    }, 10_000).unref()
+    setInterval(() => {
+        if (pushRunning) return
+        pushRunning = true
+        void tickNotificationPush().catch(error => console.error('Notification delivery failed:', error))
+            .finally(() => { pushRunning = false })
+    }, 2_000).unref()
     setInterval(() => {
         void sampleItemPrices().catch(error => console.error('Item price sampling failed:', error))
     }, 60_000).unref()

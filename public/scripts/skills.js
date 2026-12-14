@@ -156,7 +156,9 @@ const skillLayout = {
   box_hunter: [0, 8], box_fortune: [0, 6], box_treasures: [0, 4], box_recovery: [-2, 4],
   boost_duration_1: [-4, 4], boost_duration_2: [-6, 4], boost_duration_3: [-6, 6], boost_duration_4: [-6, 8],
   boost_power_1: [-4, 2], boost_power_2: [-6, 2], boost_power_3: [-8, 2], boost_power_4: [-8, 4],
-  egg_luck: [-2, 10], warm_nest: [-4, 12], selective_breeding: [-4, 8]
+  egg_luck: [-2, 10], warm_nest: [-4, 12], selective_breeding: [-4, 8],
+  endless_knowledge: [8, 20], growing_fortune: [8, 0],
+  nurturing_nest: [-6, 12], quick_scavenger: [-2, 12]
 };
 
 function segmentsIntersect(a, b, c, d) {
@@ -235,11 +237,13 @@ function getSkillLayout(skills) {
 }
 
 function skillState(skill) {
-  const owned = treeData.unlocked.includes(skill.key);
+  const rank = treeData.unlocked.filter(key => key === skill.key).length;
+  const owned = rank > 0;
+  const cost = skill.cost + (skill.repeatable ? rank : 0);
   const prerequisites = skill.prerequisites.map(key => treeData.skills.find(item => item.key === key));
   const locked = prerequisites.some(item => !treeData.unlocked.includes(item.key));
-  const affordable = treeData.skillPoints >= skill.cost;
-  return { owned, prerequisites, locked, affordable };
+  const affordable = treeData.skillPoints >= cost;
+  return { owned, rank, cost, prerequisites, locked, affordable };
 }
 
 async function loadSkillTree() {
@@ -291,7 +295,7 @@ function renderSkillTree() {
   }).join('');
   const renderNode = (skill, position) => {
     const state = skillState(skill);
-    const status = state.owned ? 'Unlocked' : readOnlyTree ? 'Not unlocked' : state.locked ? 'Locked' : state.affordable ? 'Available' : 'Not enough points';
+    const status = skill.repeatable ? `Rank ${state.rank}` : state.owned ? 'Unlocked' : readOnlyTree ? 'Not unlocked' : state.locked ? 'Locked' : state.affordable ? 'Available' : 'Not enough points';
     const stateClass = state.owned ? 'owned' : readOnlyTree || state.locked ? 'locked' : state.affordable ? 'available' : 'unaffordable';
     const effect = Object.hasOwn(branchStyles, skill.effect) ? skill.effect : 'other';
     const icon = branchStyles[effect]?.icon || '✦';
@@ -420,12 +424,12 @@ function updateSkillHighlights() {
 function showSkillTooltip(button) {
   const skill = treeData?.skills.find(item => item.key === button.dataset.skill);
   if (!skill) return;
-  const { owned, prerequisites, locked, affordable } = skillState(skill);
-  const status = owned ? 'Unlocked' : readOnlyTree ? 'Not unlocked' : locked ? 'Locked' : affordable ? 'Available' : 'Not enough points';
+  const { owned, rank, cost, prerequisites, locked, affordable } = skillState(skill);
+  const status = skill.repeatable ? `Rank ${rank}` : owned ? 'Unlocked' : readOnlyTree ? 'Not unlocked' : locked ? 'Locked' : affordable ? 'Available' : 'Not enough points';
   const names = prerequisites.map(item => item.name).join(', ');
   skillTooltip.innerHTML = `<strong>${escapeSkillText(skill.name)}</strong>
     <p>${escapeSkillText(skill.description)}</p>
-    <p class="skill-cost">${escapeSkillText(status)} · Cost: ${escapeSkillText(skill.cost)} point${skill.cost === 1 ? '' : 's'}${names ? `<br>Requires all: ${escapeSkillText(names)}` : ''}</p>`;
+    <p class="skill-cost">${escapeSkillText(status)} · ${skill.repeatable ? 'Next cost' : 'Cost'}: ${escapeSkillText(cost)} point${cost === 1 ? '' : 's'}${names ? `<br>Requires all: ${escapeSkillText(names)}` : ''}</p>`;
   skillTooltip.classList.remove('hidden');
   const node = button.getBoundingClientRect();
   const tip = skillTooltip.getBoundingClientRect();
@@ -523,20 +527,20 @@ function renderSkillDetails() {
       : '<p class="skill-details-hint">Select a node to see its details and unlock it.</p>';
     return;
   }
-  const { owned, prerequisites, locked, affordable } = skillState(skill);
+  const { owned, rank, cost, prerequisites, locked, affordable } = skillState(skill);
   const prerequisiteNames = prerequisites.map(item => item.name).join(', ');
-  const label = owned ? 'Unlocked' : locked ? 'Unlock prerequisites first' :
-    affordable ? `Unlock for ${skill.cost} point${skill.cost === 1 ? '' : 's'}` : 'Not enough points';
-  const status = owned ? 'Unlocked' : readOnlyTree ? 'Not unlocked' : locked ? 'Locked' : affordable ? 'Available' : 'Not enough points';
+  const label = owned && !skill.repeatable ? 'Unlocked' : locked ? 'Unlock prerequisites first' :
+    affordable ? `${skill.repeatable && owned ? 'Upgrade' : 'Unlock'} for ${cost} point${cost === 1 ? '' : 's'}` : 'Not enough points';
+  const status = skill.repeatable ? `Rank ${rank}` : owned ? 'Unlocked' : readOnlyTree ? 'Not unlocked' : locked ? 'Locked' : affordable ? 'Available' : 'Not enough points';
   skillDetails.classList.remove('hidden');
   skillDetails.innerHTML = `<div>
     <span class="skill-detail-status">${escapeSkillText(status)}</span>
     <h2>${escapeSkillText(skill.name)}</h2>
     <p>${escapeSkillText(skill.description)}</p>
-    <p class="skill-cost">Cost: ${escapeSkillText(skill.cost)} point${skill.cost === 1 ? '' : 's'}</p>
+    <p class="skill-cost">${skill.repeatable ? 'Next cost' : 'Cost'}: ${escapeSkillText(cost)} point${cost === 1 ? '' : 's'}</p>
     ${prerequisites.length ? `<p class="skill-cost">Requires all: ${escapeSkillText(prerequisiteNames)}</p>` : ''}
   </div>
-  ${readOnlyTree ? '' : `<button type="button" class="btn skill-purchase" ${owned || locked || !affordable || purchasingSkill ? 'disabled' : ''}>${escapeSkillText(label)}</button>`}`;
+  ${readOnlyTree ? '' : `<button type="button" class="btn skill-purchase" ${(owned && !skill.repeatable) || locked || !affordable || purchasingSkill ? 'disabled' : ''}>${escapeSkillText(label)}</button>`}`;
   if (!readOnlyTree) skillDetails.querySelector('.skill-purchase').addEventListener('click', () => purchaseSkill(skill.key));
 }
 
@@ -559,7 +563,9 @@ async function purchaseSkill(key) {
   renderSkillDetails();
   skillTreeStatus.textContent = 'Unlocking skill…';
   try {
-    const response = await fetch(`/api/skills/${encodeURIComponent(key)}`, { method: 'POST' });
+    const skill = treeData.skills.find(item => item.key === key);
+    const query = skill?.repeatable ? `?rank=${skillState(skill).rank}&prestige=${treeData.prestige}` : '';
+    const response = await fetch(`/api/skills/${encodeURIComponent(key)}${query}`, { method: 'POST' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
     treeData.unlocked = data.unlocked;

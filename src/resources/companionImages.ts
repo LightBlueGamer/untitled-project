@@ -10,6 +10,25 @@ import { companionIdentity, companions, getCompanion, type CompanionGender, type
 const imageDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/companion-images");
 const extensions = ["png", "jpg", "jpeg", "webp", "gif"] as const;
 const variantCache = new Map<string, { signature: string; data: Buffer }>();
+export interface StoredCompanionImage {
+    data: Buffer;
+    extension: string;
+}
+const storedImages = new Map<string, StoredCompanionImage>();
+const originalNames = new Map(Object.entries(companions).map(([key, companion]) => [key, companion.name]));
+const storedImageKey = (key: string, appearance: "default" | "male" | "pregnant") => `${key}:${appearance}`;
+
+export function setStoredCompanionImage(
+    key: string,
+    appearance: "default" | "male" | "pregnant",
+    image: StoredCompanionImage | null,
+): void {
+    const cacheKey = storedImageKey(key, appearance);
+    if (image) storedImages.set(cacheKey, image);
+    else storedImages.delete(cacheKey);
+    variantCache.clear();
+    animationCache.clear();
+}
 type AnimationFormat = "avif" | "webp" | "apng" | "gif";
 const animationCache = new Map<string, { signature: string; data: Promise<Buffer> }>();
 let activeEncoders = 0;
@@ -27,11 +46,15 @@ async function withEncoder<T>(work: () => Promise<T>): Promise<T> {
     }
 }
 
-export function companionImage(key: string, gender?: CompanionGender, pregnant = false): { path: string; extension: string } | undefined {
+export function companionImage(key: string, gender?: CompanionGender, pregnant = false):
+    { path: string; extension: string; data?: Buffer } | undefined {
     const identity = companionIdentity(key);
     if (!identity) return undefined;
     if (pregnant && gender !== "F") throw new Error("Pregnant artwork requires female gender");
-    const names = [...new Set([getCompanion(key)!.name, companions[identity.baseKey].name])];
+    const appearance = pregnant ? "pregnant" : gender === "M" ? "male" : "default";
+    const stored = storedImages.get(storedImageKey(identity.baseKey, appearance));
+    if (stored) return { path: `database:${identity.baseKey}:${appearance}`, extension: stored.extension, data: stored.data };
+    const names = [...new Set([getCompanion(key)!.name, companions[identity.baseKey].name, originalNames.get(identity.baseKey)!])];
     const candidates = pregnant ? names.map(name => `${name}_Pregnant`)
         : gender === "M" ? [...names.map(name => `${name}_Male`), ...names] : names;
     for (const name of candidates) {
@@ -202,14 +225,16 @@ export async function companionAnimationData(key: string, format: AnimationForma
     const image = companionImage(key, gender, pregnant);
     if (!image) return undefined;
     const variant = companionIdentity(key)?.variant;
-    if (!variant) return { attachment: image.path, extension: image.extension };
+    if (!variant) return { attachment: image.data ?? image.path, extension: image.extension };
     if (format === "gif") return companionImageData(key, gender, pregnant);
-    const stat = statSync(image.path);
-    const signature = `${image.path}:${stat.size}:${stat.mtimeMs}`;
+    const stat = image.data ? null : statSync(image.path);
+    const signature = image.data
+        ? `${image.path}:${image.data.length}:${image.data.subarray(0, 32).toString("base64")}`
+        : `${image.path}:${stat!.size}:${stat!.mtimeMs}`;
     const cacheKey = `${key}:${pregnant ? "pregnant" : gender === "M" ? "M" : "default"}:${format}`;
     let cached = animationCache.get(cacheKey);
     if (!cached || cached.signature !== signature) {
-        const data = encodeVariant(readFileSync(image.path), variant, format);
+        const data = encodeVariant(image.data ?? readFileSync(image.path), variant, format);
         cached = { signature, data };
         if (!animationCache.has(cacheKey) && animationCache.size >= 32) {
             const oldest = animationCache.keys().next().value;
@@ -227,13 +252,15 @@ export function companionImageData(key: string, gender?: CompanionGender, pregna
     const image = companionImage(key, gender, pregnant);
     if (!image) return undefined;
     const variant = companionIdentity(key)?.variant;
-    if (!variant) return { attachment: image.path, extension: image.extension };
-    const stat = statSync(image.path);
-    const signature = `${image.path}:${stat.size}:${stat.mtimeMs}`;
+    if (!variant) return { attachment: image.data ?? image.path, extension: image.extension };
+    const stat = image.data ? null : statSync(image.path);
+    const signature = image.data
+        ? `${image.path}:${image.data.length}:${image.data.subarray(0, 32).toString("base64")}`
+        : `${image.path}:${stat!.size}:${stat!.mtimeMs}`;
     const cacheKey = `${key}:${pregnant ? "pregnant" : gender === "M" ? "M" : "default"}`;
     const cached = variantCache.get(cacheKey);
     if (cached?.signature === signature) return { attachment: cached.data, extension: "gif" };
-    const data = renderCompanionVariant(readFileSync(image.path), variant);
+    const data = renderCompanionVariant(image.data ?? readFileSync(image.path), variant);
     if (!variantCache.has(cacheKey) && variantCache.size >= 32) {
         const oldest = variantCache.keys().next().value;
         if (oldest !== undefined) variantCache.delete(oldest);

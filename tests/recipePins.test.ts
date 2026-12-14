@@ -15,7 +15,8 @@ vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.user }));
 
 import { initializeCompanionStorage } from "../src/game/companions/companionStorage.js";
 import { initializeItemStorage, scavengeForPlayer, sellPlayerItem, sellPlayerItems } from "../src/game/items/itemStorage.js";
-import { changeRecipePin, getRecipePinState, setRecipeSaleProtection } from "../src/game/items/recipePins.js";
+import { changeRecipePin, getRecipePinState, initializeRecipeNotifications, setRecipeSaleProtection } from "../src/game/items/recipePins.js";
+import { initializeNotifications } from "../src/game/players/notifications.js";
 import router from "../src/api/routes/items.js";
 import { initializeAssetHighlights } from "../src/game/players/assetHighlights.js";
 import { initializeVoteStorage } from "../src/game/players/voteStorage.js";
@@ -39,6 +40,8 @@ integration("pinned recipes with PostgreSQL", () => {
         await mocks.pool.query("CREATE TABLE base_items (item_key TEXT, quantity BIGINT); CREATE TABLE trade_assets (key TEXT, quantity BIGINT, kind TEXT, status TEXT)");
         await initializeCompanionStorage();
         await initializeItemStorage();
+        await initializeNotifications();
+        await initializeRecipeNotifications();
         await initializeVoteStorage();
         await mocks.pool.query("INSERT INTO players (id, data) VALUES ('owner', '{\"name\":\"Owner\"}'), ('scavenger', '{\"name\":\"Scavenger\"}')");
         const app = express();

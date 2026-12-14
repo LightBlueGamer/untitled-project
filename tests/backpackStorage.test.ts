@@ -21,6 +21,9 @@ function mockClient(options: {
         if (sql.includes("SELECT pinned_recipes")) return { rows: [{ pinned_recipes: [], protect_items: false }] };
         if (sql.includes("SELECT protected_items")) return { rows: [{ protected_items: [], protected_categories: [], protected_rarities: [] }] };
         if (sql.includes("SELECT item_key, SUM(quantity)")) return { rows: options.circulation ?? [] };
+        if (sql.includes("SELECT equipped_tools FROM player_scavenge_state")) {
+            return { rows: [{ equipped_tools: options.equipped ? ["iron_pick"] : [] }] };
+        }
         if (sql.includes("SELECT p.data")) return {
             rows: [{ data: { ...defaultPlayerData, name: "Test", balance: 100 }, companions: [] }],
         };
@@ -111,36 +114,54 @@ describe("backpack crafting", () => {
 
 describe("selling items", () => {
     test("bulk sale validates all inventory before changing anything", async () => {
-        const client = mockClient({ inventory: { iron_pick: 1, wild_berries: 2 }, equipped: true });
-        const selection = [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 3 }];
-        expect(await sellPlayerItems("1", selection)).toEqual({ status: "unowned", key: "wild_berries", owned: 2 });
+        const client = mockClient({ inventory: { wild_berries: 2, fieldstone: 1 } });
+        const selection = [{ item: "wild_berries", quantity: 1 }, { item: "fieldstone", quantity: 3 }];
+        expect(await sellPlayerItems("1", selection)).toEqual({ status: "unowned", key: "fieldstone", owned: 1 });
         expect(client.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
         expect(client.query.mock.calls.some(call => call[0].includes("DELETE FROM player_items"))).toBe(false);
         expect(client.query.mock.calls.some(call => call[0].includes("INSERT INTO bot_shop_resale_stock"))).toBe(false);
-        expect(await sellPlayerItems("1", [{ item: "iron_pick", quantity: 1 }, { item: "iron_pick", quantity: 1 }])).toEqual({ status: "invalid" });
+        expect(await sellPlayerItems("1", [{ item: "fieldstone", quantity: 1 }, { item: "fieldstone", quantity: 1 }])).toEqual({ status: "invalid" });
     });
 
-    test("bulk sale credits the combined proceeds and unequips only sold-out tools", async () => {
-        const client = mockClient({ inventory: { iron_pick: 1, wild_berries: 3 }, equipped: true });
-        const result = await sellPlayerItems("1", [{ item: "iron_pick", quantity: 1 }, { item: "wild_berries", quantity: 2 }]);
-        expect(result).toMatchObject({ status: "sold", proceeds: items.iron_pick.price + 8, items: [
-            { item: items.iron_pick, amount: 1, unequipped: true }, { item: items.wild_berries, amount: 2, unequipped: false },
+    test("bulk sale always rejects tools", async () => {
+        expect(await sellPlayerItems("1", [{ item: "iron_pick", quantity: 1 }]))
+            .toEqual({ status: "protected", key: "iron_pick" });
+        expect(db.connect).not.toHaveBeenCalled();
+    });
+
+    test("bulk sale credits the combined proceeds for non-tool items", async () => {
+        const client = mockClient({ inventory: { wild_berries: 3, fieldstone: 2 } });
+        const result = await sellPlayerItems("1", [{ item: "wild_berries", quantity: 2 }, { item: "fieldstone", quantity: 1 }]);
+        expect(result).toMatchObject({ status: "sold", proceeds: 8 + items.fieldstone.price, items: [
+            { item: items.wild_berries, amount: 2, unequipped: false }, { item: items.fieldstone, amount: 1, unequipped: false },
         ] });
         const save = client.query.mock.calls.find(call => call[0].includes("INSERT INTO players"));
-        expect(JSON.parse(String(save?.[1]?.[1])).balance).toBe(100 + items.iron_pick.price + 8);
+        expect(JSON.parse(String(save?.[1]?.[1])).balance).toBe(100 + 8 + items.fieldstone.price);
         expect(client.query.mock.calls.filter(call => call[0].includes("INSERT INTO bot_shop_resale_stock"))
-            .map(call => call[1])).toEqual([["iron_pick", 1], ["wild_berries", 2]]);
+            .map(call => call[1])).toEqual([["fieldstone", 1], ["wild_berries", 2]]);
         expect(client.query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
     });
 
-    test("credits the listed price and removes a sold-out equipped tool", async () => {
-        const client = mockClient({ inventory: { iron_pick: 1 }, equipped: true });
-        const result = await sellPlayerItem("1", "iron_pick", 1);
-        expect(result).toMatchObject({ status: "sold", proceeds: items.iron_pick.price, unequipped: true });
+    test("requires confirmation before selling a tool", async () => {
+        expect(await sellPlayerItem("1", "iron_pick", 1)).toEqual({ status: "confirmation-required" });
+        expect(db.connect).not.toHaveBeenCalled();
+    });
+
+    test("sells a confirmed unequipped tool", async () => {
+        const client = mockClient({ inventory: { iron_pick: 1 } });
+        const result = await sellPlayerItem("1", "iron_pick", 1, undefined, true);
+        expect(result).toMatchObject({ status: "sold", proceeds: items.iron_pick.price, unequipped: false });
         const save = client.query.mock.calls.find(call => call[0].includes("INSERT INTO players"));
         expect(JSON.parse(String(save?.[1]?.[1])).balance).toBe(100 + items.iron_pick.price);
         expect(client.query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
         expect(db.del).toHaveBeenCalledWith("player:1");
+    });
+
+    test("never sells an equipped tool, even after confirmation", async () => {
+        const client = mockClient({ inventory: { iron_pick: 1 }, equipped: true });
+        expect(await sellPlayerItem("1", "iron_pick", 1, undefined, true)).toEqual({ status: "equipped" });
+        expect(client.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+        expect(client.query.mock.calls.some(call => call[0].includes("DELETE FROM player_items"))).toBe(false);
     });
 
     test("rejects a stale sale quote without changing inventory or balance", async () => {
@@ -152,9 +173,11 @@ describe("selling items", () => {
         expect(client.query.mock.calls.some(call => call[0].includes("INSERT INTO bot_shop_resale_stock"))).toBe(false);
     });
 
-    test("partial sales retain equipped tools", async () => {
+    test("cannot partially sell an equipped tool, even after confirmation", async () => {
         const client = mockClient({ inventory: { iron_pick: 2 }, equipped: true });
-        expect(await sellPlayerItem("1", "iron_pick", 1)).toMatchObject({ status: "sold", unequipped: false });
+        expect(await sellPlayerItem("1", "iron_pick", 1, undefined, true)).toEqual({ status: "equipped" });
+        expect(client.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+        expect(client.query.mock.calls.some(call => call[0].includes("DELETE FROM player_items"))).toBe(false);
         expect(client.query.mock.calls.some(call => call[0].includes("array_remove"))).toBe(false);
     });
 

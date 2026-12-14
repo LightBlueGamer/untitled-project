@@ -118,12 +118,13 @@ describe("companion circulation page", () => {
     });
 
     test("wiki displays stats and small nonzero odds and reports errors", async () => {
-        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariant", "wikiGender", "wikiImage"];
+        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiLore", "wikiAbilityDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariant", "wikiImage"];
         const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
         const fetch = vi.fn()
             .mockResolvedValueOnce({ ok: false, status: 404 })
             .mockResolvedValueOnce({ ok: true, json: async () => ({
                 name: "Auroragon", rarity: "Eternal", description: "A dragon", imageUrl: "/api/companions/image/auroragon",
+                maleImageUrl: "/api/companions/image/auroragon?gender=M",
                 quantity: "2", weight: 0.196078431372549, percentage: 0.000000000034,
                 stats: { HP: 120, DMG: 70, DEF: 60, SPD: 55, CRIT: 18 },
                 variants: [{ key: "auroragon", name: "Normal", multiplier: 1, denominator: null }, { key: "auroragon~silver", name: "Silver", multiplier: 1.1, denominator: 1000 }],
@@ -136,9 +137,10 @@ describe("companion circulation page", () => {
         await vi.waitFor(() => expect(nodes.wikiStatus.textContent).toContain("not found"));
         await runInContext("loadCompanionWiki()", context);
         expect(nodes.wikiName.textContent).toBe("Auroragon");
-        expect(nodes.wikiImage.children).toHaveLength(2);
-        expect(nodes.wikiImage.children[0].children[1]).toMatchObject({ src: "/api/companions/image/auroragon", alt: "Auroragon · Female" });
-        expect(nodes.wikiImage.children[1].children[1].textContent).toBe("Artwork not available.");
+        expect(nodes.wikiImage.children).toHaveLength(3);
+        expect(nodes.wikiImage.children[0].children[1]).toMatchObject({ src: "/api/companions/image/auroragon?gender=M", alt: "Auroragon · Male" });
+        expect(nodes.wikiImage.children[1].children[1].src).toBe("/api/companions/image/auroragon");
+        expect(nodes.wikiImage.children[2].children[1].textContent).toBe("Artwork not available.");
         expect(nodes.wikiDetails.className).toBe("rarity-eternal");
         expect(nodes.wikiStats.children).toHaveLength(5);
         expect(nodes.wikiVariant.children[1].value).toBe("auroragon~silver");
@@ -151,8 +153,8 @@ describe("companion circulation page", () => {
         expect(() => runInContext("formatOneIn(-1)", context)).toThrow("Invalid encounter probability");
     });
 
-    test("variant and gender selectors update artwork, stats and browser history", async () => {
-        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariant", "wikiGender", "wikiImage"];
+    test("variant selector updates all artwork, stats and browser history", async () => {
+        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiLore", "wikiAbilityDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariant", "wikiImage"];
         const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
         const location = { search: "?key=dewkip" };
         const history = { pushState: vi.fn((_state, _title, url: string) => { location.search = url; }) };
@@ -175,28 +177,26 @@ describe("companion circulation page", () => {
             document: { querySelector: (selector: string) => nodes[selector.slice(1)], createElement: () => new Element() },
         });
         runInContext(readFileSync("public/scripts/companion-wiki.js", "utf8"), context);
-        await vi.waitFor(() => expect(nodes.wikiImage.children).toHaveLength(2));
-        expect(nodes.wikiImage.children[0].children[1].src).toBe("/image/dewkip");
-        expect(nodes.wikiImage.children[1].children[1].src).toBe("/image/dewkip?pregnant");
-        nodes.wikiGender.value = "M";
-        runInContext('document.querySelector("#wikiGender").listeners.change({target: document.querySelector("#wikiGender")})', context);
-        expect(nodes.wikiImage.children).toHaveLength(1);
+        await vi.waitFor(() => expect(nodes.wikiImage.children).toHaveLength(3));
         expect(nodes.wikiImage.children[0].children[1].src).toBe("/image/dewkip?gender=M");
+        expect(nodes.wikiImage.children[1].children[1].src).toBe("/image/dewkip");
+        expect(nodes.wikiImage.children[2].children[1].src).toBe("/image/dewkip?pregnant");
         nodes.wikiVariant.value = "dewkip~silver";
         runInContext('document.querySelector("#wikiVariant").listeners.change({target: document.querySelector("#wikiVariant")})', context);
         await vi.waitFor(() => expect(nodes.wikiName.textContent).toBe("Silver Dewkip"));
         expect(nodes.wikiImage.children[0].children[1].src).toBe("/image/dewkip~silver?gender=M");
+        expect(nodes.wikiImage.children[1].children[1].src).toBe("/image/dewkip~silver");
+        expect(nodes.wikiImage.children[2].children[1].src).toBe("/image/dewkip~silver?pregnant");
         expect(nodes.wikiStats.children[0].children[1].textContent).toBe(11);
-        expect(location.search).toContain("gender=M");
+        expect(location.search).not.toContain("gender=");
         location.search = "?key=dewkip&gender=F";
         popstate();
         await vi.waitFor(() => expect(nodes.wikiName.textContent).toBe("Dewkip"));
-        expect(nodes.wikiGender.value).toBe("F");
-        expect(nodes.wikiImage.children).toHaveLength(2);
+        expect(nodes.wikiImage.children).toHaveLength(3);
     });
 
     test("shows styled companion calculations and bonus only when enabled and reports preference errors", async () => {
-        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariant", "wikiGender", "wikiImage"];
+        const names = ["wikiStatus", "wikiDetails", "wikiRetry", "wikiName", "wikiRarity", "wikiLore", "wikiAbilityDescription", "wikiCount", "wikiWeight", "wikiChance", "wikiStats", "wikiRawSection", "wikiRawDetails", "wikiBonusDetails", "wikiSettingStatus", "wikiVariant", "wikiImage"];
         const nodes = Object.fromEntries(names.map(name => [name, new Element()]));
         const fetch = vi.fn(async (url: string) => {
             if (url === "/api/players/me/settings") return { ok: true, status: 200, json: async () => ({ detailedOverview: true }) };

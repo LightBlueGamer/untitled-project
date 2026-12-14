@@ -6,6 +6,7 @@ import { getCompanion } from "../../resources/companions.js";
 import { canRemoveCompanionCopies } from "../companions/teamStorage.js";
 import { companionInstanceColumns, companionInstanceFromRow, type InstanceRow } from "../companions/companionInstances.js";
 import { recordAssetAcquisition } from "../players/assetHighlights.js";
+import { createEventNotification } from "../players/notifications.js";
 
 type AssetKind = "item" | "companion" | "lootbox" | "boost";
 interface Asset { kind: AssetKind; key: string; name: string; quantity: number; details?: Record<string, unknown> }
@@ -39,6 +40,7 @@ export async function initializeAuctionStorage(): Promise<void> {
             bidder_id TEXT NOT NULL REFERENCES players(id), amount BIGINT NOT NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
         );
+        CREATE INDEX IF NOT EXISTS auction_bids_auction_bidder_idx ON auction_bids (auction_id,bidder_id,created_at);
         CREATE TABLE IF NOT EXISTS auction_claims (
             id BIGSERIAL PRIMARY KEY, auction_id BIGINT NOT NULL UNIQUE REFERENCES auctions(id),
             player_id TEXT NOT NULL REFERENCES players(id), asset JSONB NOT NULL,
@@ -116,6 +118,16 @@ async function settle(client: PoolClient, auction: Auction, reason: string, now:
     await client.query("UPDATE auctions SET status = 'ended' WHERE id = $1", [auction.id]);
     await notify(client, auction.seller_id, `Auction #${auction.id} ended ${reason}${auction.high_bidder ? `; the winning bid was $${auction.high_bid}.` : "; no bids were placed."}`);
     await notify(client, recipient, `Auction #${auction.id}: ${auction.high_bidder ? "You won" : "Your unsold listing was returned to"} your claims. Claim the asset in the Auction House.`);
+    const link = `/auction?id=${encodeURIComponent(auction.id)}`;
+    await client.query(`DELETE FROM notification_push_queue q USING notifications n
+        WHERE q.notification_id=n.id AND q.type LIKE 'auction_reminder_%' AND n.link=$1`, [link]);
+    await createEventNotification(client, auction.seller_id, "auction_host_end", "Your auction ended",
+        `Auction #${auction.id} ended ${reason}${auction.high_bid ? ` with a winning bid of $${auction.high_bid}` : " without bids"}.`, link);
+    const bidders = await client.query<{ bidder_id: string }>("SELECT DISTINCT bidder_id FROM auction_bids WHERE auction_id=$1", [auction.id]);
+    for (const bidder of bidders.rows) {
+        await createEventNotification(client, bidder.bidder_id, "auction_participant_end", "Auction ended",
+            `Auction #${auction.id} ended ${reason}${auction.high_bid ? ` with a winning bid of $${auction.high_bid}` : ""}.`, link);
+    }
 }
 
 async function processDue(client: PoolClient): Promise<void> {
@@ -188,6 +200,13 @@ export async function createAuction(seller: string, input: { kind: AssetKind; ke
             const column = isItem ? "item_key" : "companion_key";
             const owned = await client.query<{ quantity: number }>(`SELECT quantity FROM ${table} WHERE player_id = $1 AND ${column} = $2 FOR UPDATE`, [seller, input.key]);
             if (!owned.rows[0] || owned.rows[0].quantity < input.quantity) throw new AuctionError("Not enough assets owned.", 409);
+            if (isItem && items[input.key] instanceof Tool) {
+                const state = await client.query<{ equipped_tools: string[] }>(
+                    "SELECT equipped_tools FROM player_scavenge_state WHERE player_id = $1 FOR UPDATE", [seller],
+                );
+                if (state.rows[0]?.equipped_tools.includes(input.key))
+                    throw new AuctionError("Unequip this tool before listing it.", 409);
+            }
             if (!isItem && !await canRemoveCompanionCopies(client, seller, input.key, owned.rows[0].quantity - input.quantity)) {
                 throw new AuctionError("Remove this companion from your team before listing it.", 409);
             }
@@ -208,8 +227,6 @@ export async function createAuction(seller: string, input: { kind: AssetKind; ke
             }
             if (owned.rows[0].quantity === input.quantity) {
                 await client.query(`DELETE FROM ${table} WHERE player_id = $1 AND ${column} = $2`, [seller, input.key]);
-                if (isItem && items[input.key] instanceof Tool)
-                    await client.query("UPDATE player_scavenge_state SET equipped_tools = array_remove(equipped_tools, $2) WHERE player_id = $1", [seller, input.key]);
                 if (!isItem) {
                     const player = await Player.findById(seller, client);
                     if (!player) throw new AuctionError("Player not found.", 404);
@@ -257,9 +274,13 @@ export async function bidAuction(id: string, bidder: string, amount: number) {
         if (auction.high_bidder && auction.high_bidder !== bidder) {
             await money(client, auction.high_bidder, current);
             await notify(client, auction.high_bidder, `You were outbid on auction #${id}; your $${current} bid was refunded.`);
+            await createEventNotification(client, auction.high_bidder, "auction_outbid", "You were outbid",
+                `You were outbid on auction #${id}; your $${current} bid was refunded.`, `/auction?id=${encodeURIComponent(id)}`);
         }
         await client.query("UPDATE auctions SET high_bid = $2, high_bidder = $3 WHERE id = $1", [id, amount, bidder]);
         await client.query("INSERT INTO auction_bids (auction_id, bidder_id, amount) VALUES ($1,$2,$3)", [id, bidder, amount]);
+        await createEventNotification(client, auction.seller_id, "auction_bid", "Your auction received a bid",
+            `Auction #${id} received a $${amount} bid.`, `/auction?id=${encodeURIComponent(id)}`);
     });
 }
 

@@ -221,20 +221,25 @@ describe("companion API", () => {
         expect(data).toMatchObject({
             name: "Mossprout", rarity: "Common", quantity: "100",
             weight: expected, stats: companions.mossprout.stats, description: companions.mossprout.description,
+            lore: companions.mossprout.lore, abilityDescription: companions.mossprout.abilityDescription,
         });
         expect(data.percentage).toBeCloseTo(expected / weights.reduce((sum, item) => sum + item.weight, 0) * 100, 12);
         expect(data).not.toHaveProperty("chanceWeight");
         expect(data).not.toHaveProperty("rawDetails");
         const detailed = await (await fetch(`${url}/wiki/mossprout?details=1`)).json();
         expect(detailed.rawDetails).toMatchObject({
-            key: "mossprout", baseWeight: 1,
+            key: "mossprout", baseWeight: companions.mossprout.chanceWeight,
             rarityWeight: rarityWeights[companions.mossprout.rarity],
             circulationDivisor: 5, adjustedWeight: expected,
             totalWeight: weights.reduce((sum, item) => sum + item.weight, 0),
             bonus: companions.mossprout.bonus,
         });
-        const commonCount = Object.values(companions).filter(item => item.rarity === companions.mossprout.rarity).length;
-        expect(detailed.rawDetails.rarityIndividualTotal).toBeCloseTo(commonCount - 2 + 1 / 5 + 1 / 3);
+        const commonTotal = Object.values(companions)
+            .filter(item => item.rarity === companions.mossprout.rarity)
+            .reduce((sum, item) => sum + item.chanceWeight, 0);
+        expect(detailed.rawDetails.rarityIndividualTotal).toBeCloseTo(
+            commonTotal - companions.mossprout.chanceWeight - companions.coinling.chanceWeight
+            + companions.mossprout.chanceWeight / 5 + companions.coinling.chanceWeight / 3);
         expect(detailed.rawDetails.probabilityPercent).toBe(data.percentage);
         expect((await fetch(`${url}/wiki/retired`)).status).toBe(404);
     });

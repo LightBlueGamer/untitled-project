@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import { browseTable, listTables, updateRow } from "./admin/adminDatabase.js";
 import { readLogs } from "./admin/adminLogs.js";
 import { createClient } from "redis";
-import { botHeartbeatKey, readBotHeartbeat } from "./admin/adminStatus.js";
+import { botHeartbeatKey, statusSnapshot } from "./admin/adminStatus.js";
 import { websiteDiscordStatsKey } from "./web/websiteStats.js";
 
 interface Request {
@@ -39,21 +39,7 @@ async function main() {
                 cache.get(botHeartbeatKey),
                 cache.get(websiteDiscordStatsKey),
             ]);
-            const bot = readBotHeartbeat(heartbeat);
-            let members: { value: number | null; error: string | null; updatedAt: string | null } = {
-                value: null, error: "Human member counts are not available yet.", updatedAt: null,
-            };
-            if (source) {
-                const stats = JSON.parse(source) as { uniqueUsers: number; guildCount: number; updatedAt: string };
-                const age = Date.now() - Date.parse(stats.updatedAt);
-                if (!Number.isInteger(stats.uniqueUsers) || stats.uniqueUsers < 0 || !Number.isFinite(age)) {
-                    throw new Error("Invalid human member statistics");
-                }
-                members = age > 45 * 60 * 1000 || age < -5000 || stats.guildCount !== bot.guildCount
-                    ? { value: null, error: "Human member counts are stale or still updating.", updatedAt: stats.updatedAt }
-                    : { value: stats.uniqueUsers, error: null, updatedAt: stats.updatedAt };
-            }
-            return { bot, members, sampledAt: new Date().toISOString() };
+            return statusSnapshot(heartbeat, source);
         } finally {
             if (cache.isOpen) await cache.quit();
         }
