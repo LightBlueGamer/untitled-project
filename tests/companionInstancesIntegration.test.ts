@@ -21,6 +21,7 @@ import { initializeItemStorage } from "../src/game/items/itemStorage.js";
 import { openLootbox } from "../src/game/items/lootboxStorage.js";
 import Player from "../src/classes/Player.js";
 import { initializeAssetHighlights } from "../src/game/players/assetHighlights.js";
+import { initializeNotifications } from "../src/game/players/notifications.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 describe.skipIf(!databaseUrl)("individual companion migration", () => {
@@ -35,6 +36,7 @@ describe.skipIf(!databaseUrl)("individual companion migration", () => {
         mocks.pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
         await mocks.pool.query("CREATE TABLE players (id TEXT PRIMARY KEY, data JSONB NOT NULL)");
         await initializeAssetHighlights();
+        await initializeNotifications();
         await initializeCompanionStorage();
         await initializeItemStorage();
         await initializeAuctionStorage();

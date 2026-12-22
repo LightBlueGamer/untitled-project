@@ -5,6 +5,11 @@ For instructions and gameplay details, see the [feature guide](README.md).
 
 ## Unreleased
 
+### Base
+
+- Rebalance Hatch Crystals to remove 5–320 minutes of remaining incubation
+  (previously 1–64 hours).
+
 ### Items
 
 - Require confirmation to sell tools; equipped tools cannot be sold, and tools

@@ -1,0 +1,33 @@
+# Disposable PostgreSQL and Redis for integration tests.
+# Separate Compose project (never the deployed stack), localhost-only ports,
+# and tmpfs storage: all data is gone when the containers stop.
+# Usage: npm run test:db:up | npm run test:integration | npm run test:db:down
+name: prestigious-test
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: prestigious_test
+      POSTGRES_PASSWORD: prestigious_test
+      POSTGRES_DB: prestigious_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prestigious_test -d prestigious_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:56379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

@@ -75,7 +75,8 @@ describe.skipIf(!databaseUrl)("breeding progression on PostgreSQL", () => {
     test("crystals consume atomically, protect ownership, and hatch immediately when time reaches zero", async () => {
         const { user } = await player();
         const other = await player();
-        const target = await egg(user, 10);
+        // 300 minutes: Common removes 5, then Eternal's 320 covers the rest.
+        const target = await egg(user, 5);
         const key = "hatch_crystal_common";
         await give(user, key);
         await expect(base.accelerateBaseEgg(other.user, target.id, key)).rejects.toThrow("no longer");
@@ -100,7 +101,8 @@ describe.skipIf(!databaseUrl)("breeding progression on PostgreSQL", () => {
         const { user } = await player();
         await db.pool.query(`INSERT INTO companion_instances (companion_key,base_player_id,gender,hp,dmg,def,spd,crit)
             SELECT 'mossprout',$1,'M',1,1,1,1,1 FROM generate_series(1,3)`, [user]);
-        const target = await egg(user, 0.5);
+        // 4 minutes: one Common crystal (5 minutes) makes it ready.
+        const target = await egg(user, 4 / 60);
         await give(user, "hatch_crystal_common", 2);
         await base.accelerateBaseEgg(user, target.id, "hatch_crystal_common");
         await expect(base.accelerateBaseEgg(user, target.id, "hatch_crystal_common")).rejects.toThrow("already ready");

@@ -18,6 +18,7 @@ import { openLootbox } from "../src/game/items/lootboxStorage.js";
 import { auctionAccount, auctionDetail, bidAuction, claimAuction, createAuction, endAuction, initializeAuctionStorage } from "../src/game/economy/auctionStorage.js";
 import { initializeCompanionInstances } from "../src/game/companions/companionInstances.js";
 import { initializeAssetHighlights } from "../src/game/players/assetHighlights.js";
+import { initializeNotifications } from "../src/game/players/notifications.js";
 import { initializeTradeStorage } from "../src/game/economy/tradeStorage.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
@@ -33,6 +34,7 @@ integration("companion variants with PostgreSQL", () => {
         mocks.pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
         await mocks.pool.query("CREATE TABLE players (id TEXT PRIMARY KEY, data JSONB NOT NULL)");
         await initializeAssetHighlights();
+        await initializeNotifications();
         await initializeCompanionStorage();
         await initializeItemStorage();
         await initializeAuctionStorage();

@@ -39,6 +39,13 @@ a production database. The Compose PostgreSQL service does not publish a host
 port; use an approved local connection method when running those tests.
 Run database integration test files serially to avoid initialization races.
 
+For a disposable local test database, use `compose.test.yaml` (separate
+`prestigious-test` Compose project, localhost-only ports 55432/56379, tmpfs
+storage): `npm run test:db:up`, then `npm run test:integration` (optionally
+`-- tests/<file>.test.ts`), and `npm run test:db:down` when done. The runner
+sets every `*_TEST_DATABASE_URL`/`*_TEST_REDIS_URL` variable and gives each
+file its own fresh database.
+
 ## Change and deployment practices
 
 - Make small, focused changes and follow nearby code and test patterns.

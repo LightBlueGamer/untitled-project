@@ -97,94 +97,51 @@ if (configuredRedirectUri) {
     app.get(callbackPath, discordOAuthCallback)
 }
 
-app.get('/casino.html', (request, response) => {
-    response.redirect(301, `/casino${request.url.slice(request.path.length)}`)
-})
-
-app.get('/casino', requireLogin, async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'casino.html'))
-})
-
-app.get('/battle.html', (request, response) => response.redirect(301, `/battle${request.url.slice(request.path.length)}`))
-app.get('/battle', requireLogin, async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'battle.html'))
-})
-
-app.get('/skills.html', (request, response) => {
-    response.redirect(301, `/skills${request.url.slice(request.path.length)}`)
-})
-
-app.get('/skills', (request, response, next) => {
+// Skills profiles can be viewed without logging in when ?player= is given.
+const skillsGuard: express.RequestHandler = (request, response, next) => {
     if (typeof request.query.player === 'string' && request.query.player.length > 0) return next()
     return requireLogin(request, response, next)
-}, async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'skills.html'))
-})
+}
 
-app.get('/companions.html', (request, response) => {
-    response.redirect(301, `/companions${request.url.slice(request.path.length)}`)
-})
+type Page = { paths: string[]; file: string; guard?: express.RequestHandler; legacy?: string }
 
-app.get(['/compendium', '/companions'], async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'companions.html'))
-})
+/** Registers each page, plus `<legacy>.html` → 301 `<legacy>` (query string kept). */
+function registerPages(pages: Page[]): void {
+    for (const { paths, file, guard, legacy } of pages) {
+        if (legacy) {
+            app.get(`${legacy}.html`, (request, response) => {
+                response.redirect(301, `${legacy}${request.url.slice(request.path.length)}`)
+            })
+        }
+        const send: express.RequestHandler = async (_request, response) => {
+            await website.sendPage(response, join(projectRoot, 'public', file))
+        }
+        if (guard) app.get(paths, guard, send)
+        else app.get(paths, send)
+    }
+}
 
-app.get('/credits.html', (request, response) => response.redirect(301, `/credits${request.url.slice(request.path.length)}`))
-app.get('/credits', async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'credits.html'))
-})
-
-app.get('/items.html', (request, response) => {
-    response.redirect(301, `/items${request.url.slice(request.path.length)}`)
-})
-
-app.get('/items', async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'items.html'))
-})
-
-app.get('/item.html', (request, response) => {
-    response.redirect(301, `/item${request.url.slice(request.path.length)}`)
-})
-
-app.get('/item', async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'item.html'))
-})
-
-app.get('/companion.html', (request, response) => {
-    response.redirect(301, `/companion${request.url.slice(request.path.length)}`)
-})
-
-app.get('/companion', async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'companion.html'))
-})
-
-app.get('/family.html', (request, response) => {
-    response.redirect(301, `/family${request.url.slice(request.path.length)}`)
-})
-
-app.get('/family', async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'family.html'))
-})
-
-app.get('/wiki.html', (request, response) => {
-    response.redirect(301, `/wiki${request.url.slice(request.path.length)}`)
-})
-
-app.get('/wiki', async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'wiki.html'))
-})
+registerPages([
+    { paths: ['/casino'], file: 'casino.html', guard: requireLogin, legacy: '/casino' },
+    { paths: ['/battle'], file: 'battle.html', guard: requireLogin, legacy: '/battle' },
+    { paths: ['/skills'], file: 'skills.html', guard: skillsGuard, legacy: '/skills' },
+    { paths: ['/compendium', '/companions'], file: 'companions.html', legacy: '/companions' },
+    { paths: ['/credits'], file: 'credits.html', legacy: '/credits' },
+    { paths: ['/items'], file: 'items.html', legacy: '/items' },
+    { paths: ['/item'], file: 'item.html', legacy: '/item' },
+    { paths: ['/companion'], file: 'companion.html', legacy: '/companion' },
+    { paths: ['/family'], file: 'family.html', legacy: '/family' },
+    { paths: ['/wiki'], file: 'wiki.html', legacy: '/wiki' },
+])
 
 app.use(profilePages(projectRoot, website.sendPage))
 
-app.get('/store.html', (request, response) => response.redirect(301, `/store${request.url.slice(request.path.length)}`))
-app.get('/store', async (_request, response) => { await website.sendPage(response, join(projectRoot, 'public', 'store.html')) })
-app.get('/auction', async (_request, response) => { await website.sendPage(response, join(projectRoot, 'public', 'auction.html')) })
-app.get('/trade', requireLogin, async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'trade.html'))
-})
-app.get(['/notifications', '/notifications.html'], requireLogin, async (_request, response) => {
-    await website.sendPage(response, join(projectRoot, 'public', 'notifications.html'))
-})
+registerPages([
+    { paths: ['/store'], file: 'store.html', legacy: '/store' },
+    { paths: ['/auction'], file: 'auction.html' },
+    { paths: ['/trade'], file: 'trade.html', guard: requireLogin },
+    { paths: ['/notifications', '/notifications.html'], file: 'notifications.html', guard: requireLogin },
+])
 app.get(['/base.html', '/base'], (_request, response) => {
     response.redirect(302, '/profile?view=profile&tab=base')
 })
@@ -232,6 +189,17 @@ const apiErrorHandler: ErrorRequestHandler = (error: unknown, request, response,
 }
 app.use(apiErrorHandler)
 
+/** Runs a maintenance task on an interval, skipping a run while the previous one is still going. */
+function every(ms: number, label: string, task: () => Promise<unknown>): void {
+    let running = false
+    setInterval(() => {
+        if (running) return
+        running = true
+        void task().catch(error => console.error(`${label} failed:`, error))
+            .finally(() => { running = false })
+    }, ms).unref()
+}
+
 async function startServer(): Promise<void> {
     await initDatabase()
     await initRedis()
@@ -245,38 +213,16 @@ async function startServer(): Promise<void> {
     await tickBaseIncome()
     await tickNotificationTimers()
     await sampleItemPrices()
-    let pushRunning = false
-    setInterval(() => {
-        void tickAuctions().catch(error => console.error('Auction maintenance failed:', error))
-    }, 60_000).unref()
-    setInterval(() => {
-        void tickBotShop().catch(error => console.error('Bot Shop maintenance failed:', error))
-    }, 60_000).unref()
-    setInterval(() => {
-        void tickHouseLearns().catch(error => console.error('House Learns maintenance failed:', error))
-    }, 30_000).unref()
-    setInterval(() => {
-        void tickCompanionDuels().catch(error => console.error('Companion duel maintenance failed:', error))
-    }, 5_000).unref()
-    setInterval(() => {
-        void tickTrades().catch(error => console.error('Trade maintenance failed:', error))
-    }, 60_000).unref()
-    setInterval(() => {
-        void tickBaseBreeding().catch(error => console.error('Base breeding maintenance failed:', error))
-    }, 60_000).unref()
-    setInterval(() => {
-        void tickBaseIncome().catch(error => console.error('Base income maintenance failed:', error))
-        void tickNotificationTimers().catch(error => console.error('Notification timers failed:', error))
-    }, 10_000).unref()
-    setInterval(() => {
-        if (pushRunning) return
-        pushRunning = true
-        void tickNotificationPush().catch(error => console.error('Notification delivery failed:', error))
-            .finally(() => { pushRunning = false })
-    }, 2_000).unref()
-    setInterval(() => {
-        void sampleItemPrices().catch(error => console.error('Item price sampling failed:', error))
-    }, 60_000).unref()
+    every(60_000, 'Auction maintenance', tickAuctions)
+    every(60_000, 'Bot Shop maintenance', tickBotShop)
+    every(30_000, 'House Learns maintenance', tickHouseLearns)
+    every(5_000, 'Companion duel maintenance', tickCompanionDuels)
+    every(60_000, 'Trade maintenance', tickTrades)
+    every(60_000, 'Base breeding maintenance', tickBaseBreeding)
+    every(10_000, 'Base income maintenance', tickBaseIncome)
+    every(10_000, 'Notification timers', tickNotificationTimers)
+    every(2_000, 'Notification delivery', tickNotificationPush)
+    every(60_000, 'Item price sampling', sampleItemPrices)
 
     const server = app.listen(port, () => {
         console.log(`Server listening on http://localhost:${port}`)
