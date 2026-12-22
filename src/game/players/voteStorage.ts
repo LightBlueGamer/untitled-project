@@ -1,6 +1,7 @@
 import { getPool } from "../../core/database.js";
 import { voteBoost, voteMilestones, voteStreakWindowMs } from "../../resources/votes.js";
 import type { PoolClient } from "pg";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 export interface VoteEvent {
     id: string;
@@ -26,7 +27,7 @@ export async function initializeVoteStorage(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823949)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.voteSetup]);
         await client.query(`
         CREATE TABLE IF NOT EXISTS player_votes (
             player_id TEXT PRIMARY KEY,

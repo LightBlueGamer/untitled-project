@@ -5,6 +5,7 @@ import { canRemoveCompanionCopies } from "./teamStorage.js";
 import { createCompanionInstance, getEquippedCompanionInstance, type CompanionInstance } from "./companionInstances.js";
 import type { PoolClient } from "pg";
 import { recordAssetAcquisition } from "../players/assetHighlights.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 export interface OwnedCompanion {
     readonly key: string;
@@ -15,7 +16,7 @@ export async function initializeCompanionStorage(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823942)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.companionStorageSetup]);
         await client.query(`
             CREATE TABLE IF NOT EXISTS player_companions (
                 player_id TEXT NOT NULL REFERENCES players(id) ON DELETE RESTRICT,

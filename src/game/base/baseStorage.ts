@@ -8,6 +8,7 @@ import { backpacks, items } from "../../resources/items.js";
 import { attemptBreeding, processBreeding, readBreeding } from "./baseBreeding.js";
 import { harvestFarm, isSeedKey, plantSeed, readFarm } from "./baseFarm.js";
 import { createEventNotification } from "../players/notifications.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 export const baseLimits = { items: 50, money: 50_000, companions: 5 } as const;
 export const baseBuildings = {
@@ -35,7 +36,7 @@ export async function initializeBaseStorage(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823947)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.baseSetup]);
         await client.query(`
             CREATE TABLE IF NOT EXISTS player_bases (
                 player_id TEXT PRIMARY KEY REFERENCES players(id),

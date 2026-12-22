@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { getPool } from "../../core/database.js";
 import { getCompanion, rollCompanionTraits, rollRetiredCompanionTraits, type CompanionGender, type CompanionStats } from "../../resources/companions.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 export interface CompanionInstance {
     id: string;
@@ -145,7 +146,7 @@ export async function initializeCompanionInstances(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823945)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.companionInstancesSetup]);
         await client.query(`
             CREATE TABLE IF NOT EXISTS companion_instances (
                 id BIGSERIAL PRIMARY KEY,

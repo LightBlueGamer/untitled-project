@@ -2,6 +2,7 @@ import { DiscordAPIError, type Client } from "discord.js";
 import { getPool } from "../core/database.js";
 import { tradeView } from "./commands/trade.js";
 import { websiteUrl } from "./website.js";
+import { ADVISORY_LOCKS } from "../core/advisoryLocks.js";
 
 type TrackedMessage = {
     trade_id: string; inviter: string; guild_id: string; channel_id: string; message_id: string; revision: number;
@@ -15,7 +16,7 @@ export async function syncDiscordTrades(client: Client): Promise<void> {
     const lock = await getPool().connect().catch(error => { updating = false; throw error; });
     let locked = false;
     try {
-        const acquired = await lock.query<{ acquired: boolean }>("SELECT pg_try_advisory_lock(1097823947) AS acquired");
+        const acquired = await lock.query<{ acquired: boolean }>("SELECT pg_try_advisory_lock($1) AS acquired", [ADVISORY_LOCKS.discordTradeSync]);
         locked = acquired.rows[0].acquired;
         if (!locked) return;
         const messages = await getPool().query<TrackedMessage>(`
@@ -66,7 +67,7 @@ export async function syncDiscordTrades(client: Client): Promise<void> {
         }
     } finally {
         try {
-            if (locked) await lock.query("SELECT pg_advisory_unlock(1097823947)");
+            if (locked) await lock.query("SELECT pg_advisory_unlock($1)", [ADVISORY_LOCKS.discordTradeSync]);
         } finally {
             lock.release();
             updating = false;

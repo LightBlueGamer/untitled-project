@@ -8,10 +8,11 @@ import {
     type BattleAction, type CompanionBattle,
 } from "./companionBattle.js";
 import { BattleRequestError } from "./companionBattleStorage.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 const MAX_BALANCE = 9007199254740991n;
 export const MAX_DUEL_WAGER = Number(MAX_BALANCE / 2n);
-const LOCK = 1937042131;
+const LOCK = ADVISORY_LOCKS.companionDuels;
 
 interface DuelRow {
     id: string;

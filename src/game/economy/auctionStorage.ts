@@ -7,6 +7,7 @@ import { canRemoveCompanionCopies } from "../companions/teamStorage.js";
 import { companionInstanceColumns, companionInstanceFromRow, type InstanceRow } from "../companions/companionInstances.js";
 import { recordAssetAcquisition } from "../players/assetHighlights.js";
 import { createEventNotification } from "../players/notifications.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 type AssetKind = "item" | "companion" | "lootbox" | "boost";
 interface Asset { kind: AssetKind; key: string; name: string; quantity: number; details?: Record<string, unknown> }
@@ -59,7 +60,7 @@ async function transaction<T>(operation: (client: PoolClient) => Promise<T>): Pr
     let committed = false;
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823944)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.auctions]);
         await processDue(client);
         await client.query("SAVEPOINT auction_operation");
         let result: T;

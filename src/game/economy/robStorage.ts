@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import Player from "../../classes/Player.js";
 import { getPool } from "../../core/database.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 type RobResult =
     | { status: "success"; amount: number }
@@ -12,7 +13,7 @@ export async function initializeRobStorage(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823950)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.robSetup]);
         await client.query(`
             CREATE TABLE IF NOT EXISTS robbery_cooldowns (
                 player_id TEXT PRIMARY KEY REFERENCES players(id),

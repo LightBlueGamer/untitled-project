@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { getPool } from "../../core/database.js";
 import { Backpack, BackpackUpgrade, CraftableItem, items } from "../../resources/items.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 const itemKeys = new Map(Object.entries(items).map(([key, item]) => [item, key]));
 const maxPinnedRecipes = 3;
@@ -31,7 +32,7 @@ export async function initializeRecipeNotifications(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823951)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.recipePinsSetup]);
         await client.query(`
             CREATE TABLE IF NOT EXISTS notification_recipe_ingredients (
                 recipe_key TEXT NOT NULL, recipe_name TEXT NOT NULL, item_key TEXT NOT NULL, quantity INTEGER NOT NULL,

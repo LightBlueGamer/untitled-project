@@ -9,6 +9,7 @@ import { companionInstanceColumns, companionInstanceFromRow, type InstanceRow } 
 import { auctionInventory } from "./auctionStorage.js";
 import { voteCrateRarityBonus } from "../../resources/votes.js";
 import { recordAssetAcquisition } from "../players/assetHighlights.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 export class TradeError extends Error {
     constructor(message: string, public readonly status = 400) { super(message); }
@@ -29,7 +30,7 @@ export async function initializeTradeStorage(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823946)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.tradeSetup]);
         await client.query(`
             CREATE TABLE IF NOT EXISTS trades (
                 id UUID PRIMARY KEY, inviter TEXT NOT NULL REFERENCES players(id),

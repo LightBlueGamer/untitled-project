@@ -8,6 +8,7 @@ import {
     housePlayerToAct, isRecoverableHouseGame, newHouseGame, nextHouseHand, playHouseAction, ponderHouseRound, thinkHouseMove,
     type HouseAnticipation, type HouseGame, type HouseRunouts, type HousePonder, type HouseThinkOptions, type HouseThinking, type PlayerProfile,
 } from "./houseLearnsGame.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 const timeoutSeconds = 300;
 /** `ponderSamples` caps the runouts kept while pondering (0 disables pondering); pondering itself never stops early. */
@@ -152,7 +153,7 @@ async function transaction<T>(operation: (client: PoolClient) => Promise<T>): Pr
     pendingBots.set(client, bots);
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823948)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.houseLearnsSetup]);
         const result = await operation(client);
         await client.query("COMMIT");
         for (const id of bots) scheduleBot(id);

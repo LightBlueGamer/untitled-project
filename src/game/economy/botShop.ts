@@ -5,6 +5,7 @@ import { getItemCirculation } from "../items/itemStorage.js";
 import { backpacks, items, ItemCategory, type Item } from "../../resources/items.js";
 import { Rarity } from "../../resources/rarities.js";
 import { itemPrices } from "../items/itemPricing.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 const rarityRules: Record<Rarity, { base: number; alpha: number; appearance: number }> = {
     [Rarity.Common]: { base: 10, alpha: 1.6, appearance: 0.65 },
@@ -83,7 +84,7 @@ async function transaction<T>(operation: (client: PoolClient) => Promise<T>): Pr
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823945)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.botShop]);
         const result = await operation(client);
         await client.query("COMMIT");
         return result;

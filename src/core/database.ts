@@ -19,6 +19,7 @@ import { initializeAssetHighlightIndexes, initializeAssetHighlights } from "../g
 import { initializeNotifications } from "../game/players/notifications.js";
 import { initializeCompanionCatalog } from "../game/companions/companionCatalog.js";
 import { initializeBetaTesters } from "../game/players/betaTesters.js";
+import { ADVISORY_LOCKS } from "./advisoryLocks.js";
 
 const databaseUrl = process.env.POSTGRES_URL;
 const redisUrl = process.env.REDIS_URL;
@@ -46,7 +47,7 @@ export async function initDatabase(): Promise<void> {
     const client = await pool.connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823941)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.databaseSetup]);
         await client.query(`
         CREATE TABLE IF NOT EXISTS players (
             id TEXT PRIMARY KEY,

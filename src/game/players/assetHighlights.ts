@@ -3,6 +3,7 @@ import { getPool } from "../../core/database.js";
 import { companionIdentity, companionVariants } from "../../resources/companions.js";
 import { backpacks } from "../../resources/items.js";
 import { createTimedCache } from "../../core/timedCache.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 type AssetKind = "item" | "companion";
 type HighlightRow = { id: string; name: string | null; quantity?: string; acquired_at?: Date };
@@ -11,7 +12,7 @@ export async function initializeAssetHighlights(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823950)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.assetHighlightsSetup]);
         await client.query(`
             CREATE TABLE IF NOT EXISTS asset_acquisitions (
                 kind TEXT NOT NULL CHECK (kind IN ('item', 'companion')),
@@ -34,7 +35,7 @@ export async function initializeAssetHighlightIndexes(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823950)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.assetHighlightsSetup]);
         await client.query(`
             CREATE INDEX IF NOT EXISTS companion_instances_highlights_idx ON companion_instances (companion_key);
             CREATE INDEX IF NOT EXISTS base_items_highlights_idx ON base_items (item_key);

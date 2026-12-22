@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import webPush from "web-push";
 import { getPool } from "../../core/database.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 export const notificationTypes = [
     "shop_restock", "auction_bid", "auction_host_end", "auction_participant_end", "auction_outbid",
@@ -234,7 +235,7 @@ export async function tickNotificationTimers(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823944)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.auctions]);
         await client.query(`
         WITH clock AS (SELECT clock_timestamp() AS now), candidates AS (
             SELECT s.player_id AS user_id, 'scavenge_ready'::text AS type, 'scavenge'::text AS event_key,

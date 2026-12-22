@@ -8,6 +8,7 @@ import { getVoteMultiplier } from "../players/voteStorage.js";
 import { itemPrices } from "./itemPricing.js";
 import { recordAssetAcquisition } from "../players/assetHighlights.js";
 import { repeatableMultiplier, SkillEffect } from "../../resources/skills.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 export const scavengeCooldownMs = 5 * 60 * 1000;
 const backpackKeys = Object.entries(items).filter(([, item]) => item.category === ItemCategory.Backpack).map(([key]) => key);
@@ -38,7 +39,7 @@ export async function initializeItemStorage(): Promise<void> {
     const client = await getPool().connect();
     try {
         await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(1097823943)");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.itemStorageSetup]);
         await client.query(`
             CREATE TABLE IF NOT EXISTS player_items (
                 player_id TEXT NOT NULL REFERENCES players(id) ON DELETE RESTRICT,

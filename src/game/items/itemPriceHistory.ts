@@ -2,6 +2,7 @@ import { getPool } from "../../core/database.js";
 import { baselineScavengeProbabilities, getItemCirculation, getRecentScavengeScores } from "./itemStorage.js";
 import { itemPrices } from "./itemPricing.js";
 import { ItemCategory, items } from "../../resources/items.js";
+import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 const ranges = {
     "1h": { durationMs: 60 * 60_000, bucketSeconds: 60 },
@@ -23,7 +24,7 @@ export async function sampleItemPrices(): Promise<void> {
     try {
         await client.query("BEGIN");
         const lock = await client.query<{ acquired: boolean }>(
-            "SELECT pg_try_advisory_xact_lock(1097823949) AS acquired",
+            "SELECT pg_try_advisory_xact_lock($1) AS acquired", [ADVISORY_LOCKS.itemPriceSampling],
         );
         if (!lock.rows[0].acquired) {
             await client.query("COMMIT");
