@@ -33,15 +33,28 @@ jobs:
     name: Database integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    container: node:27.0.0-alpha.0.1.1-alpine3.23
+    # Disposable databases matching compose.test.yaml; reachable by service name from the job container.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: prestigious_test
+          POSTGRES_PASSWORD: prestigious_test
+          POSTGRES_DB: prestigious_test
+        options: >-
+          --health-cmd "pg_isready -U prestigious_test -d prestigious_test"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:8-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      TEST_DB_ADMIN_URL: postgresql://prestigious_test:prestigious_test@postgres:5432/prestigious_test
+      TEST_DB_REDIS_URL: redis://redis:6379
     steps:
+      - run: apk add --no-cache ffmpeg font-dejavu
       - uses: actions/checkout@v4
-      # Runs on the host runner because it needs Docker Compose; setup-node has no build of Node 27 alpha.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
       - run: npm install --no-audit --no-fund
-      # Same disposable PostgreSQL and Redis containers as local development (compose.test.yaml).
-      - run: npm run test:db:up
       - run: npm run test:integration
-      - if: always()
-        run: npm run test:db:down

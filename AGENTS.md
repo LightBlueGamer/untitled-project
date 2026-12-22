@@ -45,6 +45,8 @@ storage): `npm run test:db:up`, then `npm run test:integration` (optionally
 `-- tests/<file>.test.ts`), and `npm run test:db:down` when done. The runner
 sets every `*_TEST_DATABASE_URL`/`*_TEST_REDIS_URL` variable and gives each
 file its own fresh database.
+To use other disposable servers instead (CI does, with service containers),
+set `TEST_DB_ADMIN_URL` and `TEST_DB_REDIS_URL` before `npm run test:integration`.
 
 ## Change and deployment practices
 
