@@ -255,3 +255,32 @@ describe("player skill persistence", () => {
         expect(untouched.balance).toBe(75);
     });
 });
+
+describe("balance amounts", () => {
+    test.each([NaN, Infinity, -Infinity, 1.5, 0, -5])("addBalance and subtractBalance reject %s and leave the balance unchanged", amount => {
+        const player = new Player("Test", "1", { balance: 100 });
+        expect(() => player.addBalance(amount)).toThrow("positive whole number");
+        expect(() => player.subtractBalance(amount)).toThrow("positive whole number");
+        expect(player.balance).toBe(100);
+    });
+
+    test("whole amounts still work, and overdrawing still fails", () => {
+        const player = new Player("Test", "1", { balance: 100 });
+        player.addBalance(5).subtractBalance(5);
+        expect(player.balance).toBe(100);
+        expect(() => player.subtractBalance(101)).toThrow("Insufficient balance");
+        expect(player.balance).toBe(100);
+    });
+
+    test("addBalance refuses to exceed safe integer precision", () => {
+        const player = new Player("Test", "1", { balance: Number.MAX_SAFE_INTEGER - 1 });
+        expect(() => player.addBalance(2)).toThrow("precision");
+        expect(player.balance).toBe(Number.MAX_SAFE_INTEGER - 1);
+    });
+
+    test("prestige bonuses still accept fractions but reject non-finite values", () => {
+        const player = new Player("Test", "1");
+        expect(() => player.addPrestigeCasinoPayoutBonus(0.03)).not.toThrow();
+        expect(() => player.addPrestigeCasinoPayoutBonus(NaN)).toThrow("positive number");
+    });
+});

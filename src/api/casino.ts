@@ -573,10 +573,19 @@ async function loadBlackjack(userId: string): Promise<BlackjackState | null> {
     return raw ? (JSON.parse(raw) as BlackjackState) : null;
 }
 
-async function saveBlackjack(userId: string, state: BlackjackState): Promise<void> {
-    await getCache().set(blackjackKey(userId), JSON.stringify(state), {
+// Atomically loads and removes the hand, so only one request can ever settle it.
+async function claimBlackjack(userId: string): Promise<BlackjackState | null> {
+    const raw = await getCache().getDel(blackjackKey(userId));
+    return raw ? (JSON.parse(raw) as BlackjackState) : null;
+}
+
+// NX: only if no hand is stored. XX: only if a hand is still stored. Returns whether it was written.
+async function saveBlackjack(userId: string, state: BlackjackState, mode?: "NX" | "XX"): Promise<boolean> {
+    const written = await getCache().set(blackjackKey(userId), JSON.stringify(state), {
         EX: BLACKJACK_STATE_TTL_SECONDS,
+        ...(mode === "NX" ? { NX: true } : mode === "XX" ? { XX: true } : {}),
     });
+    return written !== null;
 }
 
 function blackjackView(state: BlackjackState, balance: number, outcome?: Outcome, payout = 0, developer = false) {
@@ -645,7 +654,7 @@ async function settleBlackjack(userId: string, state: BlackjackState, busted: bo
 
     payout = applyHousePayoutBonus(payout, state.bet, state.casinoPayoutMultiplier ?? 1);
 
-    await getCache().del(blackjackKey(userId));
+    // The caller has already claimed the hand (or never stored it), so it cannot be settled twice.
     await recordBets(userId, "blackjack", [{ bet: state.bet, payout }], username);
     const balance =
         payout > 0
@@ -654,17 +663,28 @@ async function settleBlackjack(userId: string, state: BlackjackState, busted: bo
     return blackjackView(state, balance, outcome, payout);
 }
 
-// Serialises requests per player so two tabs cannot act on the same hand at once.
+// Serialises a player's requests until the handler has finished. The lock is not released when the
+// client disconnects: the handler keeps running, and a second request must not overlap it.
+function lockedPerUser(busy: Set<string>, message: string, handler: RequestHandler): RequestHandler {
+    return async (request, response, next) => {
+        const userId: string = response.locals.userId;
+        if (busy.has(userId)) {
+            response.status(429).json({ error: message });
+            return;
+        }
+        busy.add(userId);
+        try {
+            await handler(request, response, next);
+        } finally {
+            busy.delete(userId);
+        }
+    };
+}
+
 const blackjackBusy = new Set<string>();
+const blackjackLocked = (handler: RequestHandler) => lockedPerUser(blackjackBusy, "Please wait a moment", handler);
 
 casinoRouter.use("/blackjack", async (_request, response, next) => {
-    const userId: string = response.locals.userId;
-    if (blackjackBusy.has(userId)) {
-        response.status(429).json({ error: "Please wait a moment" });
-        return;
-    }
-    blackjackBusy.add(userId);
-    response.on("close", () => blackjackBusy.delete(userId));
     try {
         response.locals.casinoView = response.locals.isDeveloper && await isCasinoViewEnabled();
         next();
@@ -673,7 +693,7 @@ casinoRouter.use("/blackjack", async (_request, response, next) => {
     }
 });
 
-casinoRouter.get("/blackjack", async (_request, response) => {
+casinoRouter.get("/blackjack", blackjackLocked(async (_request, response) => {
     const userId: string = response.locals.userId;
     const state = await loadBlackjack(userId);
     if (!state) {
@@ -682,12 +702,13 @@ casinoRouter.get("/blackjack", async (_request, response) => {
     }
     if (response.locals.casinoView && !state.nextCard) {
         state.nextCard = drawCard();
-        await saveBlackjack(userId, state);
+        // XX: never bring back a hand that another request has just settled.
+        await saveBlackjack(userId, state, "XX");
     }
     response.json(blackjackView(state, await currentBalance(userId), undefined, 0, response.locals.casinoView));
-});
+}));
 
-casinoRouter.post("/blackjack/start", async (request, response) => {
+casinoRouter.post("/blackjack/start", blackjackLocked(async (request, response) => {
     const userId: string = response.locals.userId;
     const bet: unknown = request.body?.bet;
     if (typeof bet !== "number" || !Number.isSafeInteger(bet) || bet < 1) {
@@ -731,15 +752,20 @@ casinoRouter.post("/blackjack/start", async (request, response) => {
             return;
         }
         if (response.locals.casinoView) state.nextCard = drawCard();
-        await saveBlackjack(userId, state);
+        if (!await saveBlackjack(userId, state, "NX")) {
+            // Another start stored a hand after our check: keep that one and refund this bet.
+            await adjustBalance(userId, bet, 0);
+            response.status(409).json({ error: "Finish your current hand first" });
+            return;
+        }
     } catch (error) {
         await adjustBalance(userId, bet, 0);
         throw error;
     }
     response.json(blackjackView(state, balance, undefined, 0, response.locals.casinoView));
-});
+}));
 
-casinoRouter.post("/blackjack/action", async (request, response) => {
+casinoRouter.post("/blackjack/action", blackjackLocked(async (request, response) => {
     const userId: string = response.locals.userId;
     const action: unknown = request.body?.action;
     if (action !== "hit" && action !== "stand" && action !== "double") {
@@ -747,51 +773,69 @@ casinoRouter.post("/blackjack/action", async (request, response) => {
         return;
     }
 
-    const state = await loadBlackjack(userId);
+    // Claiming removes the hand, so a concurrent request finds nothing and cannot settle it again.
+    const state = await claimBlackjack(userId);
     if (!state) {
         response.status(404).json({ error: "No active hand" });
         return;
     }
+    const claimed = structuredClone(state);
+    let balanceChanged = false;
+    // Puts the unchanged hand back when an action is rejected before any money moved.
+    const restore = () => saveBlackjack(userId, claimed, "NX");
 
-    if (action === "double") {
-        if (state.player.length !== 2) {
-            response.status(400).json({ error: "You can only double on your first move" });
+    try {
+        if (action === "double") {
+            if (state.player.length !== 2) {
+                await restore();
+                response.status(400).json({ error: "You can only double on your first move" });
+                return;
+            }
+            if (!Number.isSafeInteger(Math.floor(state.bet * 2 * 2.5 * (state.casinoPayoutMultiplier ?? 1)))) {
+                await restore();
+                response.status(400).json({ error: "Potential payout is too large" });
+                return;
+            }
+            const balance = await adjustBalance(userId, -state.bet, state.bet);
+            if (balance === null) {
+                await restore();
+                response.status(400).json({ error: "Insufficient balance to double" });
+                return;
+            }
+            balanceChanged = true;
+            state.bet *= 2;
+            state.player.push(takeBlackjackCard(state));
+            response.json(await settleBlackjack(userId, state, handValue(state.player) > 21, response.locals.username));
             return;
         }
-        if (!Number.isSafeInteger(Math.floor(state.bet * 2 * 2.5 * (state.casinoPayoutMultiplier ?? 1)))) {
-            response.status(400).json({ error: "Potential payout is too large" });
+
+        if (action === "hit") {
+            state.player.push(takeBlackjackCard(state));
+            const total = handValue(state.player);
+            if (total > 21) {
+                balanceChanged = true;
+                response.json(await settleBlackjack(userId, state, true, response.locals.username));
+                return;
+            }
+            if (total === 21) {
+                balanceChanged = true;
+                response.json(await settleBlackjack(userId, state, false, response.locals.username));
+                return;
+            }
+            if (response.locals.casinoView) state.nextCard = drawCard();
+            await saveBlackjack(userId, state, "NX");
+            response.json(blackjackView(state, await currentBalance(userId), undefined, 0, response.locals.casinoView));
             return;
         }
-        const balance = await adjustBalance(userId, -state.bet, state.bet);
-        if (balance === null) {
-            response.status(400).json({ error: "Insufficient balance to double" });
-            return;
-        }
-        state.bet *= 2;
-        state.player.push(takeBlackjackCard(state));
-        response.json(await settleBlackjack(userId, state, handValue(state.player) > 21, response.locals.username));
-        return;
+
+        balanceChanged = true;
+        response.json(await settleBlackjack(userId, state, false, response.locals.username));
+    } catch (error) {
+        // Before any balance change the hand can safely be put back; after one it must stay settled.
+        if (!balanceChanged) await restore().catch(restoreError => console.error("Failed to restore blackjack hand:", restoreError));
+        throw error;
     }
-
-    if (action === "hit") {
-        state.player.push(takeBlackjackCard(state));
-        const total = handValue(state.player);
-        if (total > 21) {
-            response.json(await settleBlackjack(userId, state, true, response.locals.username));
-            return;
-        }
-        if (total === 21) {
-            response.json(await settleBlackjack(userId, state, false, response.locals.username));
-            return;
-        }
-        if (response.locals.casinoView) state.nextCard = drawCard();
-        await saveBlackjack(userId, state);
-        response.json(blackjackView(state, await currentBalance(userId), undefined, 0, response.locals.casinoView));
-        return;
-    }
-
-    response.json(await settleBlackjack(userId, state, false, response.locals.username));
-});
+}));
 
 // Paniataro
 
@@ -902,16 +946,11 @@ function painiataroView(state: PainiataroState) {
     };
 }
 
+const painiataroLocked = (handler: RequestHandler) =>
+    lockedPerUser(painiataroBusy, "Please wait for your previous move to finish", handler);
+
 casinoRouter.use("/painiataro", (request, response, next) => {
     const userId: string = response.locals.userId;
-    if (painiataroBusy.has(userId)) {
-        response.status(429).json({ error: "Please wait for your previous move to finish" });
-        return;
-    }
-    painiataroBusy.add(userId);
-    const release = () => painiataroBusy.delete(userId);
-    response.once("finish", release);
-    response.once("close", release);
     if (request.get("X-Beta-Mode") !== "1") {
         response.status(404).json({ error: "Paniataro is currently available in beta only" });
         return;
@@ -925,15 +964,15 @@ casinoRouter.use("/painiataro", (request, response, next) => {
     }).catch(next);
 });
 
-casinoRouter.get("/painiataro", async (_request, response) => {
+casinoRouter.get("/painiataro", painiataroLocked(async (_request, response) => {
     const userId: string = response.locals.userId;
     const state = await loadPainiataro(userId);
     response.json(state
         ? painiataroView(state)
         : { active: false });
-});
+}));
 
-casinoRouter.post("/painiataro/start", async (request, response) => {
+casinoRouter.post("/painiataro/start", painiataroLocked(async (request, response) => {
     const userId: string = response.locals.userId;
     const bet: unknown = request.body?.bet;
     if (
@@ -963,9 +1002,9 @@ casinoRouter.post("/painiataro/start", async (request, response) => {
     const state = createPainiataroRun(bet, availableBalance - bet);
     await savePainiataro(userId, state);
     response.json(painiataroView(state));
-});
+}));
 
-casinoRouter.post("/painiataro/action", async (request, response) => {
+casinoRouter.post("/painiataro/action", painiataroLocked(async (request, response) => {
     const userId: string = response.locals.userId;
     const state = await loadPainiataro(userId);
     if (!state) {
@@ -993,9 +1032,9 @@ casinoRouter.post("/painiataro/action", async (request, response) => {
         await savePainiataro(userId, state);
     }
     response.json(painiataroView(state));
-});
+}));
 
-casinoRouter.post("/painiataro/continue", async (_request, response) => {
+casinoRouter.post("/painiataro/continue", painiataroLocked(async (_request, response) => {
     const userId: string = response.locals.userId;
     const state = await loadPainiataro(userId);
     if (!state) {
@@ -1014,9 +1053,9 @@ casinoRouter.post("/painiataro/continue", async (_request, response) => {
     }
     await savePainiataro(userId, state);
     response.json(painiataroView(state));
-});
+}));
 
-casinoRouter.post("/painiataro/boss", async (request, response) => {
+casinoRouter.post("/painiataro/boss", painiataroLocked(async (request, response) => {
     const userId: string = response.locals.userId;
     const state = await loadPainiataro(userId);
     if (!state) {
@@ -1031,9 +1070,9 @@ casinoRouter.post("/painiataro/boss", async (request, response) => {
     }
     await savePainiataro(userId, state);
     response.json(painiataroView(state));
-});
+}));
 
-casinoRouter.post("/painiataro/power", async (request, response) => {
+casinoRouter.post("/painiataro/power", painiataroLocked(async (request, response) => {
     const userId: string = response.locals.userId;
     const state = await loadPainiataro(userId);
     if (!state) {
@@ -1048,9 +1087,9 @@ casinoRouter.post("/painiataro/power", async (request, response) => {
     }
     await savePainiataro(userId, state);
     response.json(painiataroView(state));
-});
+}));
 
-casinoRouter.post("/painiataro/shop", async (request, response) => {
+casinoRouter.post("/painiataro/shop", painiataroLocked(async (request, response) => {
     const userId: string = response.locals.userId;
     const state = await loadPainiataro(userId);
     if (!state) {
@@ -1068,9 +1107,9 @@ casinoRouter.post("/painiataro/shop", async (request, response) => {
     }
     await savePainiataro(userId, state);
     response.json(painiataroView(state));
-});
+}));
 
-casinoRouter.post("/painiataro/cash-out", async (_request, response) => {
+casinoRouter.post("/painiataro/cash-out", painiataroLocked(async (_request, response) => {
     const userId: string = response.locals.userId;
     const state = await loadPainiataro(userId);
     if (!state) {
@@ -1090,9 +1129,9 @@ casinoRouter.post("/painiataro/cash-out", async (_request, response) => {
     state.betaBalance += payout;
     await getCache().del(painiataroKey(userId));
     response.json(painiataroView(state));
-});
+}));
 
-casinoRouter.post("/painiataro/quit", async (_request, response) => {
+casinoRouter.post("/painiataro/quit", painiataroLocked(async (_request, response) => {
     const userId: string = response.locals.userId;
     const state = await loadPainiataro(userId);
     if (!state) {
@@ -1114,6 +1153,6 @@ casinoRouter.post("/painiataro/quit", async (_request, response) => {
         lastAction: undefined,
         lastScore: undefined,
     });
-});
+}));
 
 export default casinoRouter;

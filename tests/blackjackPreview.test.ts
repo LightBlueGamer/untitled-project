@@ -20,8 +20,18 @@ vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ query: mocks.query }),
     getCache: () => ({
         get: async (key: string) => mocks.cache.get(key) ?? null,
-        set: async (key: string, value: string) => { mocks.cache.set(key, value); },
-        del: async (key: string) => { mocks.cache.delete(key); },
+        getDel: async (key: string) => {
+            const value = mocks.cache.get(key) ?? null;
+            mocks.cache.delete(key);
+            return value;
+        },
+        set: async (key: string, value: string, options: { NX?: boolean; XX?: boolean } = {}) => {
+            if (options.NX && mocks.cache.has(key)) return null;
+            if (options.XX && !mocks.cache.has(key)) return null;
+            mocks.cache.set(key, value);
+            return "OK";
+        },
+        del: async (key: string) => (mocks.cache.delete(key) ? 1 : 0),
     }),
 }));
 vi.mock("../src/classes/Player.js", () => ({

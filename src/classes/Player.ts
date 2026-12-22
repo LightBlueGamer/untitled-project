@@ -91,13 +91,14 @@ export default class Player {
     }
 
     public addBalance(amount: number): Player {
-        this.assertPositiveAmount(amount);
+        this.assertMoneyAmount(amount);
+        if (!Number.isSafeInteger(this.data.balance + amount)) throw new Error('Balance exceeds supported precision');
         this.data.balance += amount;
         return this;
     }
 
     public subtractBalance(amount: number): Player {
-        this.assertPositiveAmount(amount);
+        this.assertMoneyAmount(amount);
         this.assertSufficientBalance(amount);
         this.data.balance -= amount;
         return this;
@@ -320,12 +321,18 @@ export default class Player {
         this.data.level = value;
     }   
 
+    // Number.isFinite also rejects NaN, which every plain comparison lets through.
     private assertPositiveAmount(amount: number) {
-        if(amount <= 0) throw new Error('Amount must be a positive number');
+        if (!Number.isFinite(amount) || amount <= 0) throw new Error('Amount must be a positive number');
     }
 
     private assertNonNegativeAmount(amount: number) {
-        if(amount < 0) throw new Error('Amount must be a non-negative number');
+        if (!Number.isFinite(amount) || amount < 0) throw new Error('Amount must be a non-negative number');
+    }
+
+    // Money is always a whole number; prestige bonuses may still be fractional.
+    private assertMoneyAmount(amount: number) {
+        if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Amount must be a positive whole number');
     }
 
     private assertSufficientBalance(amount: number) {
