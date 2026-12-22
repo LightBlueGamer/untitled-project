@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build, lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Same Node image as production (Dockerfile), so CI tests the runtime that is actually deployed.
+    container: node:27.0.0-alpha.0.1.1-alpine3.23
+    steps:
+      # Image and video tests need the same system packages as the production image.
+      - run: apk add --no-cache ffmpeg font-dejavu
+      - uses: actions/checkout@v4
+      # package-lock.json is not committed, so install from package.json like the Dockerfile does.
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
+
+  integration:
+    name: Database integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # Runs on the host runner because it needs Docker Compose; setup-node has no build of Node 27 alpha.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      # Same disposable PostgreSQL and Redis containers as local development (compose.test.yaml).
+      - run: npm run test:db:up
+      - run: npm run test:integration
+      - if: always()
+        run: npm run test:db:down
