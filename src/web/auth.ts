@@ -39,7 +39,10 @@ export const refreshSession: RequestHandler = async (
 ) => {
     try {
         const sessionId = sessionIdFromCookie(request.headers.cookie);
-        if (sessionId && (await loadSession(request.headers.cookie))) {
+        const user = sessionId ? await loadSession(request.headers.cookie) : null;
+        if (sessionId && user) {
+            // Lets later middleware (such as rate limiting) identify the user without reloading the session.
+            response.locals.sessionUserId = user.id;
             const refreshed = await getCache().expire(
                 `login-session:${sessionId}`,
                 SESSION_TTL_SECONDS,

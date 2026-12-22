@@ -14,6 +14,7 @@ import { websiteAssets } from './web/websiteAssets.js'
 import { readdir } from 'node:fs/promises'
 import profileCardArtRouter from './api/profileCardArt.js'
 import { requireBetaTester } from './web/betaAccess.js'
+import { rateLimit } from './web/rateLimit.js'
 
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -26,6 +27,16 @@ const projectRoot = resolve(__dirname, '..')
 const website = websiteAssets(projectRoot)
 
 app.use(refreshSession)
+
+// Rate limits. Actions (POST/PUT/PATCH/DELETE) and reads are limited separately so that normal
+// page polling (lobbies poll every second per tab) never competes with a player's own actions.
+const authLimit = rateLimit({ name: 'auth', limit: 10, windowSeconds: 60, by: 'ip', methods: 'all' })
+app.use('/api/casino', rateLimit({ name: 'casino', limit: 20, windowSeconds: 10, by: 'user', methods: 'writes' }))
+app.use(['/api/trades', '/api/auctions', '/api/bot-shop', '/api/base', '/api/items'],
+    rateLimit({ name: 'economy', limit: 30, windowSeconds: 10, by: 'user', methods: 'writes' }))
+app.use('/api', rateLimit({ name: 'api-writes', limit: 120, windowSeconds: 60, by: 'user', methods: 'writes' }))
+app.use('/api', rateLimit({ name: 'api-reads', limit: 600, windowSeconds: 60, by: 'user', methods: 'reads' }))
+app.use('/auth', authLimit)
 
 app.get('/api/site-version', async (_request, response) => {
     response.setHeader('Cache-Control', 'no-store')
@@ -86,7 +97,9 @@ if (configuredRedirectUri) {
         })
     }
 
-    app.get(callbackPath, discordOAuthCallback)
+    // The /auth limit already covers a callback under /auth; don't count those requests twice.
+    if (callbackPath.startsWith('/auth/')) app.get(callbackPath, discordOAuthCallback)
+    else app.get(callbackPath, authLimit, discordOAuthCallback)
 }
 
 // Skills profiles can be viewed without logging in when ?player= is given.

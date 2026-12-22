@@ -3,7 +3,10 @@ import type { Server } from "node:http";
 
 vi.mock("../src/core/database.js", () => ({
     getPool: () => ({ query: vi.fn(async () => ({ rows: [] })) }),
-    getCache: () => ({ get: vi.fn(async () => null), expire: vi.fn(async () => 0) }),
+    getCache: () => {
+        const multi = { incr: () => multi, expire: () => multi, exec: async () => [1, 1] };
+        return { get: vi.fn(async () => null), expire: vi.fn(async () => 0), multi: () => multi };
+    },
 }));
 
 const { default: app } = await import("../src/app.js");
