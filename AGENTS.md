@@ -55,3 +55,4 @@ set `TEST_DB_ADMIN_URL` and `TEST_DB_REDIS_URL` before `npm run test:integration
 - Do not print or commit credentials from `.env` or other secret sources.
 - Do not restart or recreate deployed API or bot services without explicit user
   approval. Building an image alone does not deploy it.
+- Don't add comments.
