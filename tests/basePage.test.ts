@@ -40,6 +40,7 @@ test("base separates money, items and stored companions, validates transfers and
         "#baseDeposit": deposit, "#baseWithdraw": withdraw, "#baseWithdrawCompanion": companion,
         "#baseStatus": { textContent: "" }, "#baseMoneyCapacity": { textContent: "" },
         "#baseItemCapacity": { textContent: "" }, "#baseCompanionCapacity": { textContent: "" },
+        "#baseMoneyCapacityBar": { value: 0 }, "#baseItemCapacityBar": { value: 0 }, "#baseCompanionCapacityBar": { value: 0 },
         "#baseWalletBalance": { textContent: "" }, "#baseStoredBalance": { textContent: "" },
     };
     const document = { querySelector: (selector: keyof typeof nodes) => nodes[selector], createElement: () => new Option() };
@@ -79,6 +80,8 @@ test("base separates money, items and stored companions, validates transfers and
         body: JSON.stringify({ direction: "deposit", kind: "money", key: "", quantity: 5 }),
     }));
     expect(nodes["#baseMoneyCapacity"].textContent).toBe("$5 / $50,000");
+    expect(nodes["#baseMoneyCapacityBar"].value).toBe(0);
+    expect(nodes["#baseCompanionCapacityBar"].value).toBe(20);
     expect(withdrawMoney.button.disabled).toBe(false);
     expect(refreshProfile).toHaveBeenCalledOnce();
     withdrawMoney.elements.quantity!.value = "2";
@@ -116,6 +119,7 @@ test("building plots show construction choices and submit confirmed actions", as
         ...forms, "#baseBuildings": buildingsNode, "#baseStatus": { textContent: "" },
         "#baseMoneyCapacity": { textContent: "" }, "#baseItemCapacity": { textContent: "" },
         "#baseCompanionCapacity": { textContent: "" }, "#baseWalletBalance": { textContent: "" },
+        "#baseMoneyCapacityBar": { value: 0 }, "#baseItemCapacityBar": { value: 0 }, "#baseCompanionCapacityBar": { value: 0 },
         "#baseStoredBalance": { textContent: "" }, "#baseBuildingChoice-1": { value: "bank" },
     };
     const document = { querySelector: (selector: keyof typeof nodes) => nodes[selector], createElement: () => new Option() };
@@ -178,6 +182,7 @@ test("hatchery breeds stored companions manually and shows egg parents", async (
         ...forms, "#baseBuildings": buildings, "#baseHatchery": hatchery, "#baseStatus": { textContent: "" },
         "#baseMoneyCapacity": { textContent: "" }, "#baseItemCapacity": { textContent: "" },
         "#baseCompanionCapacity": { textContent: "" }, "#baseWalletBalance": { textContent: "" },
+        "#baseMoneyCapacityBar": { value: 0 }, "#baseItemCapacityBar": { value: 0 }, "#baseCompanionCapacityBar": { value: 0 },
         "#baseStoredBalance": { textContent: "" }, "#baseBreedingMale": { value: "1" }, "#baseBreedingFemale": { value: "2" },
         "#baseEggItem-3": { value: "hatch_crystal_common" },
     };
@@ -280,6 +285,7 @@ test("farm countdown ticks and the field is ready to harvest after the refresh",
             ...forms, "#baseBuildings": buildings, "#baseFarm": farm, "#baseStatus": { textContent: "" },
             "#baseMoneyCapacity": { textContent: "" }, "#baseItemCapacity": { textContent: "" },
             "#baseCompanionCapacity": { textContent: "" }, "#baseWalletBalance": { textContent: "" },
+            "#baseMoneyCapacityBar": { value: 0 }, "#baseItemCapacityBar": { value: 0 }, "#baseCompanionCapacityBar": { value: 0 },
             "#baseStoredBalance": { textContent: "" }, "#profilePanel-base": { classList: { contains: () => false } },
         };
         const document = { querySelector: (selector: keyof typeof nodes) => nodes[selector], createElement: () => new Option() };
@@ -344,6 +350,7 @@ test("construction and egg countdowns tick using server time and refresh after a
             ...forms, "#baseBuildings": buildings, "#baseHatchery": hatchery, "#baseStatus": { textContent: "" },
             "#baseMoneyCapacity": { textContent: "" }, "#baseItemCapacity": { textContent: "" },
             "#baseCompanionCapacity": { textContent: "" }, "#baseWalletBalance": { textContent: "" },
+            "#baseMoneyCapacityBar": { value: 0 }, "#baseItemCapacityBar": { value: 0 }, "#baseCompanionCapacityBar": { value: 0 },
             "#baseStoredBalance": { textContent: "" }, "#profilePanel-base": { classList: { contains: () => false } },
         };
         const document = { querySelector: (selector: keyof typeof nodes) => nodes[selector], createElement: () => new Option() };
@@ -409,6 +416,7 @@ test("eggs become ready and wait for companion space without repeated refreshes"
             ...forms, "#baseBuildings": buildings, "#baseHatchery": hatchery, "#baseStatus": { textContent: "" },
             "#baseMoneyCapacity": { textContent: "" }, "#baseItemCapacity": { textContent: "" },
             "#baseCompanionCapacity": { textContent: "" }, "#baseWalletBalance": { textContent: "" },
+            "#baseMoneyCapacityBar": { value: 0 }, "#baseItemCapacityBar": { value: 0 }, "#baseCompanionCapacityBar": { value: 0 },
             "#baseStoredBalance": { textContent: "" }, "#profilePanel-base": { classList: { contains: () => false } },
         };
         const document = { querySelector: (selector: keyof typeof nodes) => nodes[selector], createElement: () => new Option() };
