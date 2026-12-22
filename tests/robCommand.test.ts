@@ -30,15 +30,16 @@ test("registers the target and reports success without pinging players", async (
 });
 
 test.each([
-    [{ status: "failed" } as const, "cooldown"],
-    [{ status: "target-protected", remainingMs: 61_000 } as const, "1 minute and 1 second"],
-    [{ status: "robber-cooldown", remainingMs: 2000 } as const, "2 seconds"],
-    [{ status: "empty-target" } as const, "no money"],
-])("explains an unsuccessful attempt: %s", async (result, message) => {
+    [{ status: "failed" } as const, "cooldown", "`/scavenge`"],
+    [{ status: "target-protected", remainingMs: 61_000 } as const, "1 minute and 1 second", "another player"],
+    [{ status: "robber-cooldown", remainingMs: 2000 } as const, "2 seconds", "`/scavenge`"],
+    [{ status: "empty-target" } as const, "no money", "`/rob`"],
+])("explains an unsuccessful attempt: %s", async (result, message, suggestion) => {
     vi.mocked(robPlayer).mockResolvedValue(result);
     const request = interaction();
     await command.execute(request as unknown as ChatInputCommandInteraction);
     expect(request.editReply).toHaveBeenCalledWith(expect.stringContaining(message));
+    expect(request.editReply).toHaveBeenCalledWith(expect.stringContaining(suggestion));
 });
 
 test("rejects bot targets and reports unexpected errors", async () => {

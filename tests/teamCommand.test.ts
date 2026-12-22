@@ -54,6 +54,34 @@ describe("team Discord commands", () => {
         expect(result.components[0].toJSON().components[0].url).toBe("https://game.example/profile?id=other");
     });
 
+    test("suggests how to start when your team and collection are empty", async () => {
+        vi.spyOn(Player, "get").mockResolvedValue(new Player("Owner", "owner"));
+        vi.mocked(getIndividualCompanionTeam).mockResolvedValue([]);
+        const editReply = vi.fn();
+        await command.execute({
+            user: { id: "owner" }, client: {}, deferReply: vi.fn(), editReply,
+            options: { getSubcommand: () => "view", getUser: () => null },
+        } as unknown as ChatInputCommandInteraction);
+
+        const embed = editReply.mock.calls[0][0].embeds[0].toJSON();
+        expect(embed.description).toContain("Chat in your server to encounter companions");
+        expect(embed.description).toContain("`/team add`");
+    });
+
+    test("suggests adding a collected companion when only the team is empty", async () => {
+        vi.spyOn(Player, "get").mockResolvedValue(new Player("Owner", "owner", {}, [{ key: "mossprout", quantity: 1 }]));
+        vi.mocked(getIndividualCompanionTeam).mockResolvedValue([]);
+        const editReply = vi.fn();
+        await command.execute({
+            user: { id: "owner" }, client: {}, deferReply: vi.fn(), editReply,
+            options: { getSubcommand: () => "view", getUser: () => null },
+        } as unknown as ChatInputCommandInteraction);
+
+        const embed = editReply.mock.calls[0][0].embeds[0].toJSON();
+        expect(embed.description).toContain("Add a companion from your collection with `/team add`.");
+        expect(embed.description).not.toContain("Chat in your server");
+    });
+
     test("adds and removes from the caller's team and reports ownership conflicts", async () => {
         vi.spyOn(Player, "get").mockResolvedValue(new Player("Owner", "owner"));
         vi.mocked(changeCompanionTeam).mockResolvedValueOnce("added").mockResolvedValueOnce("unowned").mockResolvedValueOnce("removed");

@@ -1,11 +1,11 @@
-import express from 'express'
+import express, { type ErrorRequestHandler } from 'express'
 import apiRouter from './api/router.js'
 import casinoRouter from './api/casino.js'
-import { restoreLobbies } from './api/lobbies.js'
+import { restoreLobbies, startLobbyLoop, stopLobbyLoop } from './api/lobbies.js'
 import { authApiRouter, authRouter, discordOAuthCallback, refreshSession, requireDeveloper, requireLogin } from './web/auth.js'
 import developerRouter from './api/developer.js'
 import adminRouter from './api/admin.js'
-import { initDatabase, initRedis } from './core/database.js'
+import { disconnect, initDatabase, initRedis } from './core/database.js'
 import { tickAuctions } from './game/economy/auctionStorage.js'
 import { tickBotShop } from './game/economy/botShop.js'
 import { recoverHouseLearns, tickHouseLearns } from './game/casino/houseLearnsStorage.js'
@@ -197,11 +197,18 @@ app.get('/', async (request, response) => {
     await website.sendPage(response, join(projectRoot, 'public', 'index.html'))
 })
 
+// The public page list is read once; new pages need a restart, like any deploy.
+let publicPages: Promise<Set<string>> | undefined
+function publicPageNames(): Promise<Set<string>> {
+    publicPages ??= readdir(join(projectRoot, 'public')).then(names => new Set(names))
+    return publicPages
+}
+
 app.use(async (request, response, next) => {
     const name = request.path.slice(1)
     if ((request.method === 'GET' || request.method === 'HEAD')
         && /^[a-z0-9_-]+\.html$/i.test(name)
-        && (await readdir(join(projectRoot, 'public'))).includes(name)) {
+        && (await publicPageNames()).has(name)) {
         await website.sendPage(response, join(projectRoot, 'public', name))
         return
     }
@@ -210,11 +217,27 @@ app.use(async (request, response, next) => {
 app.use(website.cacheHeaders)
 app.use(express.static(join(projectRoot, 'public')))
 
+// Last-resort handler: API clients get JSON instead of Express's HTML error page.
+const apiErrorHandler: ErrorRequestHandler = (error: unknown, request, response, next) => {
+    if (!request.path.startsWith('/api/') || response.headersSent) {
+        next(error)
+        return
+    }
+    console.error(`Unhandled API error on ${request.method} ${request.path}:`, error)
+    const status = typeof error === 'object' && error !== null && 'status' in error
+        && typeof error.status === 'number' && error.status >= 400 && error.status < 600
+        ? error.status
+        : 500
+    response.status(status).json({ error: status >= 500 ? 'Internal server error' : 'Bad request' })
+}
+app.use(apiErrorHandler)
+
 async function startServer(): Promise<void> {
     await initDatabase()
     await initRedis()
     await recoverHouseLearns()
     await restoreLobbies()
+    startLobbyLoop()
     await tickAuctions()
     await tickBotShop()
     await tickTrades()
@@ -255,9 +278,35 @@ async function startServer(): Promise<void> {
         void sampleItemPrices().catch(error => console.error('Item price sampling failed:', error))
     }, 60_000).unref()
 
-    app.listen(port, () => {
+    const server = app.listen(port, () => {
         console.log(`Server listening on http://localhost:${port}`)
     })
+
+    let shuttingDown = false
+    const shutdown = async (signal: string): Promise<void> => {
+        if (shuttingDown) return
+        shuttingDown = true
+        console.log(`Received ${signal}. Shutting down...`)
+        const forceExit = setTimeout(() => {
+            console.error('Shutdown timed out; exiting.')
+            process.exit(1)
+        }, 10_000)
+        forceExit.unref()
+        try {
+            await new Promise<void>(resolve => {
+                server.close(() => resolve())
+                server.closeIdleConnections()
+            })
+            await stopLobbyLoop()
+            await disconnect()
+            process.exit(0)
+        } catch (error) {
+            console.error('Shutdown failed:', error)
+            process.exit(1)
+        }
+    }
+    process.once('SIGINT', () => { void shutdown('SIGINT') })
+    process.once('SIGTERM', () => { void shutdown('SIGTERM') })
 }
 
 void startServer().catch((error: unknown) => {

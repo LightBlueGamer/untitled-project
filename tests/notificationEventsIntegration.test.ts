@@ -171,9 +171,21 @@ describe.skipIf(!databaseUrl)("notification events on PostgreSQL", () => {
     test("restocks notify subscribers and hatching waits for companion space", async () => {
         const shop = await import("../src/game/economy/botShop.js");
         const base = await import("../src/game/base/baseStorage.js");
+        const pushUser = `notification-shop-push-${randomUUID()}`;
+        await db.pool.query("INSERT INTO players (id,data) VALUES ($1,'{}')", [pushUser]);
+        await db.pool.query("UPDATE notification_preferences SET mode='push' WHERE user_id=$1 AND type='shop_restock'", [pushUser]);
+        await db.pool.query("UPDATE notification_preferences SET mode='off' WHERE user_id=$1 AND type='shop_restock'", [user]);
         await db.pool.query("UPDATE notification_preferences SET mode='inbox' WHERE user_id=$1 AND type IN ('shop_restock','egg_hatched')", [other]);
         await shop.refreshBotShop();
-        expect((await db.pool.query("SELECT id FROM notifications WHERE user_id=$1 AND title='Shop restocked'", [other])).rows).toHaveLength(1);
+        const shopNotes = await db.pool.query<{ user_id: string; link: string; queued: boolean }>(
+            `SELECT n.user_id,n.link,(q.notification_id IS NOT NULL) AS queued FROM notifications n
+             LEFT JOIN notification_push_queue q ON q.notification_id=n.id
+             WHERE n.user_id=ANY($1::text[]) AND n.title='Shop restocked' ORDER BY n.user_id`, [[user, other, pushUser]]);
+        expect(shopNotes.rows).toEqual(expect.arrayContaining([
+            { user_id: other, link: "/store#bot-shop", queued: false },
+            { user_id: pushUser, link: "/store#bot-shop", queued: true },
+        ]));
+        expect(shopNotes.rows).toHaveLength(2);
         await db.pool.query("INSERT INTO player_bases (player_id) VALUES ($1)", [other]);
         for (let i = 0; i < 5; i++) {
             await db.pool.query(`INSERT INTO companion_instances (companion_key,base_player_id,gender,hp,dmg,def,spd,crit)

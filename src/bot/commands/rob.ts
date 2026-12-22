@@ -26,13 +26,13 @@ export default {
                     });
                     return;
                 case "failed":
-                    await interaction.editReply("The robbery failed. No money was taken, but your one-hour cooldown has started.");
+                    await interaction.editReply("The robbery failed. No money was taken, but your one-hour cooldown has started. Use `/scavenge` while you wait.");
                     return;
                 case "robber-cooldown":
-                    await interaction.editReply(`You can try robbing again in ${formatRemaining(result.remainingMs)}.`);
+                    await interaction.editReply(`You can try robbing again in ${formatRemaining(result.remainingMs)}. Use \`/scavenge\` while you wait.`);
                     return;
                 case "target-protected":
-                    await interaction.editReply(`That player is protected from robbery for ${formatRemaining(result.remainingMs)}.`);
+                    await interaction.editReply(`That player is protected from robbery for ${formatRemaining(result.remainingMs)}. Try another player or use \`/scavenge\` while you wait.`);
                     return;
                 case "self":
                     await interaction.editReply("You cannot rob yourself.");
@@ -41,7 +41,7 @@ export default {
                     await interaction.editReply("Both players need a profile before attempting a robbery.");
                     return;
                 case "empty-target":
-                    await interaction.editReply("That player has no money in their wallet to rob.");
+                    await interaction.editReply("That player has no money in their wallet to rob. Try another player with `/rob`.");
                     return;
                 case "wallet-full":
                     await interaction.editReply("Your wallet cannot hold the robbery amount.");

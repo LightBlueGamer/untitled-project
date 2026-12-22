@@ -14,6 +14,7 @@ import { handleLeaderboardButton } from "../commands/leaderboard.js";
 import { handleEquipmentReplacement } from "../equipmentInteractions.js";
 import { handleDuelButton, handlePracticeButton } from "../companionDuels.js";
 import { handleTradeButton } from "../commands/trade.js";
+import { handleStartFlowButton } from "../commands/start.js";
 
 export default {
     name: "buttonInteraction",
@@ -21,6 +22,21 @@ export default {
     async execute(interaction: ButtonInteraction) {
         const { user, client } = interaction;
         if (user.bot) return;
+
+        if (interaction.customId.startsWith("start:flow:")) {
+            try {
+                await handleStartFlowButton(interaction);
+            } catch (error) {
+                console.error("Failed to navigate first-session guide:", error);
+                if (!interaction.replied && !interaction.deferred) {
+                    await interaction.reply({
+                        content: "Could not load that guide step. Run `/start` to try again.",
+                        flags: [MessageFlags.Ephemeral],
+                    });
+                }
+            }
+            return;
+        }
 
         if (interaction.customId.startsWith("trade:")) {
             await handleTradeButton(interaction);

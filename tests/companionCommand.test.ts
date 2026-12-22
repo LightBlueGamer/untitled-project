@@ -29,7 +29,9 @@ describe("companion command", () => {
         expect(second.files).toHaveLength(1);
         expect(second.components[0].components.map(button => button.data.disabled)).toEqual([false, true]);
         expect((await companionList(player, 99)).content).toContain("Page 2 of 2 · 1/1 equipped");
-        expect((await companionList(new Player("Test", "123"), 0)).content).toBe("You have no companions yet.");
+        expect((await companionList(new Player("Test", "123"), 0)).content)
+            .toContain("You have no companions yet. Wild companions can appear while your server chats.");
+        expect((await companionList(new Player("Test", "123"), 0)).content).toContain("Run `/start`");
     });
 
     test("pagination checks ownership and reloads current inventory", async () => {

@@ -40,3 +40,15 @@ test("reports XP gained and level-ups from an XP item", async () => {
     } as unknown as ChatInputCommandInteraction);
     expect(editReply).toHaveBeenCalledWith("Used **Common XP Tome**: gained 125 XP. You reached level 2 and gained 1 skill point.");
 });
+
+test("suggests where to find or learn about an unowned item", async () => {
+    vi.spyOn(Player, "get").mockResolvedValue(new Player("Test", "1"));
+    vi.mocked(consumePlayerItem).mockResolvedValue("unowned");
+    const editReply = vi.fn();
+    await command.execute({
+        user: { id: "1" }, client: {}, deferReply: vi.fn(), editReply,
+        options: { getString: () => "wild_berries" },
+    } as unknown as ChatInputCommandInteraction);
+    expect(editReply).toHaveBeenCalledWith(expect.stringContaining("`/scavenge`"));
+    expect(editReply).toHaveBeenCalledWith(expect.stringContaining("`/compendium`"));
+});

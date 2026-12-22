@@ -12,6 +12,22 @@ let equipmentProfileVersion = 0;
 let profileTab = 'overview';
 let skillFrameProfile = null;
 const profileTabs = ['overview', 'companions', 'team', 'skills', 'items', 'boosts', 'base', 'settings'];
+const profilePrimaryTabs = ['overview', 'companions', 'progression', 'inventory', 'base', 'settings'];
+const profileTabNames = [...new Set([...profileTabs, ...profilePrimaryTabs])];
+const profileTabAliases = {
+  team: ['companions', 'team'],
+  skills: ['progression', 'skills'],
+  items: ['inventory', 'items'],
+  boosts: ['progression', 'boosts'],
+};
+const profileTabDefaults = {
+  overview: 'overview',
+  companions: 'companions',
+  progression: 'skills',
+  inventory: 'items',
+  base: 'base',
+  settings: 'settings',
+};
 let boostRequest = 0;
 let boostExpiryTimer = null;
 let voteExpiryTimer = null;
@@ -23,23 +39,26 @@ let saleProtectionRequest = 0;
 let saleProtectionSaving = false;
 let saleProtectionData = null;
 let notificationSettingsRequest = 0;
+let settingsCategory = 'profile';
 const notificationSettingLabels = [
-  ['shop_restock', 'Shop restocked'],
-  ['auction_bid', 'A bid on your auction'],
-  ['auction_host_end', 'Your auction ends'],
-  ['auction_participant_end', 'An auction you bid on ends'],
-  ['auction_outbid', 'You are outbid'],
-  ['auction_reminder_60', 'Auction you bid on: 60-minute reminder'],
-  ['auction_reminder_15', 'Auction you bid on: 15-minute reminder'],
-  ['auction_reminder_5', 'Auction you bid on: 5-minute reminder'],
-  ['scavenge_ready', 'Scavenging cooldown ends'],
-  ['building_complete', 'Base building completed'],
-  ['farm_ready', 'Crop ready to harvest'],
-  ['bank_income', 'Bank income generated'],
-  ['egg_hatched', 'Hatchery egg hatches'],
-  ['recipe_ready', 'Pinned recipe ingredients collected'],
+  ['shop_restock', 'Shop restocked', 'Marketplace'],
+  ['auction_bid', 'A bid on your auction', 'Marketplace'],
+  ['auction_host_end', 'Your auction ends', 'Marketplace'],
+  ['auction_participant_end', 'An auction you bid on ends', 'Marketplace'],
+  ['auction_outbid', 'You are outbid', 'Marketplace'],
+  ['auction_reminder_60', 'Auction: 60-minute reminder', 'Marketplace'],
+  ['auction_reminder_15', 'Auction: 15-minute reminder', 'Marketplace'],
+  ['auction_reminder_5', 'Auction: 5-minute reminder', 'Marketplace'],
+  ['scavenge_ready', 'Scavenging cooldown ends', 'Gameplay'],
+  ['building_complete', 'Base building completed', 'Base'],
+  ['farm_ready', 'Crop ready to harvest', 'Base'],
+  ['bank_income', 'Bank income generated', 'Base'],
+  ['egg_hatched', 'Hatchery egg hatches', 'Base'],
+  ['recipe_ready', 'Pinned recipe ingredients collected', 'Inventory'],
 ];
 let profileItemsRequest = 0;
+let profileItemsData = null;
+let profileItemFilters = { query: '', category: '', rarity: '' };
 let scavengeRequest = 0;
 let scavengePending = false;
 let scavengeNextAt = null;
@@ -52,6 +71,7 @@ let teamPending = false;
 let profileCompanions = null;
 let companionRequest = 0;
 let profileCompanionSort = { key: '', direction: 'desc' };
+let profileCompanionFilter = 'all';
 let profileCompanionPage = 0;
 const profileCompanionPageSize = 12;
 let profileCompanionGroup = null;
@@ -82,7 +102,7 @@ if (isProfilePage) {
   });
 }
 
-let PLAYERS_PER_PAGE = 10;
+const PLAYERS_PER_PAGE = 10;
 
 let sortState = {
   key: 'prestige',
@@ -148,7 +168,7 @@ function showError(message) {
   $('#error').classList.remove('hidden');
 }
 
-function renderPlayers(adjustPageSize = true) {
+function renderPlayers() {
   const query = $('#search').value.trim().toLowerCase();
 
   const sortedPlayers = [...allPlayers].sort(comparePlayers);
@@ -245,49 +265,6 @@ function renderPlayers(adjustPageSize = true) {
 
   renderPagination(totalPages, filteredPlayers.length);
   updateSortIndicators();
-
-  if (adjustPageSize) {
-    fitPageSizeToViewport(filteredPlayers.length);
-  }
-}
-
-function fitPageSizeToViewport(totalPlayers) {
-  const firstRow = $('#playersBody').querySelector('tr');
-  if (!firstRow || totalPlayers === 0) {
-    return;
-  }
-
-  const rowHeight = Math.max(
-    ...Array.from($('#playersBody').querySelectorAll('tr'), row =>
-      row.getBoundingClientRect().height
-    )
-  );
-  const pagination = $('#pagination');
-  const paginationHeight = pagination.classList.contains('hidden')
-    ? 0
-    : pagination.getBoundingClientRect().height;
-  const wrap = document.querySelector('.wrap');
-  const bottomPadding = Number.parseFloat(
-    getComputedStyle(wrap).paddingBottom
-  ) || 0;
-  const availableBottom = window.innerHeight - paginationHeight - bottomPadding;
-  const availableHeight = Math.max(
-    rowHeight,
-    availableBottom - firstRow.getBoundingClientRect().top
-  );
-  const fittedPageSize = Math.min(
-    totalPlayers,
-    Math.max(1, Math.floor(availableHeight / rowHeight))
-  );
-
-  if (fittedPageSize !== PLAYERS_PER_PAGE) {
-    PLAYERS_PER_PAGE = fittedPageSize;
-    currentPage = Math.min(
-      currentPage,
-      Math.max(1, Math.ceil(totalPlayers / PLAYERS_PER_PAGE))
-    );
-    renderPlayers(false);
-  }
 }
 
 function comparePlayers(a, b) {
@@ -331,34 +308,44 @@ async function loadPlayers(fresh = false) {
 function statGroup(title, icon, stats) {
   return `<section class="overview-group">
     <h4><span class="overview-icon" aria-hidden="true">${esc(icon)}</span>${esc(title)}</h4>
-    <dl>${stats.map(([label, value, symbol]) => `<div><dt><span class="overview-stat-icon" aria-hidden="true">${esc(symbol)}</span>${esc(label)}</dt><dd>${fmt(value)}</dd></div>`).join('')}</dl>
+    <dl>${stats.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${fmt(value)}</dd></div>`).join('')}</dl>
   </section>`;
 }
 
 function renderProfileOverview(p) {
   const rewards = p.profileBonuses?.messageRewards;
   const voteKnown = p.votes && 'boost' in p.votes;
+  const voteStreak = Number(p.votes?.streak) || 0;
+  const summaryItems = [
+    ['Balance', `$${Number(p.balance ?? 0).toLocaleString()}`],
+    ['Skill points', Number(p.skillPoints ?? 0).toLocaleString()],
+    ['Regular XP', rewards ? formatProfileRange(rewards.experience.reward) : 'Unavailable'],
+    ['Vote streak', voteKnown ? `${voteStreak.toLocaleString()} day${voteStreak === 1 ? '' : 's'}` : 'Unavailable']
+  ];
+  $('#profileOverviewSummary').innerHTML = summaryItems.map(([label, value]) =>
+    `<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`
+  ).join('');
   $('#statGrid').innerHTML = [
     statGroup('Resources', '◆', [
-      ['Balance', `$${Number(p.balance ?? 0).toLocaleString()}`, '◈'],
-      ['Skill points', p.skillPoints ?? 0, '✦'],
-      ['Companion slots', p.companionSlots ?? 1, '♧'],
-      ['Tool slots', p.toolSlots ?? 1, '⚒']
+      ['Balance', `$${Number(p.balance ?? 0).toLocaleString()}`],
+      ['Skill points', p.skillPoints ?? 0],
+      ['Companion slots', p.companionSlots ?? 1],
+      ['Tool slots', p.toolSlots ?? 1]
     ]),
     statGroup(voteKnown ? 'Message rewards' : 'Message rewards (vote status unavailable)', '✦', [
-      ['Experience multiplier', rewards ? `${formatProfileMultiplier(rewards.experience.multiplier)}× base` : 'Unavailable', '✦'],
-      ['Money multiplier', rewards ? `${formatProfileMultiplier(rewards.balance.multiplier)}× base` : 'Unavailable', '◈'],
-      ['Regular XP / message', rewards ? formatProfileRange(rewards.experience.reward) : 'Unavailable', '✧'],
-      ['Regular money / message', rewards ? formatProfileRange(rewards.balance.reward, '$') : 'Unavailable', '♛']
+      ['Experience multiplier', rewards ? `${formatProfileMultiplier(rewards.experience.multiplier)}× base` : 'Unavailable'],
+      ['Money multiplier', rewards ? `${formatProfileMultiplier(rewards.balance.multiplier)}× base` : 'Unavailable'],
+      ['Regular XP / message', rewards ? formatProfileRange(rewards.experience.reward) : 'Unavailable'],
+      ['Regular money / message', rewards ? formatProfileRange(rewards.balance.reward, '$') : 'Unavailable']
     ]),
     statGroup('Companion bonuses', '✧', [
-      ['Prestige appearance multiplier', `${Number(p.prestigeCompanionSpawnMultiplier ?? 1).toLocaleString()}×`, '♧'],
-      ['Prestige rarity multiplier', `${Number(p.prestigeCompanionRarityMultiplier ?? 1).toLocaleString()}×`, '◇']
+      ['Prestige appearance multiplier', `${Number(p.prestigeCompanionSpawnMultiplier ?? 1).toLocaleString()}×`],
+      ['Prestige rarity multiplier', `${Number(p.prestigeCompanionRarityMultiplier ?? 1).toLocaleString()}×`]
     ]),
     statGroup('Scavenging bonuses', '⌕', [
-      ['Scavenge item bonus', `${Number(p.scavengeWeightMultiplier ?? 1).toLocaleString()}×`, '⌕'],
-      ['Rare-find bonus', `${Number(p.scavengeRarityMultiplier ?? 1).toLocaleString()}×`, '◇'],
-      ['Extra item chance', `${Math.round(Number(p.scavengeExtraFindChance ?? 0) * 100)}%`, '✚']
+      ['Scavenge item bonus', `${Number(p.scavengeWeightMultiplier ?? 1).toLocaleString()}×`],
+      ['Rare-find bonus', `${Number(p.scavengeRarityMultiplier ?? 1).toLocaleString()}×`],
+      ['Extra item chance', `${Math.round(Number(p.scavengeExtraFindChance ?? 0) * 100)}%`]
     ])
   ].join('');
 }
@@ -416,9 +403,12 @@ function renderProfileVotes(votes) {
     return `<span class="${classes.join(' ')}" data-tip="${esc(`Streak ${reward.streak}: ${describeStreakReward(reward)}`)}"></span>`;
   }).join('');
   const next = rewards.find(reward => reward.streak === streak + 1);
+  $('#profileVoteSummary').textContent = next
+    ? `Next milestone: day ${next.streak} · ${describeStreakReward(next)}`
+    : `Beyond day ${last}: every vote adds +1% XP and cash and improves Vote Crate rarity.`;
   $('#profileVoteNext').textContent = next
-    ? `Next vote: ${describeStreakReward(next)}. Vote within 24 hours of your last vote to keep the streak.`
-    : `Streak beyond ${last}: every vote keeps adding +1% and improving Vote Crate rarity.`;
+    ? 'Vote within 24 hours of your last vote to keep the streak.'
+    : 'Keep voting within 24 hours to continue growing your rewards.';
   const total = Number(votes.totalVotes) || 0;
   const bonus = votes.milestoneReward;
   $('#profileVoteTotal').textContent = `Lifetime votes: ${total.toLocaleString()}`;
@@ -429,34 +419,77 @@ function renderProfileVotes(votes) {
 }
 
 function selectProfileTab(tab, focus = false, remember = false) {
-  if (!profileTabs.includes(tab) || (tab === 'settings' && currentUser?.id !== profileId)) return;
+  if (!profileTabNames.includes(tab) || (tab === 'settings' && currentUser?.id !== profileId)) return;
+  const [primary, subtab] = profileTabAliases[tab] ?? [tab, profileTabDefaults[tab] ?? tab];
+  if (!profilePrimaryTabs.includes(primary)) return;
   const previous = profileTab;
-  if (previous === 'items' && tab !== 'items') stopScavengeTimers();
-  if (previous === 'companions' && tab !== 'companions') void acknowledgeViewedCompanions();
-  if (previous === 'boosts' && tab !== 'boosts') {
+  if (previous === 'items' && subtab !== 'items') stopScavengeTimers();
+  if (previous === 'companions' && subtab !== 'companions') void acknowledgeViewedCompanions();
+  if (previous === 'boosts' && subtab !== 'boosts') {
     boostRequest++;
     window.clearTimeout(boostExpiryTimer);
   }
-  profileTab = tab;
+  profileTab = subtab;
   if (remember && profileId) {
     try {
-      window.sessionStorage.setItem(`profile-tab:${profileId}`, tab);
+      window.sessionStorage.setItem(`profile-tab:${profileId}`, subtab);
+      if (window.location?.href && window.history?.replaceState) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', subtab);
+        window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      }
     } catch (error) {
       console.warn('Could not remember the profile tab:', error);
     }
   }
-  for (const name of profileTabs) {
-    const active = name === tab;
+  for (const name of profilePrimaryTabs) {
+    const active = name === primary;
     const button = $(`#profileTab-${name}`);
     button.setAttribute('aria-selected', String(active));
     button.tabIndex = active ? 0 : -1;
-    $(`#profilePanel-${name}`).classList.toggle('hidden', !active);
   }
-  if (focus) $(`#profileTab-${tab}`).focus();
-  if (tab === 'companions') renderProfileCompanions();
-  if (tab === 'boosts' && profileId) void loadProfileBoosts(profileId);
-  if (tab === 'team' && profileId) void loadProfileTeam(profileId);
-  if (tab === 'items') {
+  const panelGroups = {
+    overview: ['overview'],
+    companions: ['companions', 'team'],
+    progression: ['skills', 'boosts'],
+    inventory: ['items'],
+    base: ['base'],
+    settings: ['settings'],
+  };
+  for (const name of profileTabs) {
+    const aliasActive = name === subtab;
+    const aliasButton = $(`#profileTab-${name}`);
+    aliasButton.setAttribute('aria-selected', String(aliasActive));
+    aliasButton.tabIndex = aliasActive ? 0 : -1;
+    if (profileTabs.includes(name)) $(`#profilePanel-${name}`).classList.toggle('hidden', !panelGroups[primary].includes(name) || name !== subtab);
+  }
+  for (const name of ['companions', 'team']) {
+    const ids = name === 'companions'
+      ? ['profileSubtab-companions', 'profileSubtab-team-collection']
+      : ['profileSubtab-team', 'profileSubtab-team-team'];
+    for (const id of ids) {
+      $(`#${id}`).setAttribute('aria-selected', String(primary === 'companions' && subtab === name));
+      $(`#${id}`).tabIndex = primary === 'companions' && subtab === name ? 0 : -1;
+    }
+  }
+  for (const name of ['skills', 'boosts']) {
+    const ids = name === 'skills'
+      ? ['profileSubtab-skills', 'profileSubtab-boosts-skills']
+      : ['profileSubtab-boosts', 'profileSubtab-skills-boosts'];
+    for (const id of ids) {
+      $(`#${id}`).setAttribute('aria-selected', String(primary === 'progression' && subtab === name));
+      $(`#${id}`).tabIndex = primary === 'progression' && subtab === name ? 0 : -1;
+    }
+  }
+  for (const name of ['items']) {
+    $(`#profileSubtab-${name}`).setAttribute('aria-selected', String(primary === 'inventory' && subtab === name));
+    $(`#profileSubtab-${name}`).tabIndex = primary === 'inventory' && subtab === name ? 0 : -1;
+  }
+  if (focus) $(`#profileTab-${primary}`).focus();
+  if (subtab === 'companions') renderProfileCompanions();
+  if (subtab === 'boosts' && profileId) void loadProfileBoosts(profileId);
+  if (subtab === 'team' && profileId) void loadProfileTeam(profileId);
+  if (subtab === 'items') {
     const ownProfile = currentUser?.id === profileId && Boolean(profileId);
     $('#profileScavenge').classList.toggle('hidden', !ownProfile);
     if (ownProfile) {
@@ -468,27 +501,42 @@ function selectProfileTab(tab, focus = false, remember = false) {
       void refreshScavengeCooldown();
     }
   }
-  if (tab === 'base' && profileId && currentUser?.id === profileId) {
+  if (subtab === 'base' && profileId && currentUser?.id === profileId) {
     void window.loadProfileBase?.();
   }
-  if (tab === 'settings' && profileId) {
+  if (subtab === 'settings' && profileId) {
+    renderSettingsCategory(settingsCategory);
     void window.loadProfileCardArt?.();
     void loadDetailedOverviewSetting(profileId);
     void loadAutoSellSetting(profileId);
     void loadSaleProtectionSettings(profileId);
     void loadNotificationSettings(profileId);
   }
-  if (previous === 'settings' && tab === 'items' && profileId) void loadProfileItems(profileId);
-  if (tab === 'skills' && skillFrameProfile !== profileId) {
+
+  if (previous === 'settings' && subtab === 'items' && profileId) void loadProfileItems(profileId);
+  if (subtab === 'skills' && skillFrameProfile !== profileId) {
     const tree = currentUser?.id === profileId
       ? '/skills?embed=1'
       : `/skills?embed=1&player=${encodeURIComponent(profileId)}`;
     $('#profileSkillFrame').src = tree;
     skillFrameProfile = profileId;
   }
-  if (previous === 'skills' && tab !== 'skills' && profileId) {
+
+  if (previous === 'skills' && subtab !== 'skills' && profileId) {
     void loadProfile(profileId, true);
   }
+}
+
+function renderSettingsCategory(category) {
+  settingsCategory = category;
+  document.querySelectorAll('[data-settings-category]').forEach(button => {
+    const active = button.dataset.settingsCategory === category;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll('[data-settings-panel]').forEach(panel => {
+    panel.classList.toggle('hidden', panel.dataset.settingsPanel !== category);
+  });
 }
 
 async function loadNotificationSettings(id) {
@@ -503,22 +551,29 @@ async function loadNotificationSettings(id) {
     if (!data.preferences || notificationSettingLabels.some(([type]) => !['off', 'inbox', 'push'].includes(data.preferences[type]))) {
       throw new Error('Invalid notification settings.');
     }
-    $('#notificationPreferenceFields').innerHTML = notificationSettingLabels.map(([type, label]) => `
-      <label class="notification-preference-row">${label}
-        <select class="profile-theme-select" data-notification-type="${type}" aria-label="${label}">
-          <option value="off">Off</option><option value="inbox">Inbox only</option><option value="push">Inbox and device</option>
-        </select>
-      </label>`).join('');
+    const groups = [...new Set(notificationSettingLabels.map(([, , group]) => group))];
+    $('#notificationPreferenceFields').innerHTML = groups.map(group => `
+      <section class="notification-preference-group">
+        <h5>${esc(group)}</h5>
+        ${notificationSettingLabels.filter(([, , itemGroup]) => itemGroup === group).map(([type, label]) => `
+          <label class="notification-preference-row">${label}
+            <select class="profile-theme-select" data-notification-type="${type}" aria-label="${label}">
+              <option value="off">Off</option><option value="inbox">Inbox only</option><option value="push">Inbox and device</option>
+            </select>
+          </label>`).join('')}
+      </section>`).join('');
     for (const select of section.querySelectorAll('[data-notification-type]')) {
       select.value = data.preferences[select.dataset.notificationType];
       select.dataset.saved = select.value;
     }
     $('#notificationPreferenceStatus').textContent = '';
     section.classList.remove('hidden');
+    renderSettingsCategory(settingsCategory);
   } catch (error) {
     if (profileId === id && request === notificationSettingsRequest) {
       section.classList.remove('hidden');
       $('#notificationPreferenceStatus').textContent = `Could not load notification settings. ${error.message}`;
+      renderSettingsCategory(settingsCategory);
     }
   }
 }
@@ -580,6 +635,12 @@ async function loadProfile(id, fresh = false) {
     $('#profileCompanionBaseStatus').textContent = '';
     $('#profileCompanionSearch').value = '';
     profileCompanionSort = { key: '', direction: 'desc' };
+    profileCompanionFilter = 'all';
+    document.querySelectorAll('[data-companion-filter]').forEach(button => {
+      const active = button.dataset.companionFilter === 'all';
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
     profileCompanionPage = 0;
     profileCompanionGroup = null;
     profileCompanionInstancePage = 0;
@@ -593,6 +654,11 @@ async function loadProfile(id, fresh = false) {
   $('#openSkillTree').classList.add('hidden');
   $('#profileCompanions').textContent = 'Loading companions…';
   $('#profileItems').textContent = 'Loading inventory…';
+  profileItemsData = null;
+  profileItemFilters = { query: '', category: '', rarity: '' };
+  $('#profileItemSearch').value = '';
+  $('#profileItemCategory').innerHTML = '<option value="">All categories</option>';
+  $('#profileItemRarity').innerHTML = '<option value="">All rarities</option>';
   $('#profileBackpack').textContent = '';
   $('#profileLootboxes').textContent = '';
   $('#profileEquippedTools').textContent = '';
@@ -601,6 +667,8 @@ async function loadProfile(id, fresh = false) {
   $('#profileUseStatus').textContent = '';
   $('#profileBulkSale').classList.add('hidden');
   $('#profileNameForm').classList.add('hidden');
+  settingsCategory = 'profile';
+  renderSettingsCategory(settingsCategory);
   $('#profileDetailSettings').classList.add('hidden');
   $('#profileRecipePins').classList.add('hidden');
   $('#protectRecipeItems').disabled = true;
@@ -617,15 +685,15 @@ async function loadProfile(id, fresh = false) {
     $('#profileContent').classList.remove('hidden');
     $('#profileName').textContent = p.name || 'Unknown adventurer';
     const badges = p.badges;
-    const profileBadge = (symbol, label, style) =>
-      `<span class="profile-badge ${style}" role="img" aria-label="${label}" title="${label}">${symbol}</span>`;
+    const profileBadge = (image, label, style) =>
+      `<span class="profile-badge ${style}" role="img" aria-label="${label}" title="${label}"><img src="${image}" alt=""></span>`;
     $('#profileBadges').innerHTML = [
-      ...(badges?.developer ? [profileBadge('<img src="/api/credits/developer-badge" alt="">', 'Developer', 'profile-badge-developer')] : []),
-      ...(badges?.artist ? [profileBadge('<img src="/api/credits/artist-badge" alt="">', 'Artist', 'profile-badge-artist')] : []),
-      ...[['moneyRank', '$', 'Money'], ['xpRank', '★', 'XP']].flatMap(([key, symbol, label]) => {
+      ...(badges?.developer ? [profileBadge('/api/credits/developer-badge', 'Developer', 'profile-badge-developer')] : []),
+      ...(badges?.artist ? [profileBadge('/api/credits/artist-badge', 'Artist', 'profile-badge-artist')] : []),
+      ...[['moneyRank', 'money', 'Money'], ['xpRank', 'xp', 'XP']].flatMap(([key, category, label]) => {
         const rank = badges?.[key];
         return Number.isInteger(rank) && rank >= 1 && rank <= 3
-          ? [profileBadge(`${symbol}<small>${rank}</small>`, `${label} rank #${rank}`, `profile-badge-place-${rank}`)] : [];
+          ? [profileBadge(`/api/credits/${category}-rank-${rank}-badge`, `${label} rank #${rank}`, `profile-badge-place-${rank}`)] : [];
       }),
     ].join('');
     $('#avatar').textContent = (p.name || '?').charAt(0).toUpperCase();
@@ -645,6 +713,9 @@ async function loadProfile(id, fresh = false) {
     $('#profileProgressText').textContent = `${experience.toLocaleString()} / ${requiredXP.toLocaleString()} XP · ${progress.toFixed(1)}%`;
     $('#profileProgressFill').style.width = `${progress}%`;
     $('#profileProgress').setAttribute('aria-valuenow', progress.toFixed(1));
+    $('#profileSkillSummary').innerHTML = `<div><span>Available points</span><strong>${Number(p.skillPoints ?? 0).toLocaleString()}</strong></div>
+      <div><span>Current level</span><strong>${Number(p.level ?? 1).toLocaleString()}</strong></div>
+      <div><span>Prestige</span><strong>${Number(p.prestige ?? 0).toLocaleString()}</strong></div>`;
     const globalRank = [...allPlayers]
       .sort(compareGlobalRank)
       .findIndex(player => String(player.id) === String(p.id)) + 1;
@@ -652,11 +723,15 @@ async function loadProfile(id, fresh = false) {
     $('#profileRank').textContent = !rankAvailable ? 'Leaderboard rank unavailable' : globalRank
       ? `Leaderboard rank #${globalRank}`
       : 'Unranked';
+    const ownProfile = currentUser?.id === p.id;
+    const headerAction = $('#profileHeaderPrimary');
+    headerAction.dataset = headerAction.dataset ?? {};
+    headerAction.textContent = ownProfile ? 'Edit profile' : 'View team';
+    headerAction.dataset.profileAction = ownProfile ? 'settings' : 'team';
     if (profileId !== id) return;
     renderProfileOverview(p);
     scheduleVoteExpiry(id, p, companionLoad);
     renderProfileVotes(p.votes);
-    const ownProfile = currentUser?.id === p.id;
     $('#profileBaseControls').classList.toggle('hidden', !ownProfile);
     $('#profileBasePrivate').classList.toggle('hidden', ownProfile);
     if (ownProfile) {
@@ -1108,9 +1183,35 @@ async function loadProfileItems(id) {
     $('#profileLootboxes').textContent = `Lootboxes: ${data.lootboxes.boxes} · Unused lootbox boosts: ${data.lootboxes.boosts}`;
     $('#profileEquippedTools').textContent = `Equipped tools (${data.equippedTools.length}/${data.toolSlots}): ${data.equippedTools.map(tool => tool.name).join(', ') || 'None'}`;
     $('#profileItemBonuses').textContent = 'See the Boosts tab for active temporary effects.';
-    $('#profileBulkSale').classList.add('hidden');
-    $('#profileItems').innerHTML = data.items.length
-      ? `<ul class="profile-collection-list">${data.items.map(item => {
+    profileItemsData = { data, ownProfile, ingredients, protections, saleSettingsKnown, id, pins };
+    renderProfileItems();
+  } catch (error) {
+    if (profileId === id && request === profileItemsRequest) $('#profileItems').textContent = `Could not load item inventory. ${error.message}`;
+  }
+}
+
+function renderProfileItems() {
+  if (!profileItemsData) return;
+  const { data, ownProfile, ingredients, protections, saleSettingsKnown, id, pins } = profileItemsData;
+  const categories = [...new Set(data.items.map(item => item.category).filter(Boolean))].sort();
+  const rarities = [...new Set(data.items.map(item => item.rarity).filter(Boolean))].sort();
+  const categorySelect = $('#profileItemCategory');
+  const raritySelect = $('#profileItemRarity');
+  const categoryValue = categorySelect.value;
+  const rarityValue = raritySelect.value;
+  categorySelect.innerHTML = '<option value="">All categories</option>' + categories
+    .map(category => `<option value="${esc(category)}">${esc(category)}</option>`).join('');
+  raritySelect.innerHTML = '<option value="">All rarities</option>' + rarities
+    .map(rarity => `<option value="${esc(rarity)}">${esc(rarity)}</option>`).join('');
+  categorySelect.value = categories.includes(categoryValue) ? categoryValue : '';
+  raritySelect.value = rarities.includes(rarityValue) ? rarityValue : '';
+  const query = profileItemFilters.query.toLowerCase();
+  const items = data.items.filter(item =>
+    (!query || item.name.toLowerCase().includes(query))
+    && (!profileItemFilters.category || item.category === profileItemFilters.category)
+    && (!profileItemFilters.rarity || item.rarity === profileItemFilters.rarity));
+  $('#profileItems').innerHTML = items.length
+      ? `<ul class="profile-collection-list">${items.map(item => {
         const name = esc(item.name);
         const rarity = String(item.rarity ?? '').toLowerCase();
         const equipped = data.equippedTools.some(tool => tool.key === item.key);
@@ -1147,10 +1248,9 @@ async function loadProfileItems(id) {
           ${sellForm}
         </li>`;
       }).join('')}</ul>`
-      : '<p>No items yet. Scavenge here or use <code>/scavenge</code> to find some.</p>';
-  } catch (error) {
-    if (profileId === id && request === profileItemsRequest) $('#profileItems').textContent = `Could not load item inventory. ${error.message}`;
-  }
+      : `<p class="profile-empty-state">${data.items.length ? 'No items match the current filters.' : 'No items yet. Scavenge here or use <code>/scavenge</code> to find some.'}</p>`;
+  $('#profileBulkSale').classList.add('hidden');
+  updateSaleSelection();
 }
 
 async function updateRecipePins(body) {
@@ -1197,6 +1297,7 @@ function updateSaleSelection() {
   const forms = selectedSaleForms();
   const button = $('#sellSelectedItems');
   $('#profileBulkSale').classList.toggle('hidden', forms.length === 0);
+  $('#profileBulkSaleCount').textContent = `${forms.length} selected`;
   let total = 0;
   let valid = true;
   for (const form of forms) {
@@ -1468,7 +1569,13 @@ function renderProfileBoosts(bonuses, permanent = { prestige: [], skills: [], co
   const section = (title, entries, icon, empty) => `<section class="boost-section"><h4>${esc(title)}</h4>${
     entries.length ? `<ul class="boost-list">${entries.map(entry => `<li class="boost-card"><span class="boost-icon" aria-hidden="true">${icon}</span>
       <div><h4>${esc(entry.name)}</h4><p>${esc(entry.description)}</p></div></li>`).join('')}</ul>` : `<p class="boost-empty">${esc(empty)}</p>`}</section>`;
-  $('#profileBoosts').innerHTML = `<section class="boost-section"><h4>Temporary boosts</h4>${temporary}${
+  const permanentCount = ['prestige', 'skills', 'companions', 'tools']
+    .reduce((total, key) => total + (permanent[key]?.length ?? 0), 0);
+  $('#profileBoosts').innerHTML = `<div class="profile-section-summary boost-summary">
+      <div><span>Active now</span><strong>${active.length}</strong></div>
+      <div><span>Permanent effects</span><strong>${permanentCount}</strong></div>
+    </div>
+    <section class="boost-section"><h4>Temporary boosts</h4>${temporary}${
     permanent.voteStatusKnown === false ? '<p class="boost-empty">Vote boost status unavailable.</p>' : ''}</section>
     ${section('Prestige bonuses', permanent.prestige, '♛', 'No prestige bonuses yet.')}
     ${section('Unlocked skills', permanent.skills, '✦', 'No skills unlocked.')}
@@ -1704,6 +1811,17 @@ function renderProfileCompanions() {
   }
   updateProfileCompanionSortIndicators();
   if (!profileCompanions) return;
+  const totalCopies = profileCompanions.reduce((total, companion) => total + (companion.quantity ?? 0), 0);
+  const equipped = profileCompanions.reduce((total, companion) => total + (companion.equipped ? 1 : 0), 0);
+  const inBase = profileCompanions.reduce((total, companion) => total + (companion.baseQuantity ?? 0), 0);
+  const newCopies = profileCompanions.reduce((total, companion) => total + (companion.newCount ?? 0), 0);
+  $('#profileCompanionSummary').innerHTML = [
+    ['Species', profileCompanions.length],
+    ['Copies', totalCopies],
+    ['Equipped', equipped],
+    ['In base', inBase],
+    ['New', newCopies],
+  ].map(([label, value]) => `<div><span>${esc(label)}</span><strong>${fmt(value)}</strong></div>`).join('');
   if (profileCompanionGroup) {
     renderProfileCompanionInstances();
     return;
@@ -1711,8 +1829,14 @@ function renderProfileCompanions() {
   const query = $('#profileCompanionSearch').value.trim().toLowerCase();
   const stat = profileCompanionSort.key;
   const direction = profileCompanionSort.direction === 'asc' ? 1 : -1;
-  const companions = profileCompanions.filter(companion =>
-    (companion.name ?? `${companion.key} (retired)`).toLowerCase().includes(query));
+  const companions = profileCompanions.filter(companion => {
+    const matchesQuery = (companion.name ?? `${companion.key} (retired)`).toLowerCase().includes(query);
+    const matchesFilter = profileCompanionFilter === 'all'
+      || (profileCompanionFilter === 'new' && (companion.newCount ?? 0) > 0)
+      || (profileCompanionFilter === 'equipped' && companion.equipped)
+      || (profileCompanionFilter === 'base' && (companion.baseQuantity ?? 0) > 0);
+    return matchesQuery && matchesFilter;
+  });
   if (stat) {
     companions.sort((a, b) => {
       const left = a.stats?.[stat];
@@ -1747,7 +1871,7 @@ function renderProfileCompanions() {
           <span>Page ${profileCompanionPage + 1} of ${pages}</span>
           <button type="button" class="btn secondary-btn" data-companion-page="next" ${profileCompanionPage === pages - 1 ? 'disabled' : ''}>Next</button>
         </nav>` : ''}`
-      : profileCompanions.length ? '<p>No companions match your search.</p>' : '<p>No companions yet.</p>');
+      : profileCompanions.length ? '<p class="profile-empty-state">No companions match your search. Try a different name or filter.</p>' : '<p class="profile-empty-state">No companions yet.</p>');
 }
 
 function companionPotentialTotal(copy) {
@@ -1971,18 +2095,18 @@ async function loadProfileTeam(id) {
     const counts = new Map();
     for (const member of data.members) counts.set(member.key, (counts.get(member.key) ?? 0) + 1);
     const available = inventory.filter(companion => companion.quantity > (counts.get(companion.key) ?? 0));
-    const members = data.members.map(member => {
+    const memberCards = new Map(data.members.map(member => {
       const name = esc(member.name ?? `${member.key} (retired)`);
       const rarity = String(member.rarity ?? '').toLowerCase();
       const label = member.name ? `<a class="profile-collection-name" href="/companion?key=${encodeURIComponent(member.key)}">${name}</a>` : `<span class="profile-collection-name">${name}</span>`;
       const stats = formatCompanionStats(member.stats);
-      return `<li class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
+      return [member.slot, `<div class="profile-collection-card rarity-${/^(common|uncommon|rare|epic|legendary|mythic|eternal)$/.test(rarity) ? rarity : 'retired'}">
         ${companionPortrait(member.imageUrl, member.thumbnailUrl)}
         ${label}<span class="profile-collection-kind">${esc(member.rarity ?? 'Retired')} · Slot ${member.slot}</span>
         <p class="profile-collection-effect">${stats}</p>
         ${own ? `<button type="button" class="btn secondary-btn" data-team-remove="${member.slot}" data-team-key="${esc(member.key)}">Remove from team</button>` : ''}
-      </li>`;
-    }).join('');
+      </div>`];
+    }));
     const add = own ? `<div class="profile-team-add">
       <label for="profileTeamChoice">Add a companion</label>
       <select id="profileTeamChoice" ${!available.length || data.members.length >= data.capacity ? 'disabled' : ''}>
@@ -1991,8 +2115,17 @@ async function loadProfileTeam(id) {
       <button type="button" class="btn" data-team-add ${!available.length || data.members.length >= data.capacity ? 'disabled' : ''}>Add to team</button>
       <p class="profile-settings-hint">Companions assigned to your team cannot be traded. Choose a specific copy from the Companions tab.</p>
     </div>` : '';
-    $('#profileTeamContent').innerHTML = `<p>${data.members.length}/${data.capacity} companions</p>
-      ${members ? `<ol class="profile-collection-list">${members}</ol>` : '<p>No companions on this team yet.</p>'}${add}`;
+    const slots = Array.from({ length: data.capacity }, (_, index) => {
+      const memberCard = memberCards.get(index + 1);
+      return memberCard
+        ? `<li class="profile-team-slot profile-team-slot-filled">${memberCard}</li>`
+        : `<li class="profile-team-slot"><span class="profile-team-slot-number">Slot ${index + 1}</span><strong>Empty</strong><span>Add a companion from the collection.</span></li>`;
+    }).join('');
+    $('#profileTeamContent').innerHTML = `<div class="profile-team-summary">
+        <div><span>Team size</span><strong>${data.members.length}/${data.capacity} companions</strong></div>
+        <div><span>Open slots</span><strong>${data.capacity - data.members.length}</strong></div>
+      </div>
+      <ol class="profile-team-grid">${slots}</ol>${add}`;
   } catch (error) {
     if (profileId === id && request === teamRequest) $('#profileTeamContent').textContent = `Could not load the team. ${error.message}`;
   }
@@ -2117,11 +2250,35 @@ if (!isProfilePage) {
   $('#profileItems').addEventListener('input', event => {
     if (event.target.matches('.profile-sell-form input[name="quantity"]')) updateSaleSelection();
   });
+  $('#profileItemSearch').addEventListener('input', event => {
+    profileItemFilters.query = event.target.value.trim();
+    renderProfileItems();
+  });
+  $('#profileItemCategory').addEventListener('change', event => {
+    profileItemFilters.category = event.target.value;
+    renderProfileItems();
+  });
+  $('#profileItemRarity').addEventListener('change', event => {
+    profileItemFilters.rarity = event.target.value;
+    renderProfileItems();
+  });
   $('#profileItems').addEventListener('click', changeProfileEquipment);
   $('#profileItems').addEventListener('click', useProfileItem);
   $('#sellSelectedItems').addEventListener('click', sellSelectedProfileItems);
   document.addEventListener('keydown', selectAllSaleItems);
   $('#profileCompanions').addEventListener('click', changeProfileEquipment);
+  document.querySelectorAll('[data-companion-filter]').forEach(button => {
+    button.addEventListener('click', () => {
+      profileCompanionFilter = button.dataset.companionFilter;
+      document.querySelectorAll('[data-companion-filter]').forEach(other => {
+        const active = other === button;
+        other.classList.toggle('active', active);
+        other.setAttribute('aria-pressed', String(active));
+      });
+      profileCompanionPage = 0;
+      renderProfileCompanions();
+    });
+  });
   $('#profileCompanions').addEventListener('error', fallbackCompanionPortrait, true);
   $('#profileCompanions').addEventListener('click', changeProfileTeam);
   $('#profileCompanions').addEventListener('click', sendProfileCompanionToBase);
@@ -2214,6 +2371,22 @@ if (!isProfilePage) {
     if (profileId) void loadProfileBoosts(profileId);
   });
   $('#profileNameForm').addEventListener('submit', saveProfileName);
+  document.querySelectorAll('[data-settings-category]').forEach((button, index, buttons) => {
+    button.addEventListener('click', () => renderSettingsCategory(button.dataset.settingsCategory));
+    button.addEventListener('keydown', event => {
+      if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+      const next = buttons[nextIndex];
+      renderSettingsCategory(next.dataset.settingsCategory);
+      next.focus();
+    });
+  });
+  $('#profileHeaderPrimary').addEventListener('click', () => {
+    const tab = $('#profileHeaderPrimary').dataset.profileAction;
+    if (tab) selectProfileTab(tab, false, true);
+  });
   $('#detailedOverview').addEventListener('change', saveDetailedOverviewSetting);
   $('#autoSell').addEventListener('change', saveAutoSellSetting);
   for (const selector of ['#saleProtectionCategories', '#saleProtectionRarities']) {
@@ -2234,18 +2407,49 @@ if (!isProfilePage) {
     const button = event.target.closest('button[data-unprotect-item]');
     if (button) void updateSaleProtection('item', button.dataset.unprotectItem, false);
   });
-  for (const [index, tab] of profileTabs.entries()) {
+  for (const [index, tab] of profilePrimaryTabs.entries()) {
     $(`#profileTab-${tab}`).addEventListener('click', () => selectProfileTab(tab, false, true));
     $(`#profileTab-${tab}`).addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const available = profileTabs.filter(name => name !== 'settings' || currentUser?.id === profileId);
-      const currentIndex = available.indexOf(profileTabs[index]);
+      const available = profilePrimaryTabs.filter(name => name !== 'settings' || currentUser?.id === profileId);
+      const currentIndex = available.indexOf(profilePrimaryTabs[index]);
       const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
         : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + available.length) % available.length;
       selectProfileTab(available[nextIndex], true, true);
     });
   }
+  for (const tab of profileTabs) {
+    if (profilePrimaryTabs.includes(tab)) continue;
+    $(`#profileTab-${tab}`).addEventListener('click', () => selectProfileTab(tab, false, true));
+    $(`#profileTab-${tab}`).addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const available = profileTabs.filter(name => name !== 'settings' || currentUser?.id === profileId);
+      const currentIndex = available.indexOf(tab);
+      const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
+        : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + available.length) % available.length;
+      selectProfileTab(available[nextIndex], true, true);
+    });
+  }
+  const subtabActions = {
+    'profileSubtab-companions': 'companions',
+    'profileSubtab-team': 'team',
+    'profileSubtab-team-collection': 'companions',
+    'profileSubtab-team-team': 'team',
+    'profileSubtab-skills': 'skills',
+    'profileSubtab-skills-boosts': 'boosts',
+    'profileSubtab-boosts-skills': 'skills',
+    'profileSubtab-boosts': 'boosts',
+    'profileSubtab-items': 'items',
+  };
+  for (const [id, tab] of Object.entries(subtabActions)) {
+    $(`#${id}`).addEventListener('click', () => selectProfileTab(tab, false, true));
+  }
+  $('#profileSubtab-items-recipes').addEventListener('click', () => {
+    selectProfileTab('items', false, true);
+    $('#profileRecipePins').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   $('#profileAvatar').addEventListener('error', () => {
     $('#profileAvatar').classList.add('hidden');
     $('#avatar').classList.remove('hidden');

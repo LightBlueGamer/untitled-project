@@ -33,7 +33,7 @@ export default {
         }
         if (result.status === "cooldown") {
             const readyAt = Math.ceil(new Date(result.nextScavengeAt).getTime() / 1000);
-            await interaction.editReply(`You are still recovering from your last search. Try again <t:${readyAt}:R>.`);
+            await interaction.editReply(`You are still recovering from your last search. Try again <t:${readyAt}:R>. While you wait, check \`/profile\` or browse items with \`/compendium\`.`);
             return;
         }
         if (result.status === "full") {

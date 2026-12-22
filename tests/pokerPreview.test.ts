@@ -27,6 +27,7 @@ vi.mock("../src/classes/Player.js", () => ({
 }));
 
 import casinoRouter from "../src/api/casino.js";
+import { startLobbyLoop, stopLobbyLoop } from "../src/api/lobbies.js";
 import * as pokerBot from "../src/game/casino/pokerBot.js";
 
 let server: Server;
@@ -46,6 +47,7 @@ async function request(user: string, path: string, body?: object) {
 
 beforeAll(async () => {
     process.env.DEVELOPER_ID = "developer";
+    startLobbyLoop();
     const app = express();
     app.use(express.json(), casinoRouter);
     server = app.listen(0);
@@ -55,6 +57,7 @@ beforeAll(async () => {
     url = `http://127.0.0.1:${address.port}`;
 });
 afterAll(async () => {
+    await stopLobbyLoop();
     if (originalDeveloperId === undefined) delete process.env.DEVELOPER_ID;
     else process.env.DEVELOPER_ID = originalDeveloperId;
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

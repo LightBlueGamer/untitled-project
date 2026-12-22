@@ -39,29 +39,41 @@
             </div>
             <div id="profileProgress" class="profile-progress-track" role="progressbar" aria-label="Experience progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="profileProgressFill"></span></div>
           </div>
+          <div class="profile-header-actions">
+            <button id="profileHeaderPrimary" type="button" class="btn">View team</button>
+            <span>Profile V2</span>
+          </div>
         </div>
+        <div class="profile-v2-layout">
+        <nav class="profile-v2-navigation" aria-label="Profile navigation">
         <div class="profile-tabs" role="tablist" aria-label="Profile sections">
-          <button id="profileTab-overview" type="button" role="tab" aria-controls="profilePanel-overview" aria-selected="true">Overview</button>
-          <button id="profileTab-companions" type="button" role="tab" aria-controls="profilePanel-companions" aria-selected="false" tabindex="-1">Companions <span id="profileCompanionNewBadge" class="companion-tab-notification hidden" aria-hidden="true"></span></button>
-          <button id="profileTab-team" type="button" role="tab" aria-controls="profilePanel-team" aria-selected="false" tabindex="-1">Team</button>
-          <button id="profileTab-skills" type="button" role="tab" aria-controls="profilePanel-skills" aria-selected="false" tabindex="-1">Skill tree</button>
-          <button id="profileTab-items" type="button" role="tab" aria-controls="profilePanel-items" aria-selected="false" tabindex="-1">Items</button>
-          <button id="profileTab-boosts" type="button" role="tab" aria-controls="profilePanel-boosts" aria-selected="false" tabindex="-1">Boosts</button>
-          <button id="profileTab-base" type="button" role="tab" aria-controls="profilePanel-base" aria-selected="false" tabindex="-1">Base</button>
-          <button id="profileTab-settings" class="hidden" type="button" role="tab" aria-controls="profilePanel-settings" aria-selected="false" tabindex="-1">Settings</button>
+          <button id="profileTab-overview" type="button" role="tab" aria-controls="profilePanel-overview" aria-selected="true"><span class="profile-tab-icon" aria-hidden="true">⌂</span>Overview</button>
+          <button id="profileTab-companions" type="button" role="tab" aria-controls="profilePanel-companions" aria-selected="false" tabindex="-1"><span class="profile-tab-icon" aria-hidden="true">♧</span>Companions <span id="profileCompanionNewBadge" class="companion-tab-notification hidden" aria-hidden="true"></span></button>
+          <button id="profileTab-progression" type="button" role="tab" aria-controls="profilePanel-skills" aria-selected="false" tabindex="-1"><span class="profile-tab-icon" aria-hidden="true">✦</span>Progression</button>
+          <button id="profileTab-inventory" type="button" role="tab" aria-controls="profilePanel-items" aria-selected="false" tabindex="-1"><span class="profile-tab-icon" aria-hidden="true">▣</span>Inventory</button>
+          <button id="profileTab-base" type="button" role="tab" aria-controls="profilePanel-base" aria-selected="false" tabindex="-1"><span class="profile-tab-icon" aria-hidden="true">⌂</span>Base</button>
+          <button id="profileTab-settings" class="hidden" type="button" role="tab" aria-controls="profilePanel-settings" aria-selected="false" tabindex="-1"><span class="profile-tab-icon" aria-hidden="true">⚙</span>Settings</button>
         </div>
+        </nav>
+          <button id="profileTab-team" type="button" role="tab" aria-controls="profilePanel-team" aria-selected="false" tabindex="-1" hidden>Team</button>
+          <button id="profileTab-skills" type="button" role="tab" aria-controls="profilePanel-skills" aria-selected="false" tabindex="-1" hidden>Skill tree</button>
+          <button id="profileTab-items" type="button" role="tab" aria-controls="profilePanel-items" aria-selected="false" tabindex="-1" hidden>Items</button>
+          <button id="profileTab-boosts" type="button" role="tab" aria-controls="profilePanel-boosts" aria-selected="false" tabindex="-1" hidden>Boosts</button>
+        <div class="profile-v2-content">
         <section id="profilePanel-overview" class="profile-panel panel" role="tabpanel" aria-labelledby="profileTab-overview">
             <div class="profile-section-heading">
               <div><div class="eyebrow">At a glance</div><h3>Character overview</h3></div>
               <span class="profile-section-mark" aria-hidden="true">✦</span>
             </div>
+            <div id="profileOverviewSummary" class="overview-summary" aria-label="Character summary"></div>
             <div id="statGrid" class="overview-grid"></div>
-            <p class="status">Bonuses are the extra amount above the rounded multiplied base. Their rounding can vary with the base roll. Conditional skill rewards can add more and are listed in Boosts.</p>
+            <p class="overview-note">Bonuses are added to the rounded base reward. Their exact value can vary with the base roll. Conditional skill rewards are listed in Boosts.</p>
             <section id="profileVotes" class="overview-group profile-votes hidden" aria-labelledby="profileVotesHeading">
               <div class="profile-votes-heading">
                 <h4 id="profileVotesHeading"><span class="overview-icon" aria-hidden="true">✓</span>Vote streak</h4>
                 <strong id="profileVoteStreak"></strong>
               </div>
+              <p id="profileVoteSummary" class="profile-votes-summary"></p>
               <div id="profileVoteTicks" class="vote-ticks" role="img"></div>
               <p id="profileVoteNext" class="profile-votes-note"></p>
               <div class="profile-votes-milestones">
@@ -74,9 +86,20 @@
             </section>
         </section>
         <section id="profilePanel-companions" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-companions" tabindex="0">
+          <div class="profile-subnavigation" role="tablist" aria-label="Companion sections">
+            <button id="profileSubtab-companions" type="button" role="tab" aria-controls="profilePanel-companions" aria-selected="true">Collection</button>
+            <button id="profileSubtab-team" type="button" role="tab" aria-controls="profilePanel-team" aria-selected="false" tabindex="-1">Team</button>
+          </div>
           <div class="profile-section-heading"><div><div class="eyebrow">Your collection</div><h3 id="profileCompanionsHeading">Companions</h3><p>Select a group to view individual copies, including companions in your base. New copies stay marked until you view them and leave the page.</p></div><button id="refreshProfileCompanions" class="btn secondary-btn" type="button">Refresh</button></div>
+          <div id="profileCompanionSummary" class="profile-section-summary" aria-label="Companion collection summary"></div>
           <div class="profile-companion-filters">
             <input id="profileCompanionSearch" class="search" type="search" placeholder="Search by name" aria-label="Search companions by name">
+            <div class="profile-filter-buttons" role="group" aria-label="Filter companions">
+              <button type="button" class="filter-button active" data-companion-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="filter-button" data-companion-filter="new" aria-pressed="false">New</button>
+              <button type="button" class="filter-button" data-companion-filter="equipped" aria-pressed="false">Equipped</button>
+              <button type="button" class="filter-button" data-companion-filter="base" aria-pressed="false">In base</button>
+            </div>
             <div id="profileCompanionSort" class="profile-companion-sort" role="group" aria-label="Sort companions">
               <button type="button" class="sort-button" data-sort="HP" aria-label="Sort by HP" aria-pressed="false">HP <span class="sort-arrow" aria-hidden="true">↕</span></button>
               <button type="button" class="sort-button" data-sort="DMG" aria-label="Sort by Damage" aria-pressed="false">Damage <span class="sort-arrow" aria-hidden="true">↕</span></button>
@@ -95,6 +118,10 @@
           <div id="profileCompanions" aria-live="polite"></div>
         </section>
         <section id="profilePanel-team" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-team" tabindex="0">
+          <div class="profile-subnavigation" role="tablist" aria-label="Companion sections">
+            <button id="profileSubtab-team-collection" type="button" role="tab" aria-controls="profilePanel-companions" aria-selected="false" tabindex="-1">Collection</button>
+            <button id="profileSubtab-team-team" type="button" role="tab" aria-controls="profilePanel-team" aria-selected="true">Team</button>
+          </div>
           <div class="profile-section-heading">
             <div><div class="eyebrow">Your party</div><h3>Companion team</h3><p>Up to five companions. Teams are separate from equipped companions and do not grant equipment bonuses.</p></div>
             <button id="refreshProfileTeam" class="btn secondary-btn" type="button">Refresh</button>
@@ -103,6 +130,10 @@
           <div id="profileTeamContent" aria-live="polite">Open this tab to load the team.</div>
         </section>
         <section id="profilePanel-items" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-items" tabindex="0">
+          <div class="profile-subnavigation" role="tablist" aria-label="Inventory sections">
+            <button id="profileSubtab-items" type="button" role="tab" aria-controls="profilePanel-items" aria-selected="true">Items</button>
+            <button id="profileSubtab-items-recipes" type="button" role="tab" aria-controls="profileRecipePins" aria-selected="false" tabindex="-1">Pinned recipes</button>
+          </div>
           <div class="profile-section-heading"><div><div class="eyebrow">Your belongings</div><h3 id="profileItemsHeading">Item inventory</h3><p>Your backpack, equipment, and treasures.</p></div></div>
           <div id="profileScavenge" class="hidden">
             <button id="profileScavengeButton" type="button" class="btn" disabled>Scavenge</button>
@@ -112,6 +143,15 @@
           <div class="profile-inventory-summary">
             <p id="profileBackpack"></p><p id="profileLootboxes"></p>
             <p id="profileEquippedTools"></p><p id="profileItemBonuses"></p>
+          </div>
+          <div class="profile-item-filters">
+            <input id="profileItemSearch" class="search" type="search" placeholder="Search items" aria-label="Search items">
+            <label for="profileItemCategory">Category
+              <select id="profileItemCategory" class="search"><option value="">All categories</option></select>
+            </label>
+            <label for="profileItemRarity">Rarity
+              <select id="profileItemRarity" class="search"><option value="">All rarities</option></select>
+            </label>
           </div>
           <section id="profileRecipePins" class="hidden" aria-label="Pinned recipes">
             <h4>Pinned recipes</h4>
@@ -123,11 +163,16 @@
           <p id="profileToolEquipmentStatus" role="status" aria-live="polite"></p>
           <div id="profileToolEquipmentConfirm" aria-live="polite"></div>
           <div id="profileBulkSale" class="profile-bulk-sale hidden">
-            <button id="sellSelectedItems" type="button" class="btn secondary-btn">Sell selected items</button>
+            <span id="profileBulkSaleCount">0 selected</span>
+            <button id="sellSelectedItems" type="button" class="btn secondary-btn">Sell selected</button>
           </div>
           <div id="profileItems" aria-live="polite"></div>
         </section>
         <section id="profilePanel-boosts" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-boosts" tabindex="0">
+          <div class="profile-subnavigation" role="tablist" aria-label="Progression sections">
+            <button id="profileSubtab-boosts-skills" type="button" role="tab" aria-controls="profilePanel-skills" aria-selected="false" tabindex="-1">Skill tree</button>
+            <button id="profileSubtab-boosts" type="button" role="tab" aria-controls="profilePanel-boosts" aria-selected="true">Boosts</button>
+          </div>
           <div class="profile-section-heading">
             <div><div class="eyebrow">Active effects</div><h3>Boosts and bonuses</h3><p>Timed boosts, unlocked skills, prestige bonuses, and equipped companions and tools.</p></div>
             <button id="refreshProfileBoosts" class="btn secondary-btn" type="button">Refresh</button>
@@ -135,9 +180,14 @@
           <div id="profileBoosts" role="status" aria-live="polite">Open this tab to load active boosts.</div>
         </section>
         <section id="profilePanel-skills" class="profile-panel profile-skills-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-skills" tabindex="0">
+          <div class="profile-subnavigation" role="tablist" aria-label="Progression sections">
+            <button id="profileSubtab-skills" type="button" role="tab" aria-controls="profilePanel-skills" aria-selected="true">Skill tree</button>
+            <button id="profileSubtab-skills-boosts" type="button" role="tab" aria-controls="profilePanel-boosts" aria-selected="false" tabindex="-1">Boosts</button>
+          </div>
           <div class="profile-section-heading"><div><div class="eyebrow">Choose your path</div><h3>Skill tree</h3><p>Explore your skills and progression.</p></div>
             <a id="openSkillTree" class="btn secondary-btn hidden" href="/skills">Open skill tree</a>
           </div>
+          <div id="profileSkillSummary" class="profile-section-summary" aria-label="Skill tree summary"></div>
           <iframe id="profileSkillFrame" title="Skill tree" class="profile-skill-frame"></iframe>
         </section>
         <section id="profilePanel-base" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-base" tabindex="0">
@@ -165,9 +215,9 @@
               </div>
               <div class="base-town-caption"><span class="eyebrow">Home sweet home</span><strong>Adventurer's lodge</strong><span>Your storage, all under one roof</span></div>
               <div class="base-capacities" aria-label="Base storage capacity">
-                <div><span>Vault</span><strong id="baseMoneyCapacity">—</strong></div>
-                <div><span>Storeroom</span><strong id="baseItemCapacity">—</strong></div>
-                <div><span>Companions</span><strong id="baseCompanionCapacity">—</strong></div>
+                <div><span>Vault</span><strong id="baseMoneyCapacity">—</strong><progress id="baseMoneyCapacityBar" max="100" value="0" aria-label="Vault capacity used"></progress></div>
+                <div><span>Storeroom</span><strong id="baseItemCapacity">—</strong><progress id="baseItemCapacityBar" max="100" value="0" aria-label="Storeroom capacity used"></progress></div>
+                <div><span>Companions</span><strong id="baseCompanionCapacity">—</strong><progress id="baseCompanionCapacityBar" max="100" value="0" aria-label="Companion capacity used"></progress></div>
               </div>
             </div>
             <section class="base-buildings" aria-labelledby="baseBuildingsHeading">
@@ -202,72 +252,96 @@
         </section>
         <section id="profilePanel-settings" class="profile-panel panel hidden" role="tabpanel" aria-labelledby="profileTab-settings" tabindex="0">
           <div class="profile-section-heading"><div><div class="eyebrow">Make it yours</div><h3>Profile settings</h3></div></div>
-          <form id="profileNameForm" class="profile-name-form hidden">
-            <label for="profileNameInput">Display name</label>
-            <input id="profileNameInput" type="text" maxlength="64" autocomplete="off" required>
-            <span class="profile-settings-hint">1–32 characters. Your Discord username stays visible on your profile.</span>
-            <button id="saveProfileName" class="btn" type="submit">Save</button>
-            <p id="profileNameStatus" role="status" aria-live="polite"></p>
-          </form>
-          <div id="profileDetailSettings" class="hidden">
-            <section id="notificationPreferences" class="hidden" aria-labelledby="notificationPreferencesTitle">
-              <h4 id="notificationPreferencesTitle">Notifications</h4>
-              <p class="profile-settings-hint">Choose which updates go to your inbox or also notify your devices. Enable device notifications on each browser you use.</p>
-              <p id="pushStatus" class="status" role="status">Checking device notification support…</p>
-              <button id="pushEnable" class="btn hidden" type="button">Enable device notifications</button>
-              <button id="pushDisable" class="btn secondary-btn hidden" type="button">Disable on this device</button>
-              <div id="notificationPreferenceFields" class="notification-preference-fields"></div>
-              <p id="notificationPreferenceStatus" role="status" aria-live="polite"></p>
-            </section>
-            <section aria-labelledby="profileCardArtTitle">
-              <h4 id="profileCardArtTitle">Discord profile card artwork</h4>
-              <p class="profile-settings-hint">Upload a PNG, JPEG, or non-animated WebP up to 10 MB. Recommended size: 1100 × 500 pixels (22:10 aspect ratio). Images are center-cropped and must be at most 4096 pixels per side and 8 megapixels. Artwork must be approved before appearing on Discord. Your current artwork remains active while a new upload is reviewed.</p>
-              <form id="profileCardArtForm">
-                <label for="profileCardArtFile" style="margin-right: 5px;">Choose artwork</label>
-                <input id="profileCardArtFile" type="file" accept="image/png,image/jpeg,image/webp" required>
-                <button class="btn" type="submit">Submit for review</button>
-                <button id="profileCardArtReset" class="btn secondary-btn" type="button">Use default card</button>
-              </form>
-              <p id="profileCardArtStatus" role="status" aria-live="polite"></p>
-              <h5>Discord card preview</h5>
-              <p id="profileCardPreviewStatus" class="profile-settings-hint" role="status" aria-live="polite"></p>
-              <img id="profileCardArtPreview" class="hidden" alt="Preview of your Discord profile card" style="max-width: 100%">
-              <a id="profileCardArtReview" class="hidden" href="/profile-art-review">Review profile artwork</a>
-            </section>
-            <label for="themePalette">Theme</label>
-            <select id="themePalette" class="profile-theme-select">
-              <option value="blue">Modern</option>
-              <option value="legacy">Legacy</option>
-            </select>
-            <p id="themePaletteStatus" role="status" aria-live="polite"></p>
-            <label><input id="detailedOverview" type="checkbox" disabled> Detailed overview</label>
-            <p class="profile-settings-hint">Show detailed weights, probabilities, and effect values on companion and item pages.</p>
-            <p id="detailedOverviewStatus" role="status" aria-live="polite"></p>
-            <label><input id="autoSell" type="checkbox" disabled> Auto-sell scavenged items</label>
-            <p id="autoSellHint" class="profile-settings-hint">Unlock Auto-Sell in the skill tree to enable this. Protected items are kept.</p>
-            <p id="autoSellStatus" role="status" aria-live="polite"></p>
-            <label><input id="protectRecipeItems" type="checkbox" disabled> Protect pinned recipe ingredients from sale</label>
-            <p class="profile-settings-hint">Prevent selling any item needed by a pinned recipe, including through Discord.</p>
-            <p id="protectRecipeItemsStatus" role="status" aria-live="polite"></p>
-            <fieldset id="saleProtectionFields" class="sale-protection-settings" disabled>
-              <legend>Sale protection</legend>
-              <p class="profile-settings-hint">Protected items cannot be sold to the bot manually or automatically. Player auctions are unaffected. Any matching selection protects an item.</p>
-              <h4>Categories</h4>
-              <div id="saleProtectionCategories" class="sale-protection-options"></div>
-              <h4>Rarities</h4>
-              <div id="saleProtectionRarities" class="sale-protection-options"></div>
-              <h4>Individual items</h4>
-              <label for="saleProtectionSearch">Search items</label>
-              <input id="saleProtectionSearch" class="search" type="search" placeholder="Search by item name">
-              <div class="sale-protection-picker">
-                <select id="saleProtectionItem" class="profile-theme-select" aria-label="Item to protect"></select>
-                <button id="saleProtectionAdd" class="btn secondary-btn" type="button">Protect item</button>
+          <div class="profile-settings-layout">
+            <nav class="profile-settings-navigation" aria-label="Settings categories">
+              <button type="button" role="tab" aria-controls="profileSettingsProfile" data-settings-category="profile" aria-selected="true"><span aria-hidden="true">P</span>Profile</button>
+              <button type="button" role="tab" aria-controls="profileSettingsAppearance" data-settings-category="appearance" aria-selected="false" tabindex="-1"><span aria-hidden="true">A</span>Appearance</button>
+              <button type="button" role="tab" aria-controls="notificationPreferences" data-settings-category="notifications" aria-selected="false" tabindex="-1"><span aria-hidden="true">N</span>Notifications</button>
+              <button type="button" role="tab" aria-controls="profileSettingsArtwork" data-settings-category="artwork" aria-selected="false" tabindex="-1"><span aria-hidden="true">D</span>Artwork</button>
+              <button type="button" role="tab" aria-controls="profileSettingsInventory" data-settings-category="inventory" aria-selected="false" tabindex="-1"><span aria-hidden="true">I</span>Inventory</button>
+              <button type="button" role="tab" aria-controls="profileSettingsSaleProtection" data-settings-category="sale-protection" aria-selected="false" tabindex="-1"><span aria-hidden="true">S</span>Sale protection</button>
+            </nav>
+            <div class="profile-settings-workspace">
+              <section id="profileSettingsProfile" class="profile-settings-category" role="tabpanel" data-settings-panel="profile" aria-labelledby="profileSettingsTitle">
+                <div class="profile-settings-category-heading"><div><span>Account</span><h4 id="profileSettingsTitle">Profile</h4></div><p>Change how your adventurer appears to other players.</p></div>
+                <form id="profileNameForm" class="profile-settings-card profile-name-form hidden">
+                  <label for="profileNameInput">Display name</label>
+                  <input id="profileNameInput" type="text" maxlength="64" autocomplete="off" required>
+                  <span class="profile-settings-hint">1–32 characters. Your Discord username stays visible on your profile.</span>
+                  <div class="profile-settings-actions"><button id="saveProfileName" class="btn" type="submit">Save changes</button></div>
+                  <p id="profileNameStatus" role="status" aria-live="polite"></p>
+                </form>
+              </section>
+              <div id="profileDetailSettings" class="hidden">
+                <section id="profileSettingsAppearance" class="profile-settings-category hidden" role="tabpanel" data-settings-panel="appearance" aria-labelledby="appearanceSettingsTitle">
+                  <div class="profile-settings-category-heading"><div><span>Display</span><h4 id="appearanceSettingsTitle">Appearance</h4></div><p>Choose the visual style and level of detail shown across the game.</p></div>
+                  <div class="profile-settings-card">
+                    <label for="themePalette">Theme</label>
+                    <select id="themePalette" class="profile-theme-select">
+                      <option value="blue">Modern</option>
+                      <option value="legacy">Legacy</option>
+                    </select>
+                    <p id="themePaletteStatus" role="status" aria-live="polite"></p>
+                    <div class="profile-setting-toggle">
+                      <div><strong>Detailed overview</strong><p class="profile-settings-hint">Show weights, probabilities, and effect values on companion and item pages.</p></div>
+                      <input id="detailedOverview" type="checkbox" disabled aria-label="Detailed overview">
+                    </div>
+                    <p id="detailedOverviewStatus" role="status" aria-live="polite"></p>
+                  </div>
+                </section>
+                <section id="notificationPreferences" class="profile-settings-category hidden" role="tabpanel" data-settings-panel="notifications" aria-labelledby="notificationPreferencesTitle">
+                  <div class="profile-settings-category-heading"><div><span>Updates</span><h4 id="notificationPreferencesTitle">Notifications</h4></div><p>Choose where each update appears. Device alerts require permission in this browser.</p></div>
+                  <div class="profile-settings-card">
+                    <div class="profile-device-status"><div><strong>Device notifications</strong><p id="pushStatus" class="status" role="status">Checking device notification support…</p></div><div><button id="pushEnable" class="btn hidden" type="button">Enable</button><button id="pushDisable" class="btn secondary-btn hidden" type="button">Disable</button></div></div>
+                    <div id="notificationPreferenceFields" class="notification-preference-fields"></div>
+                    <p id="notificationPreferenceStatus" role="status" aria-live="polite"></p>
+                  </div>
+                </section>
+                <section id="profileSettingsArtwork" class="profile-settings-category hidden" role="tabpanel" data-settings-panel="artwork" aria-labelledby="profileCardArtTitle">
+                  <div class="profile-settings-category-heading"><div><span>Discord card</span><h4 id="profileCardArtTitle">Profile artwork</h4></div><p>Upload artwork for your Discord profile card. Approved images remain active while a replacement is reviewed.</p></div>
+                  <div class="profile-settings-card profile-artwork-card">
+                    <div class="profile-artwork-upload">
+                      <span aria-hidden="true">↥</span><strong>Choose a card image</strong><p>PNG, JPEG, or non-animated WebP · 10 MB maximum · 1100 × 500 recommended</p>
+                      <form id="profileCardArtForm">
+                        <label class="btn secondary-btn" for="profileCardArtFile">Choose artwork</label>
+                        <input id="profileCardArtFile" type="file" accept="image/png,image/jpeg,image/webp" required>
+                        <button class="btn" type="submit">Submit for review</button>
+                        <button id="profileCardArtReset" class="btn quiet-btn" type="button">Use default card</button>
+                      </form>
+                    </div>
+                    <p id="profileCardArtStatus" role="status" aria-live="polite"></p>
+                    <div class="profile-artwork-preview">
+                      <div><h5>Card preview</h5><p id="profileCardPreviewStatus" class="profile-settings-hint" role="status" aria-live="polite"></p></div>
+                      <img id="profileCardArtPreview" class="hidden" alt="Preview of your Discord profile card">
+                      <a id="profileCardArtReview" class="hidden" href="/profile-art-review">Review profile artwork</a>
+                    </div>
+                  </div>
+                </section>
+                <section id="profileSettingsInventory" class="profile-settings-category hidden" role="tabpanel" data-settings-panel="inventory" aria-labelledby="inventorySettingsTitle">
+                  <div class="profile-settings-category-heading"><div><span>Automation</span><h4 id="inventorySettingsTitle">Inventory behavior</h4></div><p>Control how scavenged and pinned items are handled.</p></div>
+                  <div class="profile-settings-card">
+                    <div class="profile-setting-toggle"><div><strong>Auto-sell scavenged items</strong><p id="autoSellHint" class="profile-settings-hint">Unlock Auto-Sell in the skill tree to enable this. Protected items are kept.</p></div><input id="autoSell" type="checkbox" disabled aria-label="Auto-sell scavenged items"></div>
+                    <p id="autoSellStatus" role="status" aria-live="polite"></p>
+                    <div class="profile-setting-toggle"><div><strong>Protect pinned recipe ingredients</strong><p class="profile-settings-hint">Prevent selling items needed by a pinned recipe, including through Discord.</p></div><input id="protectRecipeItems" type="checkbox" disabled aria-label="Protect pinned recipe ingredients"></div>
+                    <p id="protectRecipeItemsStatus" role="status" aria-live="polite"></p>
+                  </div>
+                </section>
+                <section id="profileSettingsSaleProtection" class="profile-settings-category hidden" role="tabpanel" data-settings-panel="sale-protection" aria-labelledby="saleProtectionTitle">
+                  <div class="profile-settings-category-heading"><div><span>Inventory safety</span><h4 id="saleProtectionTitle">Sale protection</h4></div><p>Protected items cannot be sold manually or automatically. Player auctions are unaffected.</p></div>
+                  <fieldset id="saleProtectionFields" class="profile-settings-card sale-protection-settings" disabled>
+                    <legend class="sr-only">Sale protection rules</legend>
+                    <div class="profile-protection-group"><h5>Categories</h5><div id="saleProtectionCategories" class="sale-protection-options"></div></div>
+                    <div class="profile-protection-group"><h5>Rarities</h5><div id="saleProtectionRarities" class="sale-protection-options"></div></div>
+                    <div class="profile-protection-group"><h5>Individual items</h5><label for="saleProtectionSearch">Search items</label><div class="sale-protection-picker"><input id="saleProtectionSearch" class="search" type="search" placeholder="Search by item name"><select id="saleProtectionItem" class="profile-theme-select" aria-label="Item to protect"></select><button id="saleProtectionAdd" class="btn secondary-btn" type="button">Protect item</button></div><div id="saleProtectionItems"></div></div>
+                  </fieldset>
+                  <p id="saleProtectionStatus" role="status" aria-live="polite"></p>
+                </section>
               </div>
-              <div id="saleProtectionItems"></div>
-            </fieldset>
-            <p id="saleProtectionStatus" role="status" aria-live="polite"></p>
+            </div>
           </div>
         </section>
+        </div>
+        </div>
         </div>
       </section>
     </div>

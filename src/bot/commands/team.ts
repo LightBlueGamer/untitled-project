@@ -35,8 +35,13 @@ export default {
                     return `**${member.slot}. ${escapeMarkdown(member.name ?? `${member.key} (retired)`)}**${member.rarity ? ` · ${member.rarity}` : ""}` +
                         (stats ? `\nHP ${stats.HP} · DMG ${stats.DMG} · DEF ${stats.DEF} · SPD ${stats.SPD} · CRIT ${stats.CRIT}` : "");
                 });
+                const emptyHint = !members.length && target.id === interaction.user.id
+                    ? player.companions.length
+                        ? " Add a companion from your collection with `/team add`."
+                        : " Chat in your server to encounter companions, then add one with `/team add`."
+                    : "";
                 const embed = new EmbedBuilder().setTitle(`${player.name}'s team`)
-                    .setDescription(`${lines.join("\n\n") || "No companions on this team yet."}\n\nTeams are separate from equipped companions and do not grant equipment bonuses.`)
+                    .setDescription(`${lines.join("\n\n") || `No companions on this team yet.${emptyHint}`}\n\nTeams are separate from equipped companions and do not grant equipment bonuses.`)
                     .setFooter({ text: `${members.length}/${teamCapacity} companions` });
                 await interaction.editReply({
                     ...await companionImageEmbeds(embed, members.map(member => ({ key: member.key, name: member.name ?? member.key, gender: member.gender }))),

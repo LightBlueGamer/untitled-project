@@ -1,5 +1,5 @@
 import {
-    ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, SlashCommandBuilder,
+    ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, SlashCommandBuilder,
     type ButtonInteraction, type ChatInputCommandInteraction,
 } from "discord.js";
 import Player from "../../classes/Player.js";
@@ -35,7 +35,9 @@ export async function companionList(player: Player, requestedPage: number) {
     );
     const footer = `Page ${page + 1} of ${pages} · ${player.equippedCompanions.length}/${player.companionSlots} equipped`;
     return {
-        content: cards.length ? footer : "You have no companions yet.",
+        content: cards.length
+            ? footer
+            : "You have no companions yet. Wild companions can appear while your server chats. Run `/start` for a quick introduction.",
         embeds: [], files: await companionCardsFiles(cards), attachments: [], components: [row],
     };
 }

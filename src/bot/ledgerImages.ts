@@ -9,6 +9,16 @@ import { fileURLToPath } from "node:url";
 
 const artistBadgePath = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/Artist_Badge.png");
 const developerBadgePath = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/Developer_Badge.png");
+const moneyBadgePaths = [
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/first_money.png"),
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/second_money.png"),
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/third_money.png"),
+];
+const xpBadgePaths = [
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/first_xp.png"),
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/second_xp.png"),
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../src/resources/badges/third_xp.png"),
+];
 
 const colors = {
     background: "#100e18",
@@ -134,8 +144,8 @@ export function profileImage(player: Player, companions: readonly ProfileCompani
     const badgeIcons = [
         ...(badges?.developer ? [{ symbol: "", color: "#b989ed", image: developerBadgePath }] : []),
         ...(badges?.artist ? [{ symbol: "", color: "#e783b4", image: artistBadgePath }] : []),
-        ...(badges?.moneyRank ? [{ symbol: `$${badges.moneyRank}`, color: ["#d8ad4c", "#aab4c3", "#b8794e"][badges.moneyRank - 1], image: undefined }] : []),
-        ...(badges?.xpRank ? [{ symbol: `★${badges.xpRank}`, color: ["#d8ad4c", "#aab4c3", "#b8794e"][badges.xpRank - 1], image: undefined }] : []),
+        ...(badges?.moneyRank ? [{ symbol: "", color: "#d8ad4c", image: moneyBadgePaths[badges.moneyRank - 1] }] : []),
+        ...(badges?.xpRank ? [{ symbol: "", color: "#d8ad4c", image: xpBadgePaths[badges.xpRank - 1] }] : []),
     ];
     badgeIcons.forEach(({ symbol, color, image: imagePath }, index) => {
         const x = 1026 - (badgeIcons.length - 1 - index) * 44;

@@ -19,7 +19,7 @@ export default {
             const item = items[key];
             const result = await consumePlayerItem(player.id, key);
             if (result === "unowned") {
-                await interaction.editReply("You do not have that item in your inventory.");
+                await interaction.editReply("You do not have that item in your inventory. Use `/scavenge` to find items or `/compendium` to look one up.");
                 return;
             }
             if (result === "not-consumable" || !item) {

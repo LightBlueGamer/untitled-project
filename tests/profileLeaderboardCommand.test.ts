@@ -44,9 +44,9 @@ describe("image profile command", () => {
         await profile.execute({
             user: { id: "123" }, client: {}, options: { getUser: () => null }, deferReply: vi.fn(), editReply,
         } as unknown as ChatInputCommandInteraction);
-        expect(text.mock.calls.map(call => call[0])).toEqual(expect.arrayContaining(["$1", "★1"]));
-        expect(drawImage).toHaveBeenCalledWith(expect.anything(), expect.any(Number), 70, 36, 36);
-        expect(arcs.mock.calls.filter(call => call[2] === 18)).toHaveLength(6);
+        expect(text.mock.calls.map(call => call[0])).not.toEqual(expect.arrayContaining(["$1", "★1"]));
+        expect(drawImage.mock.calls.filter(call => call[2] === 70 && call[3] === 36 && call[4] === 36)).toHaveLength(4);
+        expect(arcs.mock.calls.filter(call => call[2] === 18)).toHaveLength(8);
         expect(text.mock.calls.find(call => call[0] === "Hero")?.[3]).toBeLessThan(800);
         expect(editReply.mock.calls[0][0].files[0].description)
             .toContain("Developer. Artist. Money rank #1. XP rank #1.");
@@ -376,6 +376,12 @@ describe("image leaderboard command", () => {
         } as unknown as BaseInteraction;
         await interactionEvent.execute(button);
         expect(emit).toHaveBeenCalledWith("buttonInteraction", button);
+        const startCommand = {
+            user: { id: "123", bot: false }, client: { emit }, commandName: "start",
+            isChatInputCommand: () => true, isAutocomplete: () => false,
+        } as unknown as BaseInteraction;
+        await interactionEvent.execute(startCommand);
+        expect(emit).toHaveBeenCalledWith("chatInputCommandInteraction", startCommand);
         expect(get).not.toHaveBeenCalled();
     });
 

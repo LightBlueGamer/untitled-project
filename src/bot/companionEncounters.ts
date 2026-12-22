@@ -20,6 +20,15 @@ import { companionImageFiles } from "./companionImages.js";
 const denominator = 1_000;
 const catchQueues = new Map<string, Promise<void>>();
 const encounterQueues = new Map<string, Promise<void>>();
+const temporaryMessageLifetime = 60_000;
+
+function scheduleTemporaryMessageDeletion(message: Message | undefined): void {
+    if (!message || typeof message.delete !== "function") return;
+    const timeout = setTimeout(() => {
+        void message.delete().catch(error => console.error("Failed to delete temporary companion encounter message:", error));
+    }, temporaryMessageLifetime);
+    timeout.unref?.();
+}
 
 export function chooseCompanion(circulation: readonly { key: string; quantity: string }[], active: Companion | readonly Companion[] | undefined, roll: number, rareMultiplier = 1): string {
     const weighted = companionSelectionWeights(circulation, active, rareMultiplier);
@@ -48,6 +57,7 @@ async function updateExpiredMessage(client: Client, encounter: CompanionEncounte
     const message = await channel.messages.fetch(encounter.message_id);
     const name = getCompanion(encounter.companion_key)?.name ?? encounter.companion_key;
     await message.edit({ content: `${name} escaped!`, components: [] });
+    scheduleTemporaryMessageDeletion(message);
 }
 
 function scheduleExpiry(client: Client, encounter: CompanionEncounter): void {
@@ -178,6 +188,7 @@ export async function handleCatchButton(interaction: ButtonInteraction): Promise
         }
         try {
             await interaction.message.edit({ content: `${playerMention(playerName, `<@${interaction.user.id}>`)} caught **${name}**!`, components: [] });
+            scheduleTemporaryMessageDeletion(interaction.message);
         } catch (error) {
             console.error("Failed to update caught companion message:", error);
         }

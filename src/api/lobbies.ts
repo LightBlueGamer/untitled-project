@@ -868,16 +868,30 @@ export async function restoreLobbies(): Promise<void> {
     }
 }
 
-setInterval(() => {
-    for (const lobby of [...lobbies.values()]) {
-        try {
-            tick(lobby);
-        } catch (error) {
-            console.error("Lobby tick failed:", error);
+let lobbyLoop: ReturnType<typeof setInterval> | undefined;
+
+/** Starts the 1s lobby tick and persistence loop. Safe to call more than once. */
+export function startLobbyLoop(): void {
+    if (lobbyLoop) return;
+    lobbyLoop = setInterval(() => {
+        for (const lobby of [...lobbies.values()]) {
+            try {
+                tick(lobby);
+            } catch (error) {
+                console.error("Lobby tick failed:", error);
+            }
         }
-    }
-    void persist();
-}, 1000).unref();
+        void persist();
+    }, 1000);
+    lobbyLoop.unref();
+}
+
+/** Stops the lobby loop and writes one final snapshot. */
+export async function stopLobbyLoop(): Promise<void> {
+    if (lobbyLoop) clearInterval(lobbyLoop);
+    lobbyLoop = undefined;
+    await persist();
+}
 
 // Views
 

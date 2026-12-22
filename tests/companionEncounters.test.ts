@@ -453,9 +453,12 @@ describe("companion encounters", () => {
         mocks.open.mockResolvedValue([{ id: "id", channel_id: "channel", message_id: "message", companion_key: "mossprout", expires_at: new Date(now.getTime() + 1000) }]);
         mocks.expire.mockResolvedValue(true);
         const edit = vi.fn();
-        const client = { channels: { fetch: async () => ({ isTextBased: () => true, messages: { fetch: async () => ({ edit }) } }) } };
+        const deleteMessage = vi.fn().mockResolvedValue(undefined);
+        const client = { channels: { fetch: async () => ({ isTextBased: () => true, messages: { fetch: async () => ({ edit, delete: deleteMessage }) } }) } };
         await restoreCompanionEncounters(client as never);
         await vi.advanceTimersByTimeAsync(1100);
         expect(edit).toHaveBeenCalledWith({ content: "Mossprout escaped!", components: [] });
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(deleteMessage).toHaveBeenCalledOnce();
     });
 });

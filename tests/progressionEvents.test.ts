@@ -83,7 +83,7 @@ describe("progression events", () => {
         expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("server level 2") }));
     });
 
-    test("sends global message level-ups to the selected permanent channel", async () => {
+    test("sends level-ups to the selected permanent channel and keeps the first-session guide in the source channel", async () => {
         vi.useFakeTimers();
         vi.spyOn(Math, "random").mockReturnValue(0);
         vi.mocked(awardGuildMessageXp).mockResolvedValue(null);
@@ -99,10 +99,129 @@ describe("progression events", () => {
             client: {}, channel: { send: originalSend },
         } as unknown as Message);
         expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("leveled up") }));
-        expect(originalSend).not.toHaveBeenCalled();
+        expect(originalSend).toHaveBeenCalledWith(expect.objectContaining({
+            embeds: [expect.objectContaining({ data: expect.objectContaining({ title: "Welcome: check your progress" }) })],
+        }));
         await vi.advanceTimersByTimeAsync(30_000);
         expect((await send.mock.results[0].value).delete).not.toHaveBeenCalled();
     });
+
+    test("shows a permanent first-session guide on the first level-up for an existing high-level player", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        const player = new Player("Test", "first-session-flow", {
+            level: 5,
+        });
+        player.addExperience(player.xpForNextLevel(5) - 15);
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        const save = vi.spyOn(player, "save").mockResolvedValue();
+        const deleteMessage = vi.fn().mockResolvedValue(undefined);
+        const send = vi.fn().mockResolvedValue({ delete: deleteMessage });
+        const message = {
+            member: { id: player.id, user: { bot: false }, toString: () => `<@${player.id}>` },
+            client: {}, channel: { send },
+        } as unknown as Message;
+
+        await messageEvent.execute(message);
+
+        expect(player.level).toBe(6);
+        expect(player.hasSeenFirstSessionFlow).toBe(true);
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(send.mock.calls[1][0]).toEqual(expect.objectContaining({
+            content: expect.stringMatching(/leveled up to level 6!.*run `\/start` any time/i),
+            components: expect.any(Array),
+            embeds: [expect.objectContaining({ data: expect.objectContaining({ title: "Welcome: check your progress" }) })],
+        }));
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(deleteMessage).toHaveBeenCalledOnce();
+    });
+
+    test("falls back to DMs for the first-session guide", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        const player = new Player("Test", "first-session-dm", { level: 5 });
+        player.addExperience(player.xpForNextLevel(5) - 15);
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        const save = vi.spyOn(player, "save").mockResolvedValue();
+        const channelSend = vi.fn()
+            .mockResolvedValueOnce({ delete: vi.fn() })
+            .mockRejectedValueOnce(new Error("channel unavailable"));
+        const dmSend = vi.fn().mockResolvedValue(undefined);
+        const message = {
+            member: {
+                id: player.id,
+                user: { bot: false, send: dmSend },
+                toString: () => `<@${player.id}>`,
+            },
+            client: {},
+            channel: { send: channelSend },
+        } as unknown as Message;
+
+        await messageEvent.execute(message);
+        expect(dmSend).toHaveBeenCalledOnce();
+        expect(player.hasSeenFirstSessionFlow).toBe(true);
+        expect(save).toHaveBeenCalledTimes(2);
+    });
+
+    test("retries the first-session guide on the next level-up after channel and DM delivery fail", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        const player = new Player("Test", "first-session-retry", { level: 5 });
+        player.addExperience(player.xpForNextLevel(5) - 15);
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        const save = vi.spyOn(player, "save").mockResolvedValue();
+        const channelSend = vi.fn()
+            .mockResolvedValueOnce({ delete: vi.fn() })
+            .mockRejectedValueOnce(new Error("channel unavailable"))
+            .mockResolvedValueOnce({ delete: vi.fn() })
+            .mockResolvedValueOnce({ delete: vi.fn() });
+        const dmSend = vi.fn()
+            .mockRejectedValueOnce(new Error("DMs disabled"))
+            .mockResolvedValueOnce(undefined);
+        const message = {
+            member: {
+                id: player.id,
+                user: { bot: false, send: dmSend },
+                toString: () => `<@${player.id}>`,
+            },
+            client: {},
+            channel: { send: channelSend },
+        } as unknown as Message;
+
+        await messageEvent.execute(message);
+        expect(dmSend).toHaveBeenCalledOnce();
+        expect(player.hasSeenFirstSessionFlow).toBe(false);
+        expect(save).toHaveBeenCalledOnce();
+
+        player.addExperience(player.xpForNextLevel(6) - 15);
+        await vi.advanceTimersByTimeAsync(30_000);
+        await messageEvent.execute(message);
+        expect(dmSend).toHaveBeenCalledOnce();
+        expect(channelSend).toHaveBeenCalledTimes(4);
+        expect(player.hasSeenFirstSessionFlow).toBe(true);
+        expect(save).toHaveBeenCalledTimes(3);
+    });
+
+    test("does not show the automatic first-session guide again after its marker is saved", async () => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        const player = new Player("Test", "seen-first-session-flow", {
+            level: 5,
+            hasSeenFirstSessionFlow: true,
+        });
+        player.addExperience(player.xpForNextLevel(5) - 15);
+        vi.spyOn(Player, "get").mockResolvedValue(player);
+        vi.spyOn(player, "save").mockResolvedValue();
+        const send = vi.fn().mockResolvedValue({ delete: vi.fn() });
+        await messageEvent.execute({
+            member: { id: player.id, user: { bot: false }, toString: () => `<@${player.id}>` },
+            client: {}, channel: { send },
+        } as unknown as Message);
+        expect(player.level).toBe(6);
+        expect(send).toHaveBeenCalledOnce();
+    });
+
     test("DMs the developer the saved reward once, not messages on cooldown", async () => {
         vi.useFakeTimers();
         vi.stubEnv("DEVELOPER_ID", "developer-dm");
@@ -165,7 +284,10 @@ describe("progression events", () => {
         await messageEvent.execute(message);
         expect(dm).toHaveBeenCalledOnce();
         expect(error).toHaveBeenCalledWith("Failed to send developer message reward DM:", expect.any(Error));
-        expect(send).toHaveBeenCalledOnce();
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({
+            embeds: [expect.objectContaining({ data: expect.objectContaining({ title: "Welcome: check your progress" }) })],
+        }));
     });
 
     test("awards and announces a message lootbox on the eligible roll", async () => {
@@ -176,13 +298,16 @@ describe("progression events", () => {
         const player = new Player("Test", "box-message");
         vi.spyOn(Player, "get").mockResolvedValue(player);
         vi.spyOn(player, "save").mockResolvedValue();
-        const send = vi.fn();
+        const deleteAnnouncement = vi.fn().mockResolvedValue(undefined);
+        const send = vi.fn().mockResolvedValue({ delete: deleteAnnouncement });
         await messageEvent.execute({
             member: { id: player.id, user: { bot: false }, toString: () => "@test" },
             client: {}, channel: { send },
         } as unknown as Message);
         expect(savePlayerWithLootbox).toHaveBeenCalledWith(player, "Common");
         expect(send).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("Common lootbox") }));
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(deleteAnnouncement).toHaveBeenCalledOnce();
         expect(diagnostics.debugLog).toHaveBeenCalledWith("lootboxes", undefined,
             "Message lootbox chance: 0.2% (1 in 500); awarded Common lootbox",
             expect.objectContaining({ userId: player.id }));
@@ -263,7 +388,7 @@ describe("progression events", () => {
         await messageEvent.execute(message);
         expect(fresh.level).toBe(2);
         expect(fresh.skillPoints).toBe(2);
-        expect(fresh.save).toHaveBeenCalledOnce();
+        expect(fresh.save).toHaveBeenCalledTimes(2);
         expect(send).toHaveBeenCalledWith(expect.objectContaining({
             content: expect.stringContaining("earned 2 skill points"),
         }));

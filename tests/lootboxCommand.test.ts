@@ -24,6 +24,18 @@ afterEach(() => {
 });
 
 describe("lootbox command", () => {
+    test("suggests how to earn lootboxes when the inventory is empty", async () => {
+        vi.spyOn(Player, "get").mockResolvedValue(new Player("Test", "1"));
+        vi.mocked(getLootboxInventory).mockResolvedValue({ boxes: [], boosts: [] });
+        const editReply = vi.fn();
+        await command.execute({
+            user: { id: "1" }, client: {}, deferReply: vi.fn(), editReply,
+            options: { getSubcommand: () => "list" },
+        } as unknown as ChatInputCommandInteraction);
+        expect(editReply).toHaveBeenCalledWith(expect.stringContaining("Lootboxes can come from rewarded messages, prestige, and voting."));
+        expect(editReply).toHaveBeenCalledWith(expect.stringContaining("`/vote`"));
+    });
+
     test("reports a saved reward when inventory is full", async () => {
         vi.spyOn(Player, "get").mockResolvedValue(new Player("Test", "1"));
         vi.mocked(openLootbox).mockResolvedValue({

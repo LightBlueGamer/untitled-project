@@ -117,7 +117,7 @@ async function regenerate(client: PoolClient): Promise<void> {
         SELECT user_id,mode FROM notification_preferences WHERE type='shop_restock' AND mode<>'off'
     ), created AS (
         INSERT INTO notifications (user_id,title,message,link)
-        SELECT user_id,'Shop restocked','The Bot Shop has restocked.','/store' FROM preference RETURNING id,user_id
+        SELECT user_id,'Shop restocked','The Bot Shop has a new selection.','/store#bot-shop' FROM preference RETURNING id,user_id
     )
     INSERT INTO notification_push_queue (notification_id,type)
     SELECT created.id,'shop_restock' FROM created JOIN preference USING (user_id) WHERE preference.mode='push'`);

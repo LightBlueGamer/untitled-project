@@ -120,7 +120,7 @@ describe("scavenge command", () => {
         await command.execute({
             user: { id: "1" }, client: {}, deferReply: vi.fn(), editReply, followUp,
         } as unknown as ChatInputCommandInteraction);
-        expect(editReply).toHaveBeenCalledWith(`You are still recovering from your last search. Try again <t:${Math.ceil(Date.parse(nextScavengeAt) / 1000)}:R>.`);
+        expect(editReply).toHaveBeenCalledWith(`You are still recovering from your last search. Try again <t:${Math.ceil(Date.parse(nextScavengeAt) / 1000)}:R>. While you wait, check \`/profile\` or browse items with \`/compendium\`.`);
         expect(followUp).not.toHaveBeenCalled();
     });
 

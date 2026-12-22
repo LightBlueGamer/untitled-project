@@ -35,11 +35,17 @@ function createPage(fetch: ReturnType<typeof vi.fn>, user: { id: string } | null
         return button;
     });
     getNode("#profileCompanionSort").querySelectorAll.mockReturnValue(companionSortButtons);
+    const settingsCategories = ["profile", "appearance", "notifications", "artwork", "inventory", "sale-protection"];
+    const settingsCategoryButtons = settingsCategories.map(category =>
+        Object.assign(getNode(`[data-settings-category="${category}"]`), { dataset: { settingsCategory: category } }));
+    const settingsPanels = settingsCategories.map(category =>
+        Object.assign(getNode(`[data-settings-panel="${category}"]`), { dataset: { settingsPanel: category } }));
     const pageIds = new Set([...readFileSync(`public/${page}.html`, "utf8").matchAll(/\bid="([^"]+)"/g)].map(match => `#${match[1]}`));
     const context = createContext({
         document: { querySelector: (selector: string) => (selector === "#profileView" && page === "leaderboard") ||
             (initialize && selector.startsWith("#") && selector !== "#current-player-row" && !pageIds.has(selector)) ? null : getNode(selector),
-        querySelectorAll: () => [], addEventListener: vi.fn() },
+        querySelectorAll: (selector: string) => selector === "[data-settings-category]" ? settingsCategoryButtons
+            : selector === "[data-settings-panel]" ? settingsPanels : [], addEventListener: vi.fn() },
         window: { addEventListener: vi.fn(), scrollTo: vi.fn(), innerHeight: 800, setTimeout: vi.fn().mockReturnValue(1), clearTimeout: vi.fn(), sessionStorage },
         location: { search, origin: "https://ledger.example" }, URLSearchParams, encodeURIComponent,
         localStorage: { getItem: () => null, setItem: vi.fn() },
@@ -500,6 +506,11 @@ describe("profile collections", () => {
         expect(html).not.toContain("Select Amber Shard for sale");
         expect(html).toContain("Select Glass Shard for sale");
         expect(html.match(/Protected from sale/g)).toHaveLength(3);
+        expect(getNode("#profileItemCategory").innerHTML).toContain("Component");
+        expect(getNode("#profileItemRarity").innerHTML).toContain("Epic");
+        runInContext("profileItemFilters = { query: '', category: 'Component', rarity: 'Rare' }; renderProfileItems()", context);
+        expect(getNode("#profileItems").innerHTML).toContain("Amber Shard");
+        expect(getNode("#profileItems").innerHTML).not.toContain("Glass Shard");
         protectionFetch.mockRejectedValueOnce(new Error("offline"));
         await runInContext("loadProfileItems('me')", context);
         expect(getNode("#profileItems").innerHTML).not.toContain("profile-sell-form");
@@ -688,16 +699,16 @@ describe("profile collections", () => {
 
     test("tab keyboard order matches the visible progression and inventory grouping", async () => {
         const html = readFileSync("public/profile.html", "utf8");
-        const tabBar = html.slice(html.indexOf('<div class="profile-tabs"'), html.indexOf('<section id="profilePanel-overview"'));
+        const tabBar = html.slice(html.indexOf('<div class="profile-tabs"'), html.indexOf('</div>\n        </nav>'));
         const order = [...tabBar.matchAll(/id="profileTab-([^"]+)"/g)].map(match => match[1]);
-        expect(order).toEqual(["overview", "companions", "team", "skills", "items", "boosts", "base", "settings"]);
+        expect(order).toEqual(["overview", "companions", "progression", "inventory", "base", "settings"]);
         const { context, getNode } = createPage(vi.fn().mockResolvedValue(response([])), { id: "me" });
         await runInContext("initializeAuth()", context);
-        runInContext('profileId = "me"; profileTab = "team"', context);
-        expect(runInContext("profileTabs.join(',')", context)).toBe(order.join(","));
-        const keydown = getNode("#profileTab-team").addEventListener.mock.calls.find(([type]: [string]) => type === "keydown")![1];
+        runInContext('profileId = "me"; profileTab = "companions"', context);
+        expect(runInContext("profilePrimaryTabs.join(',')", context)).toBe(order.join(","));
+        const keydown = getNode("#profileTab-companions").addEventListener.mock.calls.find(([type]: [string]) => type === "keydown")![1];
         keydown({ key: "ArrowRight", preventDefault: vi.fn() });
-        expect(getNode("#profileTab-skills").focus).toHaveBeenCalledOnce();
+        expect(getNode("#profileTab-progression").focus).toHaveBeenCalledOnce();
     });
 
     test("Base tab is accessible on profiles, supports keyboard navigation, and survives reloads", async () => {
@@ -718,6 +729,20 @@ describe("profile collections", () => {
             if (url.startsWith("/api/items/player/")) return response({
                 items: [], backpack: { name: "Pouch", used: 0, capacity: 10 }, lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], toolSlots: 1,
             });
+
+            test("settings categories show one focused section and preserve their controls", async () => {
+                const { context, getNode } = createPage(vi.fn().mockResolvedValue(response([])), { id: "me" });
+                await runInContext("initializeAuth()", context);
+                runInContext("profileId = 'me'; renderSettingsCategory('artwork')", context);
+                expect(getNode('[data-settings-category="artwork"]').setAttribute)
+                    .toHaveBeenLastCalledWith("aria-selected", "true");
+                expect(getNode('[data-settings-panel="artwork"]').classList.toggle)
+                    .toHaveBeenLastCalledWith("hidden", false);
+                expect(getNode('[data-settings-panel="profile"]').classList.toggle)
+                    .toHaveBeenLastCalledWith("hidden", true);
+                expect(getNode("#profileCardArtFile").addEventListener).toHaveBeenCalled();
+                expect(getNode("#saleProtectionFields").disabled).toBe(false);
+            });
             throw new Error(`Unexpected request: ${url}`);
         });
         const first = createPage(fetch, { id: "me" }, undefined, "profile", "?id=other", true, storage);
@@ -730,8 +755,8 @@ describe("profile collections", () => {
             .toHaveBeenLastCalledWith("aria-selected", "true"));
         const keydown = reload.getNode("#profileTab-base").addEventListener.mock.calls.find(([type]: [string]) => type === "keydown")![1];
         keydown({ key: "ArrowLeft", preventDefault: vi.fn() });
-        expect(reload.getNode("#profileTab-boosts").focus).toHaveBeenCalledOnce();
-        expect(values.get("profile-tab:other")).toBe("boosts");
+        expect(reload.getNode("#profileTab-inventory").focus).toHaveBeenCalledOnce();
+        expect(values.get("profile-tab:other")).toBe("items");
     });
 
     test("loads base storage only when its owner opens the profile tab", async () => {
@@ -770,8 +795,7 @@ describe("profile collections", () => {
         await vi.waitFor(() => expect(reload.getNode("#profileTab-companions").setAttribute)
             .toHaveBeenLastCalledWith("aria-selected", "true"));
         expect(reload.getNode("#profilePanel-companions").classList.toggle).toHaveBeenLastCalledWith("hidden", false);
-        const keydown = reload.getNode("#profileTab-companions").addEventListener.mock.calls.find(([type]: [string]) => type === "keydown")![1];
-        keydown({ key: "ArrowRight", preventDefault: vi.fn() });
+        reload.getNode("#profileSubtab-team").addEventListener.mock.calls.find(([type]: [string]) => type === "click")![1]();
         expect(values.get("profile-tab:me")).toBe("team");
         const teamReload = createPage(fetch, { id: "me" }, undefined, "profile", "", true, storage);
         await vi.waitFor(() => expect(teamReload.getNode("#profileTab-team").setAttribute)
@@ -1377,6 +1401,10 @@ describe("profile collections", () => {
         expect(getNode("#companionSort-CRIT").setAttribute).toHaveBeenCalledWith("aria-pressed", "false");
         expect(html()).toContain("Gold Moss");
         expect(html()).not.toContain("data-team-companion");
+        expect(getNode("#profileCompanionSummary").innerHTML).toContain("<span>Species</span><strong>3</strong>");
+        runInContext("profileCompanionFilter = 'new'; renderProfileCompanions()", context);
+        expect(order()).toEqual([]);
+        runInContext("profileCompanionFilter = 'all'; renderProfileCompanions()", context);
     });
 
     test("companion filters do not replace loading or error messages", async () => {
@@ -1647,7 +1675,8 @@ describe("profile collections", () => {
         expect(runInContext("formatProfileMultiplier(1)", context)).toBe("1.00");
         expect(runInContext("formatProfileRange({ min: 80, max: 80 }, '$')", context)).toBe("$80");
         expect(html.match(/class="overview-group"/g)).toHaveLength(4);
-        expect(html.match(/class="overview-stat-icon"/g)).toHaveLength(13);
+        expect(html).not.toContain("overview-stat-icon");
+        expect(getNode("#profileOverviewSummary").innerHTML).toContain("<span>Balance</span><strong>$1,234</strong>");
     });
 
     test("shows each active temporary effect accurately and removes it on expiry", async () => {
@@ -1972,7 +2001,8 @@ describe("profile collections", () => {
         expect(badges).toContain('src="/api/credits/artist-badge"');
         expect(badges).toContain('aria-label="Money rank #2"');
         expect(badges).toContain('aria-label="XP rank #3"');
-        expect(badges).toContain('★<small>3</small>');
+        expect(badges).toContain('src="/api/credits/money-rank-2-badge"');
+        expect(badges).toContain('src="/api/credits/xp-rank-3-badge"');
         await runInContext('loadProfile("other")', profile.context);
         expect(profile.getNode("#profileBadges").innerHTML).toBe("");
     });

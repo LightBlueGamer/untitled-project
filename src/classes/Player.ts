@@ -107,6 +107,14 @@ export default class Player {
         return this.data.experience;
     }
 
+    public get hasSeenFirstSessionFlow(): boolean {
+        return this.data.hasSeenFirstSessionFlow;
+    }
+
+    public markFirstSessionFlowSeen(): void {
+        this.data.hasSeenFirstSessionFlow = true;
+    }
+
     private set experience(value: number) {
         this.assertNonNegativeAmount(value);
         this.data.experience = value;
@@ -789,6 +797,9 @@ export default class Player {
                           ELSE jsonb_build_object('balance', COALESCE(players.data->'balance', '0'::jsonb)) END
                      || CASE WHEN $15::boolean THEN '{}'::jsonb
                           ELSE jsonb_build_object('variantSkillPointHundredths', COALESCE(players.data->'variantSkillPointHundredths', '0'::jsonb)) END
+                     || jsonb_build_object('hasSeenFirstSessionFlow',
+                          COALESCE(players.data->>'hasSeenFirstSessionFlow', 'false') = 'true'
+                          OR COALESCE(EXCLUDED.data->>'hasSeenFirstSessionFlow', 'false') = 'true')
                  WHERE (NOT ($3::boolean OR $7::boolean) OR COALESCE(players.data->'skills', '[]'::jsonb) = $5::jsonb)
                    AND (NOT $4::boolean OR COALESCE(players.data->'skillPoints', '0'::jsonb) = $6::jsonb)
                    AND COALESCE((players.data->>'prestige')::numeric, 0) = $8::numeric
@@ -903,6 +914,7 @@ export interface Data {
     prestigeLootboxFindMultiplier: number;
     prestigeBreedingChance: number;
     prestigeHatchDurationMultiplier: number;
+    hasSeenFirstSessionFlow: boolean;
     skills: string[];
     skillPoints: number;
     variantSkillPointHundredths: number;
@@ -946,6 +958,7 @@ export const defaultPlayerData: Data = {
     prestigeLootboxFindMultiplier: 1,
     prestigeBreedingChance: 0,
     prestigeHatchDurationMultiplier: 1,
+    hasSeenFirstSessionFlow: false,
     skills: [],
     skillPoints: 0,
     variantSkillPointHundredths: 0,

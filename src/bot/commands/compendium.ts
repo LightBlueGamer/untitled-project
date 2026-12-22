@@ -1,4 +1,4 @@
-import { EmbedBuilder, MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
+import { EmbedBuilder, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import { getCompanion } from "../../resources/companions.js";
 import { Backpack, BackpackUpgrade, CraftableItem, describeConsumableBonus, describeExperienceConsumable, describeToolBonus, items, Tool } from "../../resources/items.js";
 import { compendiumChoice, searchCompendium, selectedCompendiumEntry, type CompendiumEntry } from "../compendium.js";

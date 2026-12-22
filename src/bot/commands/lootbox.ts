@@ -30,7 +30,10 @@ export default {
                     `${box.kind === "vote" ? "Vote Crate" : `#${box.id}: ${box.rarity}`}${box.pending_reward ? " (item waiting for space)" : ""}`);
                 const boostLines = boosts.slice(0, 10).map(boost =>
                     `#${boost.id}: ${describeLootboxBoost(boost.bonus_type)} ×${boost.multiplier.toFixed(2)} for ${boost.duration_minutes} min`);
-                await interaction.editReply(`**Lootboxes (${boxes.length})**\n${boxLines.join("\n") || "None"}${boxes.length > 15 ? "\nMore available in open autocomplete." : ""}\n\n**Boosts (${boosts.length})**\n${boostLines.join("\n") || "None"}${boosts.length > 10 ? "\nMore available in boost autocomplete." : ""}`);
+                const emptyHint = boxes.length || boosts.length
+                    ? ""
+                    : "\n\nLootboxes can come from rewarded messages, prestige, and voting. Run `/vote` to check voting rewards.";
+                await interaction.editReply(`**Lootboxes (${boxes.length})**\n${boxLines.join("\n") || "None"}${boxes.length > 15 ? "\nMore available in open autocomplete." : ""}\n\n**Boosts (${boosts.length})**\n${boostLines.join("\n") || "None"}${boosts.length > 10 ? "\nMore available in boost autocomplete." : ""}${emptyHint}`);
             } else if (action === "open") {
                 const boxId = interaction.options.getString("box", true);
                 const result = await openLootbox(player.id, boxId);

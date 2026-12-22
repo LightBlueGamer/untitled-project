@@ -35,6 +35,16 @@ beforeEach(() => {
 });
 
 describe("credits API", () => {
+    test.each([
+        ["money", 1], ["money", 2], ["money", 3],
+        ["xp", 1], ["xp", 2], ["xp", 3],
+    ])("serves the %s rank %i badge", async (category, rank) => {
+        const response = await fetch(`${url}/${category}-rank-${rank}-badge`);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe("image/png");
+        expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    });
+
     test("returns configured roles and only unique existing companion artwork", async () => {
         const profile = { username: "developer", displayName: "Developer Name", avatarUrl: "https://cdn.discordapp.com/avatar.png" };
         profiles.get.mockImplementation(async (id: string) => id === developer ? profile : null);
@@ -66,10 +76,12 @@ describe("credits API", () => {
         });
         expect(new Set(paths).size).toBe(paths.length);
         expect(body.artwork).toEqual(expect.arrayContaining([
-            expect.objectContaining({ name: "Cloverhop Female", imageUrl: "/api/companions/image/cloverhop" }),
-            expect.objectContaining({ name: "Cloverhop Male", imageUrl: "/api/companions/image/cloverhop?gender=M" }),
-            expect.objectContaining({ name: "Cloverhop w/ Child", imageUrl: "/api/companions/image/cloverhop?gender=F&appearance=pregnant" }),
+            expect.objectContaining({ name: "Cloverhop", imageUrl: "/api/companions/image/cloverhop" }),
         ]));
+        const keys = body.artwork.map(art => new URL(art.imageUrl, url).pathname);
+        expect(new Set(keys).size).toBe(keys.length);
+        expect(body.artwork.some(art => art.imageUrl.includes("gender="))).toBe(false);
+        expect(body.artwork.some(art => art.imageUrl.includes("appearance="))).toBe(false);
     });
 
     test("reports unconfigured roles without looking up a Discord profile", async () => {

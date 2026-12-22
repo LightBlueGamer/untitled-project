@@ -12,8 +12,9 @@ import { lootboxDropChance, rollLootboxRarity } from "../../resources/lootboxes.
 import { type Rarity } from "../../resources/rarities.js";
 import { playerMention } from "../playerName.js";
 import { getVoteMultiplier } from "../../game/players/voteStorage.js";
+import { createStartFlowComponents, createStartFlowEmbed } from "../commands/start.js";
 
-const cd = new Set();
+const cd = new Set<string>();
 
 export default {
     name: "messageCreate",
@@ -49,6 +50,7 @@ export default {
         if (!cd.has(member.id)) {
             cd.add(member.id);
             let result: MessageRewardResult;
+            let showFirstSessionFlow = false;
             let lootbox: Rarity | null = null;
             let dropChance = 0;
             const rolls = new Map<string, number>();
@@ -60,6 +62,7 @@ export default {
                 for (let attempt = 0; ; attempt++) {
                     const player = await Player.get(member.id, message.client);
                     result = player.assignRandomExperienceAndBalance(random, await getVoteMultiplier(player.id));
+                    showFirstSessionFlow = result.didLevelUp && !player.hasSeenFirstSessionFlow;
                     const bonuses = await getLootboxBonuses(player.id);
                     dropChance = lootboxDropChance(player.lootboxDropMultiplier * bonuses.lootboxDrop);
                     lootbox = random("lootbox-drop") < dropChance
@@ -108,9 +111,13 @@ export default {
 
             if (lootbox) {
                 try {
-                    await (message.channel as GuildTextBasedChannel).send({
+                    const announcement = await (message.channel as GuildTextBasedChannel).send({
                         content: `${playerMention(result.player.name, String(member))} found a **${lootbox} lootbox**! Use \`/lootbox list\` to view it and \`/lootbox open\` to open it.`,
                     });
+                    const timeout = setTimeout(() => {
+                        void announcement.delete().catch(error => console.error("Failed to delete temporary lootbox announcement:", error));
+                    }, 60_000);
+                    timeout.unref?.();
                 } catch (error) {
                     console.error("Failed to announce saved lootbox:", error);
                 }
@@ -127,10 +134,39 @@ export default {
             }
 
             if (didLevelUp) {
-                await announceLevelUp(message.guild, levelUpMessage(String(member), result), async content => {
-                    const announcement = await (message.channel as GuildTextBasedChannel).send(content);
-                    return () => announcement.delete();
-                });
+                try {
+                    await announceLevelUp(message.guild, levelUpMessage(String(member), result), async content => {
+                        const announcement = await (message.channel as GuildTextBasedChannel).send(content);
+                        return () => announcement.delete();
+                    });
+                } catch (error) {
+                    console.error("Failed to announce player level-up:", error);
+                }
+            }
+            if (showFirstSessionFlow) {
+                const guide = {
+                    content: `${playerMention(result.player.name, String(member))}, welcome! You leveled up to level ${result.currentLevel}! This first-session guide stays here, and you can run \`/start\` any time to restart it.`,
+                    embeds: [createStartFlowEmbed()],
+                    components: createStartFlowComponents(member.id),
+                    allowedMentions: { users: [member.id] },
+                };
+                try {
+                    await (message.channel as GuildTextBasedChannel).send(guide);
+                } catch (error) {
+                    console.error("Failed to send first-session guide in the channel; trying DMs:", error);
+                    try {
+                        await member.user.send(guide);
+                    } catch (dmError) {
+                        console.error("Failed to send first-session guide by DM; it will retry on the next level-up:", dmError);
+                        return;
+                    }
+                }
+                result.player.markFirstSessionFlowSeen();
+                try {
+                    await result.player.save();
+                } catch (error) {
+                    console.error("Failed to save first-session guide delivery:", error);
+                }
             }
         }
     },

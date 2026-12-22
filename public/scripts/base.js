@@ -245,6 +245,13 @@ async function refreshBase() {
   document.querySelector('#baseMoneyCapacity').textContent = `$${base.money.toLocaleString()} / $${limits.money.toLocaleString()}`;
   document.querySelector('#baseItemCapacity').textContent = `${base.items.reduce((sum, item) => sum + item.quantity, 0).toLocaleString()} / ${limits.items.toLocaleString()}`;
   document.querySelector('#baseCompanionCapacity').textContent = `${base.companions.length} / ${limits.companions}`;
+  const capacityPercent = (used, limit) => limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : 0;
+  document.querySelector('#baseMoneyCapacityBar').value = capacityPercent(base.money, limits.money);
+  document.querySelector('#baseItemCapacityBar').value = capacityPercent(
+    base.items.reduce((sum, item) => sum + item.quantity, 0),
+    limits.items,
+  );
+  document.querySelector('#baseCompanionCapacityBar').value = capacityPercent(base.companions.length, limits.companions);
   document.querySelector('#baseWalletBalance').textContent = `Wallet: $${player.money.toLocaleString()}`;
   document.querySelector('#baseStoredBalance').textContent = `In vault: $${base.money.toLocaleString()}`;
   baseForms.filter(entry => entry.kind !== 'money').forEach(({ form, direction, kind }) => {
