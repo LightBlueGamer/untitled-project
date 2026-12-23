@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import webPush from "web-push";
+import * as webPush from "web-push";
+vi.mock("web-push", async importOriginal => ({ ...await importOriginal<typeof import("web-push")>(), sendNotification: vi.fn() }));
 
 const databaseUrl = process.env.NOTIFICATION_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("notification events on PostgreSQL", () => {
@@ -148,7 +149,7 @@ describe.skipIf(!databaseUrl)("notification events on PostgreSQL", () => {
             await db.pool.query("INSERT INTO notification_push_subscriptions (endpoint,user_id,p256dh,auth) VALUES ($1,$2,'key','auth')", [endpoint, user]);
         }
         await notifications.createEventNotification(db.pool, user, "auction_bid", "Bid", "A bid", "/auction");
-        const send = vi.spyOn(webPush, "sendNotification")
+        const send = vi.mocked(webPush.sendNotification)
             .mockResolvedValueOnce({ statusCode: 201, body: "", headers: {} })
             .mockRejectedValueOnce(new webPush.WebPushError("temporary", 503, {}, "", endpoints[1]))
             .mockResolvedValue({ statusCode: 201, body: "", headers: {} });

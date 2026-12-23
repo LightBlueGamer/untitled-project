@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
-import webPush from "web-push";
+import * as webPush from "web-push";
+vi.mock("web-push", async importOriginal => ({ ...await importOriginal<typeof import("web-push")>(), sendNotification: vi.fn() }));
 
 const session = vi.hoisted(() => ({ user: null as string | null }));
 vi.mock("../src/web/auth.js", () => ({ loadSession: async () => session.user ? { id: session.user } : null }));
@@ -130,7 +131,7 @@ describe.skipIf(!databaseUrl)("notification inbox on PostgreSQL", () => {
         expect((await request("/push/subscribe", { ...subscription, endpoint: "https://127.0.0.1/private" })).status).toBe(400);
         expect((await request("/push/subscribe", subscription)).status).toBe(200);
         expect((await (await request("/push")).json()).endpoints).toEqual([subscription.endpoint]);
-        const send = vi.spyOn(webPush, "sendNotification").mockResolvedValue({ statusCode: 201, body: "", headers: {} });
+        const send = vi.mocked(webPush.sendNotification).mockResolvedValue({ statusCode: 201, body: "", headers: {} });
         await notifications.deliverNotificationPush(user);
         expect(send).toHaveBeenCalledOnce();
         expect(JSON.parse(String(send.mock.calls[0][1]))).toEqual({ title: "Prestigious", body: "You have a new notification." });
