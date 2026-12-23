@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { REST, Routes } from "discord.js";
 import express, { Router } from "express";
 import { recordVote, type VoteEvent, type VoteReward } from "../game/players/voteStorage.js";
+import { recordOpsEvent } from "../core/opsEvents.js";
 
 export function verifyVoteSignature(body: Buffer, header: string, secret: string, now = Date.now()): boolean {
     const parts = header.split(",");
@@ -92,6 +93,7 @@ router.post("/", express.raw({ type: "application/json", limit: "64kb" }), async
     }
     response.sendStatus(204);
     if (reward === "duplicate") return;
+    void recordOpsEvent({ source: "api", kind: "vote", title: "New vote on Top.gg", body: `User ${vote.playerId} voted and got ${reward.crateCount} Vote Crate${reward.crateCount === 1 ? "" : "s"}.` });
     try {
         await thankVoter(vote, reward, clientId);
     } catch (error) {

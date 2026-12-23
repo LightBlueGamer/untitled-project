@@ -21,6 +21,7 @@ import {
     disconnect,
 } from "./core/database.js";
 import { tickTrades } from "./game/economy/tradeStorage.js";
+import { describeError, recordOpsEvent } from "./core/opsEvents.js";
 
 const token = process.env.DISCORD_TOKEN;
 
@@ -102,7 +103,10 @@ async function start(): Promise<void> {
         await initDatabase();
         await tickTrades();
         setInterval(() => {
-            void tickTrades().catch(error => console.error("Trade maintenance failed:", error));
+            void tickTrades().catch(error => {
+                console.error("Trade maintenance failed:", error);
+                void recordOpsEvent({ source: "bot", kind: "job_error", level: "error", title: "Trade maintenance failed", body: describeError(error) });
+            });
         }, 60_000).unref();
 
         await loadCommands();
@@ -113,6 +117,7 @@ async function start(): Promise<void> {
         console.log(`Logged in as ${client.user?.tag ?? "Discord bot"}`);
     } catch (error) {
         console.error("❌ Failed to start bot:", error);
+        await recordOpsEvent({ source: "bot", kind: "startup_failed", level: "error", title: "Bot failed to start", body: describeError(error) });
 
         await disconnect().catch((disconnectError) => {
             console.error(

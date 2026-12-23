@@ -4,8 +4,10 @@
 import express, { type ErrorRequestHandler } from 'express'
 import apiRouter from './api/router.js'
 import casinoRouter from './api/casino.js'
-import { authApiRouter, authRouter, discordOAuthCallback, refreshSession, requireDeveloper, requireLogin } from './web/auth.js'
+import { authApiRouter, authRouter, discordOAuthCallback, loadSession, refreshSession, requireDeveloper, requireLogin } from './web/auth.js'
 import developerRouter from './api/developer.js'
+import opsRouter from './api/ops.js'
+import { describeError, recordOpsEvent } from './core/opsEvents.js'
 import adminRouter from './api/admin.js'
 import { profilePages } from './web/profilePages.js'
 import { changelogPages } from './web/changelogPages.js'
@@ -58,10 +60,18 @@ app.use('/api/casino', express.json(), (request, response, next) => {
     next()
 }, casinoRouter)
 app.use('/api/developer', requireDeveloper, express.json({ limit: '22mb' }), developerRouter)
+app.use('/api/ops', requireDeveloper, express.json(), opsRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/profile-card-art', profileCardArtRouter)
 app.use('/auth', authRouter)
 
+app.get('/ops', async (request, response, next) => {
+    if (await loadSession(request.headers.cookie)) { next(); return }
+    response.setHeader('Cache-Control', 'no-store')
+    response.redirect('/auth/discord?next=/ops')
+}, requireDeveloper, async (_request, response) => {
+    await website.sendPage(response, join(projectRoot, 'private', 'ops.html'))
+})
 app.get(['/developer', '/developer.html'], requireDeveloper, async (_request, response) => {
     await website.sendPage(response, join(projectRoot, 'private', 'developer.html'))
 })
@@ -190,6 +200,9 @@ const apiErrorHandler: ErrorRequestHandler = (error: unknown, request, response,
         && typeof error.status === 'number' && error.status >= 400 && error.status < 600
         ? error.status
         : 500
+    if (status >= 500) {
+        void recordOpsEvent({ source: 'api', kind: 'api_error', level: 'error', title: `${request.method} ${request.path.replace(/\/[^/]*\d[^/]*/g, '/:id')} failed`, body: describeError(error) })
+    }
     response.status(status).json({ error: status >= 500 ? 'Internal server error' : 'Bad request' })
 }
 app.use(apiErrorHandler)
