@@ -26,8 +26,11 @@ async function thankVoter(vote: VoteEvent, reward: VoteReward, clientId: string)
     }
     const crates = reward.crateCount === 1 ? "a Vote Crate" : `${reward.crateCount} Vote Crates`;
     const percent = Math.round((reward.multiplier - 1) * 100);
+    const boost = reward.durationMinutes > 0
+        ? ` and **+${percent}% XP** from rewarded chat messages, scavenging, and XP items, plus **+${percent}% cash** from rewarded chat messages for **${reward.durationMinutes} minutes**`
+        : "";
     await discord.post(Routes.channelMessages(channel.id), { body: {
-        content: `Thanks for voting on Top.gg! You earned **${crates}** and **+${percent}% XP** from rewarded chat messages, scavenging, and XP items, plus **+${percent}% cash** from rewarded chat messages for **${reward.durationMinutes} minutes**.\n`
+        content: `Thanks for voting on Top.gg! You earned **${crates}**${boost}.\n`
             + `Use \`/lootbox open\` to open ${reward.crateCount === 1 ? "it" : "them"}. Vote again tomorrow for more rewards: <https://top.gg/bot/${clientId}/vote>`,
         nonce: vote.id,
         enforce_nonce: true,

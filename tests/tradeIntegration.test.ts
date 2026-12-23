@@ -22,6 +22,25 @@ describe.skipIf(!databaseUrl)("trade escrow on PostgreSQL", () => {
     });
     afterAll(async () => { if (db) await db.disconnect(); });
 
+    test("refuses to trade the last copy of an equipped tool but allows spare copies", async () => {
+        const [owner, other] = [`trade-${randomUUID()}-tool`, `trade-${randomUUID()}-peer`];
+        for (const id of [owner, other]) await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$2::jsonb)", [id, JSON.stringify({ name: id, balance: 0 })]);
+        await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,'iron_pick',2)", [owner]);
+        await db.pool.query("INSERT INTO player_scavenge_state (player_id,equipped_tools) VALUES ($1,ARRAY['iron_pick'])", [owner]);
+        const id = await trades.createTrade(owner, other);
+        await trades.acceptTrade(other, id);
+        const revision = async () => (await trades.getTrade(owner, id)).revision;
+        await expect(trades.addTradeAsset(owner, id, await revision(), { kind: "item", key: "iron_pick", quantity: 2 }))
+            .rejects.toThrow("Unequip this tool before trading your last copy");
+        await trades.addTradeAsset(owner, id, await revision(), { kind: "item", key: "iron_pick", quantity: 1 });
+        await expect(trades.addTradeAsset(owner, id, await revision(), { kind: "item", key: "iron_pick", quantity: 1 }))
+            .rejects.toThrow("Unequip this tool");
+        expect((await db.pool.query("SELECT quantity FROM player_items WHERE player_id=$1 AND item_key='iron_pick'", [owner])).rows[0].quantity).toBe(1);
+        expect((await db.pool.query("SELECT equipped_tools FROM player_scavenge_state WHERE player_id=$1", [owner])).rows[0].equipped_tools).toEqual(["iron_pick"]);
+        await trades.cancelTrade(owner, id);
+        expect((await db.pool.query("SELECT quantity FROM player_items WHERE player_id=$1 AND item_key='iron_pick'", [owner])).rows[0].quantity).toBe(2);
+    });
+
     test("returning a previously seen companion from cancelled escrow does not mark it new again", async () => {
         const { obtainCompanion } = await import("../src/game/companions/companionStorage.js");
         await obtainCompanion(ids[2], "coinling");

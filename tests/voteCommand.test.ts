@@ -34,7 +34,7 @@ describe("vote command", () => {
 
     test("an expired streak is shown as zero", async () => {
         vi.mocked(getVoteStatus).mockResolvedValue({
-            total_votes: 10, streak: 3, last_vote_at: new Date(Date.now() - 25 * 60 * 60 * 1000),
+            total_votes: 10, streak: 3, last_vote_at: new Date(Date.now() - 37 * 60 * 60 * 1000),
             boost_multiplier: 1.05, boost_expires_at: null, boost_active: null,
         });
         expect(await run()).toContain("**Current vote streak:** 0");

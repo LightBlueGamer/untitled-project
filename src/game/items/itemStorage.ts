@@ -805,7 +805,7 @@ export async function consumePlayerItem(
                multiplier = CASE WHEN player_item_bonuses.expires_at > now()
                    THEN CASE WHEN EXCLUDED.bonus_type = 'extraFindChance'
                        THEN player_item_bonuses.multiplier + EXCLUDED.multiplier
-                       ELSE player_item_bonuses.multiplier * EXCLUDED.multiplier END
+                       ELSE player_item_bonuses.multiplier + EXCLUDED.multiplier - 1 END
                    ELSE EXCLUDED.multiplier END,
                expires_at = GREATEST(player_item_bonuses.expires_at, now()) + ($4 * interval '1 minute')`,
             [playerId, bonus.type, bonus.multiplier, bonus.durationMinutes],

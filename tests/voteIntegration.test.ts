@@ -65,7 +65,7 @@ integration("vote rewards with PostgreSQL", () => {
         expect((await mocks.pool!.query("SELECT quantity FROM player_items WHERE player_id = '123' AND item_key = 'wild_berries'")).rows[0].quantity).toBe(1);
         expect((await mocks.pool!.query("SELECT count(*)::int AS count FROM player_lootboxes")).rows[0].count).toBe(0);
 
-        await recordVote({ ...first, id: "11", createdAt: new Date(now + 24 * 60 * 60 * 1000) });
+        await recordVote({ ...first, id: "11", createdAt: new Date(now + 36 * 60 * 60 * 1000) });
         expect(await getVoteStatus("123")).toMatchObject({ total_votes: 11, streak: 1, boost_multiplier: 1.01 });
         await mocks.pool!.query("UPDATE player_votes SET boost_expires_at = now() WHERE player_id = $1", ["123"]);
         expect(await getVoteStatus("123")).toMatchObject({ boost_active: false });

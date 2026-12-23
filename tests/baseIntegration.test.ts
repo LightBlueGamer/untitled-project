@@ -40,6 +40,16 @@ describe.skipIf(!databaseUrl)("starter base on PostgreSQL", () => {
         await base.transferBase(user, { direction: "deposit", kind: "item", key: "wild_berries", quantity: 49 });
         expect((await getItemCirculation()).get("wild_berries")).toBe(before);
         expect((await db.pool.query("SELECT equipped_tools FROM player_scavenge_state WHERE player_id=$1", [user])).rows[0].equipped_tools).toEqual([]);
+        await base.transferBase(user, { direction: "withdraw", kind: "item", key: "field_satchel", quantity: 1 });
+        await db.pool.query("UPDATE player_items SET quantity=2 WHERE player_id=$1 AND item_key='field_satchel'", [user]);
+        await db.pool.query("UPDATE player_scavenge_state SET equipped_tools=ARRAY['field_satchel'] WHERE player_id=$1", [user]);
+        await db.pool.query("DELETE FROM base_items WHERE player_id=$1 AND item_key='wild_berries'", [user]);
+        await base.transferBase(user, { direction: "deposit", kind: "item", key: "field_satchel", quantity: 1 });
+        expect((await db.pool.query("SELECT equipped_tools FROM player_scavenge_state WHERE player_id=$1", [user])).rows[0].equipped_tools).toEqual(["field_satchel"]);
+        await base.transferBase(user, { direction: "deposit", kind: "item", key: "field_satchel", quantity: 1 });
+        expect((await db.pool.query("SELECT equipped_tools FROM player_scavenge_state WHERE player_id=$1", [user])).rows[0].equipped_tools).toEqual([]);
+        await db.pool.query("UPDATE base_items SET quantity=1 WHERE player_id=$1 AND item_key='field_satchel'", [user]);
+        await db.pool.query("INSERT INTO base_items (player_id,item_key,quantity) VALUES ($1,'wild_berries',49)", [user]);
         await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,'wild_berries',1)", [user]);
         await expect(base.transferBase(user, { direction: "deposit", kind: "item", key: "wild_berries", quantity: 1 })).rejects.toThrow("base item space");
         await expect(base.transferBase(user, { direction: "withdraw", kind: "item", key: "wild_berries", quantity: 10 })).rejects.toThrow("backpack space");

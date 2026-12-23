@@ -224,11 +224,30 @@ export async function getBotShopContributions() {
     };
 }
 
+async function snapshot<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await getPool().connect();
+    try {
+        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        const result = await operation(client);
+        await client.query("COMMIT");
+        return result;
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally { client.release(); }
+}
+
+async function shopIsCurrent(): Promise<boolean> {
+    const state = await getPool().query<{ expired: boolean }>("SELECT next_refresh_at <= clock_timestamp() AS expired FROM bot_shop_state WHERE singleton");
+    return Boolean(state.rows[0] && !state.rows[0].expired);
+}
+
 export async function getBotShop() {
-    return transaction(async client => {
-        await ensureCurrent(client);
+    if (!await shopIsCurrent()) await tickBotShop();
+    return snapshot(async client => {
         const state = (await client.query<{ generation: string; next_refresh_at: Date }>(
             "SELECT generation::text,next_refresh_at FROM bot_shop_state WHERE singleton")).rows[0];
+        if (!state) throw new Error("Bot shop state is missing");
         const stock = await client.query<{ item_key: string; quantity: number; price: string; price_base: string | null }>(
             "SELECT item_key,quantity,price::text,price_base::text FROM bot_shop_stock ORDER BY item_key");
         const resale = await client.query<{ item_key: string; quantity: string }>(

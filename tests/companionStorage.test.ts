@@ -423,7 +423,7 @@ integration("companion storage with PostgreSQL", () => {
         const second = await useLootboxBoost(id, boosts.rows[1].id);
         expect(second?.multiplier).toBeCloseTo(1.24);
         const active = (await getPlayerItemBonuses(id)).find(bonus => bonus.type === "lootboxFind");
-        expect(active?.multiplier).toBeCloseTo(1.24 ** 2);
+        expect(active?.multiplier).toBeCloseTo(1.24 + 1.24 - 1);
     });
 
     test("XP consumables calculate from locked current progress, award level-ups, and cannot be double-used", async () => {

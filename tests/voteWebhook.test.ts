@@ -70,6 +70,16 @@ describe("Top.gg webhook", () => {
         } });
     });
 
+    test("thanks a late vote for its crates without promising a boost", async () => {
+        storage.recordVote.mockResolvedValue({ crateCount: 1, multiplier: 1.04, durationMinutes: 0 });
+        expect((await send(event)).status).toBe(204);
+        expect(post).toHaveBeenNthCalledWith(2, "/channels/987/messages", { body: {
+            content: "Thanks for voting on Top.gg! You earned **a Vote Crate**.\n"
+                + "Use `/lootbox open` to open it. Vote again tomorrow for more rewards: <https://top.gg/bot/456/vote>",
+            nonce: "123", enforce_nonce: true,
+        } });
+    });
+
     test("acknowledges duplicate votes without sending another DM", async () => {
         storage.recordVote.mockResolvedValue("duplicate");
         expect((await send(event)).status).toBe(204);

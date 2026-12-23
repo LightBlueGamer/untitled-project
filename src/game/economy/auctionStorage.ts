@@ -156,6 +156,14 @@ async function processDue(client: PoolClient): Promise<void> {
     }
 }
 
+export async function toolEquipped(client: PoolClient, player: string, key: string): Promise<boolean> {
+    if (!(items[key] instanceof Tool)) return false;
+    const state = await client.query<{ equipped_tools: string[] }>(
+        "SELECT equipped_tools FROM player_scavenge_state WHERE player_id = $1 FOR UPDATE", [player],
+    );
+    return state.rows[0]?.equipped_tools.includes(key) ?? false;
+}
+
 export async function tickAuctions(): Promise<void> { await transaction(async () => {}); }
 
 async function lockAuction(client: PoolClient, id: string): Promise<Auction> {
@@ -201,13 +209,8 @@ export async function createAuction(seller: string, input: { kind: AssetKind; ke
             const column = isItem ? "item_key" : "companion_key";
             const owned = await client.query<{ quantity: number }>(`SELECT quantity FROM ${table} WHERE player_id = $1 AND ${column} = $2 FOR UPDATE`, [seller, input.key]);
             if (!owned.rows[0] || owned.rows[0].quantity < input.quantity) throw new AuctionError("Not enough assets owned.", 409);
-            if (isItem && items[input.key] instanceof Tool) {
-                const state = await client.query<{ equipped_tools: string[] }>(
-                    "SELECT equipped_tools FROM player_scavenge_state WHERE player_id = $1 FOR UPDATE", [seller],
-                );
-                if (state.rows[0]?.equipped_tools.includes(input.key))
-                    throw new AuctionError("Unequip this tool before listing it.", 409);
-            }
+            if (isItem && owned.rows[0].quantity === input.quantity && await toolEquipped(client, seller, input.key))
+                throw new AuctionError("Unequip this tool before listing your last copy.", 409);
             if (!isItem && !await canRemoveCompanionCopies(client, seller, input.key, owned.rows[0].quantity - input.quantity)) {
                 throw new AuctionError("Remove this companion from your team before listing it.", 409);
             }
@@ -341,28 +344,26 @@ export async function claimAuction(id: string, user: string) {
 }
 
 export async function listAuctions(page = 0) {
-    return transaction(async client => {
-        return (await client.query(`SELECT a.id::text, a.seller_id, COALESCE(p.data->>'name',a.seller_id) AS seller_name,
+    return (await getPool().query(`SELECT a.id::text, a.seller_id, COALESCE(p.data->>'name',a.seller_id) AS seller_name,
             a.asset, a.title, a.description, a.starting_price::text, a.high_bid::text, a.high_bidder,
             a.ends_at, a.status, a.promotion_ends_at, a.promotion_price::text
-            FROM auctions a JOIN players p ON p.id=a.seller_id WHERE a.status='active'
+            FROM auctions a JOIN players p ON p.id=a.seller_id WHERE a.status='active' AND a.ends_at > clock_timestamp()
             ORDER BY CASE WHEN a.promotion_ends_at > clock_timestamp() THEN 0 ELSE 1 END,
             CASE WHEN a.promotion_ends_at > clock_timestamp() THEN a.promotion_price END DESC NULLS LAST, a.created_at DESC, a.id DESC
             LIMIT 51 OFFSET $1`, [page * 50])).rows;
-    });
 }
 
 export async function auctionDetail(id: string) {
-    return transaction(async client => {
-        const result = await client.query(`SELECT a.id::text,a.seller_id,COALESCE(p.data->>'name',a.seller_id) AS seller_name,
-            a.asset,a.title,a.description,a.starting_price::text,a.high_bid::text,a.high_bidder,a.ends_at,a.status,
+    const db = getPool();
+    const result = await db.query(`SELECT a.id::text,a.seller_id,COALESCE(p.data->>'name',a.seller_id) AS seller_name,
+            a.asset,a.title,a.description,a.starting_price::text,a.high_bid::text,a.high_bidder,a.ends_at,
+            CASE WHEN a.status='active' AND a.ends_at<=clock_timestamp() THEN 'ended' ELSE a.status END AS status,
             a.daily_fee::text,a.next_fee_at,a.promotion_ends_at,a.promotion_price::text
             FROM auctions a JOIN players p ON p.id=a.seller_id WHERE a.id::text=$1`, [id]);
-        if (!result.rows[0]) throw new AuctionError("Auction not found.", 404);
-        const bids = await client.query(`SELECT b.bidder_id,COALESCE(p.data->>'name',b.bidder_id) AS bidder_name,b.amount::text,b.created_at
+    if (!result.rows[0]) throw new AuctionError("Auction not found.", 404);
+    const bids = await db.query(`SELECT b.bidder_id,COALESCE(p.data->>'name',b.bidder_id) AS bidder_name,b.amount::text,b.created_at
             FROM auction_bids b JOIN players p ON p.id=b.bidder_id WHERE b.auction_id::text=$1 ORDER BY b.id DESC LIMIT 200`, [id]);
-        return { ...result.rows[0], bids: bids.rows };
-    });
+    return { ...result.rows[0], bids: bids.rows };
 }
 
 export async function auctionAccount(user: string) {

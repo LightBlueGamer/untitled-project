@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, describe, expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
+import { ADVISORY_LOCKS } from "../src/core/advisoryLocks.js";
 
 const databaseUrl = process.env.AUCTION_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
@@ -188,11 +189,41 @@ describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
         await db.pool.query("UPDATE player_scavenge_state SET equipped_tools='{}' WHERE player_id=$1", [ids[0]]);
         const tool = await auctions.createAuction(ids[0], toolInput);
         await auctions.endAuction(tool.id, ids[0]);
+        await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,'iron_pick',2) ON CONFLICT (player_id,item_key) DO UPDATE SET quantity=2", [ids[0]]);
+        await db.pool.query("UPDATE player_scavenge_state SET equipped_tools=ARRAY['iron_pick'] WHERE player_id=$1", [ids[0]]);
+        const spare = await auctions.createAuction(ids[0], toolInput);
+        expect((await db.pool.query("SELECT quantity FROM player_items WHERE player_id=$1 AND item_key='iron_pick'", [ids[0]])).rows[0].quantity).toBe(1);
+        await expect(auctions.createAuction(ids[0], toolInput)).rejects.toThrow("Unequip this tool before listing your last copy");
+        await auctions.endAuction(spare.id, ids[0]);
+        await db.pool.query("UPDATE player_scavenge_state SET equipped_tools='{}' WHERE player_id=$1", [ids[0]]);
         const box = await db.pool.query("INSERT INTO player_lootboxes (player_id,rarity,pending_reward) VALUES ($1,'rare','{}'::jsonb) RETURNING id::text", [ids[0]]);
         const balance = (await Player.findById(ids[0]))!.balance;
         await expect(auctions.createAuction(ids[0], { kind: "lootbox", key: box.rows[0].id, quantity: 1, title: "Box", description: "", price: 100, hours: 2 })).rejects.toThrow("pending reward");
         expect((await Player.findById(ids[0]))!.balance).toBe(balance);
         expect((await db.pool.query("SELECT id FROM player_lootboxes WHERE id=$1", [box.rows[0].id])).rowCount).toBe(1);
+    });
+
+    test("public reads do not wait for the auction lock and hide listings past their end", async () => {
+        const listing = await auctions.createAuction(ids[0], { kind: "item", key: "wild_berries", quantity: 1, title: "Lock-free read", description: "", price: 100, hours: 2 });
+        const holder = await db.pool.connect();
+        try {
+            await holder.query("BEGIN");
+            await holder.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.auctions]);
+            const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("read waited for the auction lock")), 3000));
+            const [list, detail] = await Promise.race([Promise.all([auctions.listAuctions(0), auctions.auctionDetail(listing.id)]), timeout]) as
+                [Awaited<ReturnType<typeof auctions.listAuctions>>, Awaited<ReturnType<typeof auctions.auctionDetail>>];
+            expect(list.some(entry => entry.id === listing.id)).toBe(true);
+            expect(detail.status).toBe("active");
+            await holder.query("UPDATE auctions SET ends_at=clock_timestamp()-interval '1 second' WHERE id=$1", [listing.id]);
+            await holder.query("COMMIT");
+        } finally {
+            holder.release();
+        }
+        expect((await auctions.listAuctions(0)).some(entry => entry.id === listing.id)).toBe(false);
+        expect((await auctions.auctionDetail(listing.id)).status).toBe("ended");
+        expect((await db.pool.query("SELECT status FROM auctions WHERE id=$1", [listing.id])).rows[0].status).toBe("active");
+        await auctions.tickAuctions();
+        expect((await db.pool.query("SELECT status FROM auctions WHERE id=$1", [listing.id])).rows[0].status).toBe("ended");
     });
 
     test("makes listings beyond the first page accessible", async () => {

@@ -77,7 +77,17 @@ export async function recordVote(vote: VoteEvent): Promise<VoteReward | "duplica
         );
         const previous = state.rows[0];
         const elapsed = previous.last_vote_at ? vote.createdAt.getTime() - previous.last_vote_at.getTime() : null;
-        if (elapsed !== null && elapsed < 0) throw new Error("Vote arrived out of chronological order");
+        if (elapsed !== null && elapsed < 0) {
+            const total = previous.total_votes + 1;
+            const crateCount = voteMilestones.some(value => value === total) ? 2 : 1;
+            await client.query("UPDATE player_votes SET total_votes = $2 WHERE player_id = $1", [vote.playerId, total]);
+            await client.query(
+                "INSERT INTO player_vote_crates (player_id, streak) SELECT $1, $2 FROM generate_series(1, $3)",
+                [vote.playerId, Math.max(1, previous.streak), crateCount],
+            );
+            await client.query("COMMIT");
+            return { crateCount, multiplier: previous.boost_multiplier, durationMinutes: 0 };
+        }
         const streak = elapsed !== null && elapsed < voteStreakWindowMs ? previous.streak + 1 : 1;
         const total = previous.total_votes + 1;
         const milestone = voteMilestones.some(value => value === total);
