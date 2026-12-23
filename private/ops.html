@@ -8,6 +8,8 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
     <link rel="manifest" href="/ops.webmanifest">
     <link rel="stylesheet" href="/styles/ops.css">
+    <link rel="stylesheet" href="/styles/uptime.css">
+    <script defer src="/scripts/uptime.js"></script>
     <script defer src="/scripts/ops.js"></script>
   </head>
   <body>
@@ -18,6 +20,14 @@
       </div>
       <button id="opsRefresh" type="button" aria-label="Refresh">Refresh</button>
     </header>
+    <nav class="ops-tabs">
+      <button type="button" data-tab="feed" class="active">Feed</button>
+      <button type="button" data-tab="uptime">Uptime</button>
+    </nav>
+    <div id="opsUptimeView" class="hidden">
+      <div id="opsUptime"><p>Loading uptime...</p></div>
+    </div>
+    <div id="opsFeedView">
     <section class="ops-alerts">
       <p id="opsPushStatus">Checking notifications...</p>
       <div class="ops-actions">
@@ -33,5 +43,6 @@
     <p id="opsError" class="ops-error hidden"></p>
     <ol id="opsEvents" class="ops-events"></ol>
     <button id="opsMore" class="ops-more hidden" type="button">Load older</button>
+    </div>
   </body>
 </html>

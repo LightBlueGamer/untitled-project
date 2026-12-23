@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { pushConfiguration, validPushSubscription } from "../game/players/notifications.js";
+import { statusReport } from "../core/statusMonitor.js";
 import { deleteOpsSubscription, listOpsEvents, opsSubscriptionEndpoints, recordOpsEvent, saveOpsSubscription } from "../core/opsEvents.js";
 
 const router = Router();
@@ -7,6 +8,10 @@ const router = Router();
 router.get("/events", async (request, response) => {
     const before = typeof request.query.before === "string" && /^\d{1,18}$/.test(request.query.before) ? request.query.before : null;
     response.json(await listOpsEvents(before, request.query.level === "error"));
+});
+
+router.get("/status", async (_request, response) => {
+    response.json(await statusReport(true));
 });
 
 router.get("/push", async (_request, response) => {

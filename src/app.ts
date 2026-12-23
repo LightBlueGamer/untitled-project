@@ -7,6 +7,7 @@ import casinoRouter from './api/casino.js'
 import { authApiRouter, authRouter, discordOAuthCallback, loadSession, refreshSession, requireDeveloper, requireLogin } from './web/auth.js'
 import developerRouter from './api/developer.js'
 import opsRouter from './api/ops.js'
+import statusRouter from './api/status.js'
 import { describeError, recordOpsEvent } from './core/opsEvents.js'
 import adminRouter from './api/admin.js'
 import { profilePages } from './web/profilePages.js'
@@ -46,6 +47,7 @@ app.get('/api/site-version', async (_request, response) => {
 })
 app.use(changelogPages(projectRoot, website.sendPage))
 app.use('/api/topgg/vote', votesRouter)
+app.use('/api/status', statusRouter)
 app.use('/api', apiRouter)
 app.use('/api/auth', authApiRouter)
 app.use('/api/casino', express.json(), (request, response, next) => {
@@ -142,6 +144,7 @@ registerPages([
     { paths: ['/skills'], file: 'skills.html', guard: skillsGuard, legacy: '/skills' },
     { paths: ['/compendium', '/companions'], file: 'companions.html', legacy: '/companions' },
     { paths: ['/credits'], file: 'credits.html', legacy: '/credits' },
+    { paths: ['/status'], file: 'status.html', legacy: '/status' },
     { paths: ['/items'], file: 'items.html', legacy: '/items' },
     { paths: ['/item'], file: 'item.html', legacy: '/item' },
     { paths: ['/companion'], file: 'companion.html', legacy: '/companion' },

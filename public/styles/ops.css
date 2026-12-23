@@ -45,6 +45,11 @@ button:disabled { opacity: .6; }
 .ops-alerts p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
 .ops-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.ops-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 16px 0; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.ops-tabs button { border: 0; background: transparent; }
+.ops-tabs button.active { background: var(--gold); color: #1b1725; font-weight: 600; }
+.ops-alerts:first-child { margin-top: 0; }
+
 .ops-filter { display: flex; gap: 8px; margin-bottom: 12px; }
 .ops-filter button.active { border-color: var(--gold); color: var(--gold); }
 

@@ -10,6 +10,11 @@ const filterButtons = [...document.querySelectorAll('.ops-filter button')];
 const goodKinds = new Set(['backup_ok', 'upload_ok', 'api_start', 'bot_start']);
 const notableKinds = new Set(['vote', 'guild_join', 'test']);
 let level = '';
+let tab = 'feed';
+const feedView = document.querySelector('#opsFeedView');
+const uptimeView = document.querySelector('#opsUptimeView');
+const uptimeContainer = document.querySelector('#opsUptime');
+const tabButtons = [...document.querySelectorAll('.ops-tabs button')];
 let oldest = null;
 let loading = false;
 
@@ -78,6 +83,19 @@ function renderSummary(data) {
     parts.push('no backups recorded yet');
   }
   summary.textContent = parts.join(' · ');
+}
+
+async function loadUptime() {
+  try {
+    window.renderUptime(uptimeContainer, await request('/status'));
+  } catch (error) {
+    uptimeContainer.replaceChildren(Object.assign(document.createElement('p'), { className: 'ops-error', textContent: `Could not load uptime. ${error.message}` }));
+  }
+}
+
+function refresh() {
+  if (tab === 'uptime') void loadUptime();
+  else void load(true);
 }
 
 async function load(reset) {
@@ -199,7 +217,16 @@ testButton.addEventListener('click', async () => {
   }
 });
 more.addEventListener('click', () => { void load(false); });
-document.querySelector('#opsRefresh').addEventListener('click', () => { void load(true); });
+document.querySelector('#opsRefresh').addEventListener('click', refresh);
+for (const button of tabButtons) {
+  button.addEventListener('click', () => {
+    tab = button.dataset.tab;
+    for (const other of tabButtons) other.classList.toggle('active', other === button);
+    feedView.classList.toggle('hidden', tab !== 'feed');
+    uptimeView.classList.toggle('hidden', tab !== 'uptime');
+    refresh();
+  });
+}
 for (const button of filterButtons) {
   button.addEventListener('click', () => {
     level = button.dataset.level;
@@ -209,13 +236,13 @@ for (const button of filterButtons) {
   });
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void load(true);
+  if (document.visibilityState === 'visible') refresh();
 });
 navigator.serviceWorker?.addEventListener('message', event => {
   if (event.data === 'ops-refresh') void load(true);
 });
 setInterval(() => {
-  if (document.visibilityState === 'visible') void load(true);
+  if (document.visibilityState === 'visible') refresh();
 }, 30_000);
 
 void load(true);

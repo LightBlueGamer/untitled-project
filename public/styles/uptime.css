@@ -1,0 +1,93 @@
+.uptime-banner {
+    padding: 14px 16px;
+    border-radius: 10px;
+    font-weight: 600;
+    color: #fff;
+    background: #3ba55d;
+    margin-bottom: 16px;
+}
+
+.uptime-banner.down { background: #d9534f; }
+
+.uptime-list {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    overflow: hidden;
+}
+
+.uptime-component { padding: 16px; }
+.uptime-component + .uptime-component { border-top: 1px solid var(--line); }
+
+.uptime-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.uptime-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+
+.uptime-help {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--muted);
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 16px;
+    cursor: help;
+}
+
+.uptime-status { font-size: 14px; }
+.uptime-status.operational { color: #3ba55d; }
+.uptime-status.down { color: #e5534b; }
+.uptime-status.unknown { color: var(--muted); }
+
+.uptime-bars {
+    display: grid;
+    grid-template-columns: repeat(90, 1fr);
+    gap: 2px;
+    height: 34px;
+}
+
+.uptime-bar {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: #8a8494;
+    opacity: .45;
+    cursor: pointer;
+}
+
+.uptime-bar.up { background: #3ba55d; opacity: 1; }
+.uptime-bar.minor { background: #e7a73c; opacity: 1; }
+.uptime-bar.down { background: #e5534b; opacity: 1; }
+.uptime-bar:hover, .uptime-bar:focus-visible, .uptime-bar.selected { filter: brightness(1.25); outline: none; }
+
+.uptime-axis {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.uptime-line { flex: 1; height: 1px; background: var(--line); }
+.uptime-narrow { display: none; }
+.uptime-detail { min-height: 1.4em; margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.uptime-updated { color: var(--muted); font-size: 12px; margin-top: 10px; }
+
+@media (max-width: 640px) {
+    .uptime-bars { grid-template-columns: repeat(30, 1fr); gap: 2px; }
+    .uptime-bar:nth-child(-n + 60) { display: none; }
+    .uptime-wide { display: none; }
+    .uptime-narrow { display: inline; }
+    .uptime-axis { gap: 6px; font-size: 12px; }
+}
