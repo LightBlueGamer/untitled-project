@@ -14,7 +14,7 @@ vi.mock("../src/web/auth.js", () => ({ loadSession: vi.fn() }));
 vi.mock("../src/api/lobbies.js", () => ({ default: vi.fn() }));
 
 import { debugLog, getDebugLogs, isDebugEnabled, setDebugSetting } from "../src/web/debugSettings.js";
-import { recordBets } from "../src/api/casino.js";
+import { recordBets } from "../src/api/casino/shared.js";
 
 beforeEach(() => {
     mocks.query.mockReset();

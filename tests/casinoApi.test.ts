@@ -30,7 +30,9 @@ vi.mock("../src/game/players/betaTesters.js", () => ({
 }));
 vi.mock("node:crypto", () => ({ randomInt: vi.fn(() => 0) }));
 
-import casinoRouter, { applyHousePayoutBonus, plinkoMultipliers } from "../src/api/casino.js";
+import casinoRouter from "../src/api/casino.js";
+import { applyHousePayoutBonus } from "../src/api/casino/shared.js";
+import { plinkoMultipliers } from "../src/api/casino/plinko.js";
 
 let server: Server;
 let baseUrl: string;
