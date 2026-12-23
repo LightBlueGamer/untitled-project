@@ -121,7 +121,7 @@ async function writeDraftFiles(files: { path: string; content: string }[]) {
     } catch (error) {
         await Promise.all(created.map(file => unlink(file.path)));
         if (error instanceof Error && "code" in error && error.code === "EEXIST") {
-            throw new Error(`Draft already exists: ${"path" in error ? error.path : "output file"}. Keep your edits or choose a different --output path.`);
+            throw new Error(`Draft already exists: ${"path" in error ? error.path : "output file"}. Keep your edits or choose a different --output path.`, { cause: error });
         }
         throw error;
     }
@@ -175,7 +175,7 @@ export async function publishLatestAnnouncement(
         json = await readFile(path, "utf8");
     } catch (error) {
         if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-            throw new Error(`No draft for release ${version} at ${path}. Run npm run announcement and review the JSON first.`);
+            throw new Error(`No draft for release ${version} at ${path}. Run npm run announcement and review the JSON first.`, { cause: error });
         }
         throw error;
     }

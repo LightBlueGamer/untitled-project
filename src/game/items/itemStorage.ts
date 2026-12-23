@@ -315,9 +315,9 @@ export async function getItemCirculation(client: Pick<PoolClient, "query"> = get
 }
 
 export async function getPlayerScavengeState(playerId: string, toolSlots?: number): Promise<ScavengeState> {
-    let equippedTools: string[] = [];
-    let nextScavengeAt: Date | null = null;
-    let backpackKey = "small_pouch";
+    let equippedTools: string[];
+    let nextScavengeAt: Date | null;
+    let backpackKey: string;
     if (toolSlots === undefined) {
         const result = await getPool().query<{ equipped_tools: string[]; next_scavenge_at: Date | null; backpack_key: string }>(
             "SELECT equipped_tools, next_scavenge_at, backpack_key FROM player_scavenge_state WHERE player_id = $1",

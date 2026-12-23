@@ -101,7 +101,7 @@ router.get("/", async (_request, response) => {
                         await client.query("ROLLBACK");
                     } catch (rollbackError) {
                         discardClient = true;
-                        throw new AggregateError([error, rollbackError], "Home statistics query and rollback failed");
+                        throw new AggregateError([error, rollbackError], "Home statistics query and rollback failed", { cause: rollbackError });
                     }
                     throw error;
                 } finally {

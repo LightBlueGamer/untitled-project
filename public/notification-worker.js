@@ -1,5 +1,5 @@
 self.addEventListener('push', event => {
-  let payload = {};
+  let payload;
   try {
     payload = JSON.parse(event.data.text());
   } catch {
