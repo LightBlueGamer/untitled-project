@@ -23,8 +23,8 @@ jobs:
       # Image and video tests need the same system packages as the production image.
       - run: apk add --no-cache ffmpeg font-dejavu
       - uses: actions/checkout@v4
-      # package-lock.json is not committed, so install from package.json like the Dockerfile does.
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --audit-level=high
       - run: npm run build
       - run: npm run lint
       - run: npm test
@@ -56,5 +56,5 @@ jobs:
     steps:
       - run: apk add --no-cache ffmpeg font-dejavu
       - uses: actions/checkout@v4
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run test:integration

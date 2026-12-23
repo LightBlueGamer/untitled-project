@@ -1,8 +1,8 @@
 FROM node:27.0.0-alpha.0.1.1-alpine3.23 AS builder
 WORKDIR /app
 
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 
 RUN apk add --no-cache ffmpeg
 
@@ -16,8 +16,7 @@ WORKDIR /app
 
 RUN apk add --no-cache font-dejavu ffmpeg
 
-COPY package.json ./
-COPY --from=builder /app/package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/dist ./dist
