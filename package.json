@@ -6,6 +6,9 @@
     "private": true,
     "author": "",
     "type": "module",
+    "engines": {
+        "node": ">=24"
+    },
     "main": "dist/server.js",
     "scripts": {
         "build": "tsc",
@@ -39,7 +42,7 @@
     "devDependencies": {
         "@eslint/js": "^10.0.1",
         "@types/express": "^5.0.3",
-        "@types/node": "^26.6.12",
+        "@types/node": "^24.19.5",
         "@types/pg": "^8.23.1",
         "@types/web-push": "^3.6.4",
         "concurrently": "^10.1.0",

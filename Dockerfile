@@ -1,4 +1,4 @@
-FROM node:27.0.0-alpha.0.1.1-alpine3.23 AS builder
+FROM node:24.23.0-alpine3.23 AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -11,7 +11,7 @@ RUN npm run build \
     && node scripts/generate-companion-thumbnails.mjs \
     && node scripts/generate-companion-animations.mjs
 
-FROM node:27.0.0-alpha.0.1.1-alpine3.23
+FROM node:24.23.0-alpine3.23
 WORKDIR /app
 
 RUN apk add --no-cache font-dejavu ffmpeg
