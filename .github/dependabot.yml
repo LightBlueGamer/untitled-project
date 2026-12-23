@@ -3,34 +3,37 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 10
     groups:
+      eslint:
+        patterns: ["eslint", "@eslint/*", "typescript-eslint", "@typescript-eslint/*", "eslint-config-prettier"]
       npm-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       actions:
         patterns: ["*"]
 
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
-
   - package-ecosystem: cargo
     directory: /desktop/admin
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
-      cargo-minor-and-patch:
-        update-types: [minor, patch]
+      cargo:
+        patterns: ["*"]
 
   - package-ecosystem: gomod
     directory: /desktop/presence
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      gomod:
+        patterns: ["*"]

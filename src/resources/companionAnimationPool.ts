@@ -49,7 +49,7 @@ function pump(): void {
                 worker.unref();
                 pump();
             });
-            worker.on("error", error => retire(slot, error));
+            worker.on("error", error => retire(slot, error instanceof Error ? error : new Error(String(error))));
             worker.on("exit", code => {
                 if (workers.includes(slot)) {
                     retire(slot, new Error(`Companion animation worker exited unexpectedly (${code})`));

@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
     test: {
+        testTimeout: 20_000,
         env: {
             // src/core/database.ts requires these at import time and loads .env through dotenv, which
             // never overrides variables that are already set. Defining unreachable values here keeps

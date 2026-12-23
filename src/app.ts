@@ -185,7 +185,7 @@ const apiErrorHandler: ErrorRequestHandler = (error: unknown, request, response,
         next(error)
         return
     }
-    console.error(`Unhandled API error on ${request.method} ${request.path}:`, error)
+    console.error('Unhandled API error on %s %s:', request.method, request.path, error)
     const status = typeof error === 'object' && error !== null && 'status' in error
         && typeof error.status === 'number' && error.status >= 400 && error.status < 600
         ? error.status
