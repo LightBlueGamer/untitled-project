@@ -1,11 +1,11 @@
 module prestigious-ledger-presence
 
-go 1.24
+go 1.26.0
 
 require (
-	github.com/Microsoft/go-winio v0.6.2
+	github.com/Microsoft/go-winio v0.6.4
 	github.com/getlantern/systray v1.2.2
-	golang.org/x/sys v0.35.0
+	golang.org/x/sys v0.49.0
 )
 
 require (
