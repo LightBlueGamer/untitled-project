@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Same Node image as production (Dockerfile), so CI tests the runtime that is actually deployed.
-    container: node:27.0.0-alpha.0.1.1-alpine3.23
+    container: node:24.23.0-alpine3.23
     steps:
       # Image and video tests need the same system packages as the production image.
       - run: apk add --no-cache ffmpeg font-dejavu
@@ -33,7 +33,7 @@ jobs:
     name: Database integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    container: node:27.0.0-alpha.0.1.1-alpine3.23
+    container: node:24.23.0-alpine3.23
     # Disposable databases matching compose.test.yaml; reachable by service name from the job container.
     services:
       postgres:
