@@ -22,7 +22,7 @@ jobs:
     steps:
       # Image and video tests need the same system packages as the production image.
       - run: apk add --no-cache ffmpeg font-dejavu
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: npm ci --no-audit --no-fund
       - run: npm audit --audit-level=high
       - run: npm run build
@@ -55,6 +55,6 @@ jobs:
       TEST_DB_REDIS_URL: redis://redis:6379
     steps:
       - run: apk add --no-cache ffmpeg font-dejavu
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: npm ci --no-audit --no-fund
       - run: npm run test:integration
