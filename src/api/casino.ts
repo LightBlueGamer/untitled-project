@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { Router, type RequestHandler } from "express";
+import type { PoolClient } from "pg";
 import { isDeveloper, loadSession } from "../web/auth.js";
 import { getCache, getPool } from "../core/database.js";
 import Player from "../classes/Player.js";
@@ -218,8 +219,9 @@ export async function adjustBalance(
     userId: string,
     delta: number,
     required: number,
+    client?: PoolClient,
 ): Promise<number | null> {
-    const result = await getPool().query<{ balance: string }>(
+    const result = await (client ?? getPool()).query<{ balance: string }>(
         `UPDATE players
          SET data = jsonb_set(
              data,
@@ -233,7 +235,7 @@ export async function adjustBalance(
     if (result.rowCount === 0) {
         return null;
     }
-    await Player.invalidate(userId);
+    if (!client) await Player.invalidate(userId);
     return Number(result.rows[0].balance);
 }
 
