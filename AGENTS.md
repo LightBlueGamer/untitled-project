@@ -53,6 +53,9 @@ set `TEST_DB_ADMIN_URL` and `TEST_DB_REDIS_URL` before `npm run test:integration
 - Make small, focused changes and follow nearby code and test patterns.
 - Add or update tests for behavior changes; do not edit generated `dist/` output.
 - Do not print or commit credentials from `.env` or other secret sources.
+- Production database backups come from `scripts/backup-database.sh`, which runs
+  nightly from cron and writes to `~/backups/prestigious`, outside the repository.
+  Never commit database dumps.
 - Do not restart or recreate deployed API or bot services without explicit user
   approval. Building an image alone does not deploy it.
 - Don't add comments.
