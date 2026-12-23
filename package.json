@@ -33,7 +33,7 @@
         "markdown-it": "^15.0.3",
         "pg": "^8.23.1",
         "redis": "^6.3.0",
-        "web-push": "^3.6.7"
+        "web-push": "^4.0.0"
     },
     "devDependencies": {
         "@eslint/js": "^9.39.5",
