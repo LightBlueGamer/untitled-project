@@ -50,9 +50,9 @@ export default {
         if (!cd.has(member.id)) {
             cd.add(member.id);
             let result: MessageRewardResult;
-            let showFirstSessionFlow = false;
-            let lootbox: Rarity | null = null;
-            let dropChance = 0;
+            let showFirstSessionFlow: boolean;
+            let lootbox: Rarity | null;
+            let dropChance: number;
             const rolls = new Map<string, number>();
             const random = (key: string) => {
                 if (!rolls.has(key)) rolls.set(key, Math.random());

@@ -180,7 +180,7 @@ describe("developer poker view", () => {
         expect(actual.poker.upcomingCommunity).toEqual(prediction.slice(3));
         current = actual;
         for (let i = 0; i < 10 && current.poker.community.length < 5; i++) {
-            current = (await request(current.poker.turnId, `/${id}/action`, { action: "call" })).lobby;
+            await request(current.poker.turnId, `/${id}/action`, { action: "call" });
             current = (await request("developer", `/${id}`)).lobby;
             expect(current.poker.community).toEqual(prediction.slice(0, current.poker.community.length));
             expect(current.poker.upcomingCommunity).toEqual(prediction.slice(current.poker.community.length));

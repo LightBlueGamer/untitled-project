@@ -19,7 +19,7 @@ async function guildManagementRequest(path, body) {
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
     console.error('Server management returned invalid JSON:', error);
-    throw new Error(`Server management returned an invalid response (HTTP ${response.status}). Check that the API is up to date.`);
+    throw new Error(`Server management returned an invalid response (HTTP ${response.status}). Check that the API is up to date.`, { cause: error });
   }
   if (!response.ok) {
     if (data.reconnect && guildManagementEnabled && version === guildManagementVersion) document.querySelector('#adminReconnect').classList.remove('hidden');
