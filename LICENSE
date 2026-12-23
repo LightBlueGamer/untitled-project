@@ -1,0 +1,78 @@
+Prestigious Source-Available License
+
+Copyright (c) 2026 LightBlueGamer. All rights reserved.
+
+This repository, including its source code, documentation, artwork, images,
+audio and other assets (together, the "Software"), is made publicly available
+so that people can read it and learn from it. Making it visible does not make
+it open source, and it is not licensed for reuse.
+
+1. What you may do
+
+   a. View and read the Software, including through GitHub's website.
+
+   b. Fork the repository on GitHub, as GitHub's Terms of Service allow, and
+      clone it, only in order to view it or to prepare a contribution that you
+      submit back to this repository.
+
+   c. Run the Software on your own computer, without making it available to
+      anyone else, only to evaluate it, test it, or prepare such a
+      contribution.
+
+2. What you may not do without prior written permission
+
+   Unless the copyright holder gives you written permission first, you may not:
+
+   a. copy, reproduce or redistribute the Software or any substantial part of
+      it, whether modified or not;
+
+   b. modify the Software or create derivative works from it, except as
+      allowed in section 1(b) and 1(c);
+
+   c. deploy, host or operate the Software, or any part of it, as a service,
+      website, Discord bot or application that other people can use, whether
+      for free or for money;
+
+   d. use any part of the Software, including its code, game design, data,
+      artwork, images or audio, in another project;
+
+   e. sell, sublicense, rent or otherwise commercially exploit the Software;
+
+   f. remove or alter this license or any copyright notice.
+
+3. Asking for permission
+
+   To ask for permission for any use not allowed above, contact the copyright
+   holder through the repository on GitHub
+   (https://github.com/LightBlueGamer/untitled-project). Permission is only
+   valid if it is given in writing, and only for the use it describes.
+
+4. Contributions
+
+   If you submit a contribution (for example a pull request, patch or issue
+   containing code), you confirm that you have the right to submit it, and you
+   grant the copyright holder a perpetual, worldwide, irrevocable, royalty-free
+   license to use, modify, relicense and distribute that contribution as part
+   of the Software or otherwise. Submitting a contribution does not give you
+   any further rights to the Software.
+
+5. Third-party components
+
+   Third-party packages that the Software depends on are not part of the
+   Software. They remain under their own licenses.
+
+6. Termination
+
+   Any use that breaks these terms automatically ends the permissions in
+   section 1. If that happens, you must stop using the Software and delete
+   any copies you made.
+
+7. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+   WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+   OR IN CONNECTION WITH THE SOFTWARE OR THE USE OF OR OTHER DEALINGS IN THE
+   SOFTWARE.
