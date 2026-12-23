@@ -14,7 +14,7 @@ image = { version = "0.25", default-features = false, features = ["ico"] }
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = "0.21"
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 winresource = "0.1"
