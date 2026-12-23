@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { Router } from "express";
+import type { PoolClient } from "pg";
 import { getPool } from "../core/database.js";
 import Player from "../classes/Player.js";
 import { adjustBalance, applyHousePayoutBonus, recordBets } from "./casino.js";
@@ -169,14 +170,54 @@ function addBot(lobby: Lobby, style: PokerBotStyle, temperament: number, playerN
     lobby.members.push(bot);
 }
 
-function money(task: Promise<unknown>): void {
-    task.catch((error) => console.error("Lobby payout failed:", error));
+function background(task: Promise<unknown>): void {
+    task.catch((error) => console.error("Recording lobby bets failed:", error));
 }
+
+let pendingCredits = new Map<string, number>();
 
 function credit(userId: string, amount: number): void {
     if (amount > 0 && !isBot(userId)) {
-        money(adjustBalance(userId, amount, 0));
+        pendingCredits.set(userId, (pendingCredits.get(userId) ?? 0) + amount);
     }
+}
+
+async function inTransaction<T>(task: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await getPool().connect();
+    try {
+        await client.query("BEGIN");
+        const result = await task(client);
+        await client.query("COMMIT");
+        return result;
+    } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+async function chargeEntry(userId: string, lobbyId: string, cost: number): Promise<number | null> {
+    const balance = await inTransaction(async client => {
+        const balance = await adjustBalance(userId, -cost, cost, client);
+        if (balance === null) return null;
+        await client.query(
+            `INSERT INTO casino_lobby_escrow (lobby_id, user_id, amount) VALUES ($1, $2, $3)
+             ON CONFLICT (lobby_id, user_id) DO UPDATE SET amount = casino_lobby_escrow.amount + EXCLUDED.amount`,
+            [lobbyId, userId, cost],
+        );
+        return balance;
+    });
+    if (balance !== null) await Player.invalidate(userId);
+    return balance;
+}
+
+async function refundEntry(userId: string, lobbyId: string, cost: number): Promise<void> {
+    await inTransaction(async client => {
+        await client.query(`DELETE FROM casino_lobby_escrow WHERE lobby_id = $1 AND user_id = $2`, [lobbyId, userId]);
+        await adjustBalance(userId, cost, 0, client);
+    });
+    await Player.invalidate(userId);
 }
 
 const billsStake = (lobby: Lobby) => lobby.bet * BILLS_PER_PLAYER;
@@ -278,7 +319,7 @@ function finishBills(lobby: Lobby, winnerId: string): void {
     lobby.finishedAt = Date.now();
     credit(winnerId, pot);
     for (const member of lobby.members) {
-        money(
+        background(
             recordBets(member.id, "bills", [
                 { bet: stake, payout: member.id === winnerId ? pot : 0 },
             ], member.username ?? member.name),
@@ -397,7 +438,7 @@ function cleanupSeats(lobby: Lobby): void {
             : member.chips;
         credit(member.id, payout);
         if (!isBot(member.id)) {
-            money(
+            background(
                 recordBets(member.id, "poker", [
                     { bet: Math.max(1, member.invested), payout },
                 ], member.username ?? member.name),
@@ -804,29 +845,55 @@ function persist(): Promise<void> {
     const pending = saveChain
         .then(async () => {
             queuedSave = undefined;
-            const pool = getPool();
             const present = new Set<string>();
             const changed: { id: string; json: string }[] = [];
+            const seated: { lobbyId: string; userId: string }[] = [];
             for (const lobby of [...lobbies.values()]) {
                 present.add(lobby.id);
                 const json = JSON.stringify(lobby);
                 if (savedSnapshots.get(lobby.id) === json) continue;
                 changed.push({ id: lobby.id, json });
-            }
-            if (changed.length > 0) {
-                await pool.query(
-                    `INSERT INTO casino_lobbies (id, data)
-                     SELECT * FROM unnest($1::text[], $2::jsonb[])
-                     ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
-                    [changed.map(lobby => lobby.id), changed.map(lobby => lobby.json)],
-                );
-                for (const { id, json } of changed) savedSnapshots.set(id, json);
+                for (const member of lobby.members) {
+                    if (!isBot(member.id)) seated.push({ lobbyId: lobby.id, userId: member.id });
+                }
             }
             const removed = [...savedSnapshots.keys()].filter(id => !present.has(id));
-            if (removed.length > 0) {
-                await pool.query(`DELETE FROM casino_lobbies WHERE id = ANY($1::text[])`, [removed]);
-                for (const id of removed) savedSnapshots.delete(id);
+            const credits = pendingCredits;
+            pendingCredits = new Map();
+            if (changed.length === 0 && removed.length === 0 && credits.size === 0) return;
+            try {
+                await inTransaction(async client => {
+                    if (changed.length > 0) {
+                        await client.query(
+                            `INSERT INTO casino_lobbies (id, data)
+                             SELECT * FROM unnest($1::text[], $2::jsonb[])
+                             ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
+                            [changed.map(lobby => lobby.id), changed.map(lobby => lobby.json)],
+                        );
+                    }
+                    if (seated.length > 0) {
+                        await client.query(
+                            `DELETE FROM casino_lobby_escrow
+                             WHERE (lobby_id, user_id) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,
+                            [seated.map(seat => seat.lobbyId), seated.map(seat => seat.userId)],
+                        );
+                    }
+                    if (removed.length > 0) {
+                        await client.query(`DELETE FROM casino_lobbies WHERE id = ANY($1::text[])`, [removed]);
+                    }
+                    for (const [userId, amount] of credits) {
+                        if (await adjustBalance(userId, amount, 0, client) === null) {
+                            console.error(`Lobby payout of ${amount} skipped: player ${userId} not found`);
+                        }
+                    }
+                });
+            } catch (error) {
+                for (const [userId, amount] of credits) credit(userId, amount);
+                throw error;
             }
+            for (const { id, json } of changed) savedSnapshots.set(id, json);
+            for (const id of removed) savedSnapshots.delete(id);
+            await Promise.all([...credits.keys()].map(userId => Player.invalidate(userId)));
         })
         .catch((error) => console.error("Saving lobbies failed:", error));
     queuedSave = pending;
@@ -865,6 +932,26 @@ export async function restoreLobbies(): Promise<void> {
     }
     if (rows.length > 0) {
         console.log(`Restored ${rows.length} casino lobbies`);
+    }
+    await settleEscrow();
+}
+
+async function settleEscrow(): Promise<void> {
+    const refunded = await inTransaction(async client => {
+        const { rows } = await client.query<{ lobby_id: string; user_id: string; amount: string }>(
+            `DELETE FROM casino_lobby_escrow RETURNING lobby_id, user_id, amount`,
+        );
+        const refunds: string[] = [];
+        for (const row of rows) {
+            if (lobbies.get(row.lobby_id)?.members.some(member => member.id === row.user_id)) continue;
+            await adjustBalance(row.user_id, Number(row.amount), 0, client);
+            refunds.push(row.user_id);
+        }
+        return refunds;
+    });
+    if (refunded.length > 0) {
+        console.log(`Refunded ${refunded.length} interrupted lobby entries`);
+        await Promise.all(refunded.map(userId => Player.invalidate(userId)));
     }
 }
 
@@ -1147,11 +1234,6 @@ lobbiesRouter.post("/", async (request, response) => {
             );
             botNames = result.rows.map(row => row.name);
         }
-        const balance = await adjustBalance(userId, -cost, cost);
-        if (balance === null) {
-            response.status(400).json({ error: "Insufficient balance" });
-            return;
-        }
         const member = newMember(userId, name);
         member.username = response.locals.username;
         if (game === "poker") {
@@ -1159,6 +1241,11 @@ lobbiesRouter.post("/", async (request, response) => {
             member.invested = cost;
         }
         const lobby = newLobby(game, member, bet, maxPlayers);
+        const balance = await chargeEntry(userId, lobby.id, cost);
+        if (balance === null) {
+            response.status(400).json({ error: "Insufficient balance" });
+            return;
+        }
         const styleOffset = botCount > 0 ? randomInt(POKER_BOT_STYLES.length) : 0;
         for (let i = 0; i < botCount; i++) {
             addBot(lobby, POKER_BOT_STYLES[(styleOffset + i) % POKER_BOT_STYLES.length], (i - 2) * 0.03, botNames[i]);
@@ -1201,13 +1288,13 @@ lobbiesRouter.post("/:id/join", async (request, response) => {
     try {
         const cost = entryCost(lobby);
         const name = await playerName(userId);
-        const balance = await adjustBalance(userId, -cost, cost);
+        const balance = await chargeEntry(userId, lobby.id, cost);
         if (balance === null) {
             response.status(400).json({ error: "Insufficient balance" });
             return;
         }
         if (!open()) {
-            credit(userId, cost);
+            await refundEntry(userId, lobby.id, cost);
             response.status(400).json({ error: "This lobby can't be joined right now" });
             return;
         }

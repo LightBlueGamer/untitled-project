@@ -16,7 +16,7 @@ vi.mock("../src/web/auth.js", async importOriginal => {
     };
 });
 vi.mock("../src/core/database.js", () => ({
-    getPool: () => ({ query: mocks.query }),
+    getPool: () => ({ query: mocks.query, connect: async () => ({ query: mocks.query, release: () => undefined }) }),
     getCache: () => ({}),
 }));
 vi.mock("../src/classes/Player.js", () => ({
