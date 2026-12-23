@@ -48,6 +48,20 @@ file its own fresh database.
 To use other disposable servers instead (CI does, with service containers),
 set `TEST_DB_ADMIN_URL` and `TEST_DB_REDIS_URL` before `npm run test:integration`.
 
+## Database schema changes
+
+- Make every new schema change a migration: add
+  `src/migrations/NNNN_short_name.ts` exporting the SQL as its default export,
+  and register it in `src/migrations/index.ts` with the next version number.
+- Migrations run in order at startup, after the existing `initialize*` setup in
+  `initDatabase()`, each in its own transaction, and are recorded in
+  `schema_migrations`. They can alter any table.
+- Never edit or renumber a migration after it has been merged; add a new one.
+- Prefer statements that are safe on the live database (`IF NOT EXISTS`, new
+  nullable columns or defaults); old and new versions may briefly run together.
+- Tables created before migrations existed stay in their `initialize*`
+  functions. Do not move them.
+
 ## Change and deployment practices
 
 - Make small, focused changes and follow nearby code and test patterns.
