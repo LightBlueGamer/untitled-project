@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ButtonInteraction, ChatInputCommandInteraction } from "discord.js";
 
 vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/opsEvents.js", () => ({ recordOpsEvent: vi.fn(async () => undefined), describeError: String }));
 vi.mock("../src/game/players/skillStorage.js", () => ({ unlockSkill: vi.fn() }));
 
 import Player from "../src/classes/Player.js";

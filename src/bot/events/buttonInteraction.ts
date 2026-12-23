@@ -15,6 +15,7 @@ import { handleEquipmentReplacement } from "../equipmentInteractions.js";
 import { handleDuelButton, handlePracticeButton } from "../companionDuels.js";
 import { handleTradeButton } from "../commands/trade.js";
 import { handleStartFlowButton } from "../commands/start.js";
+import { reportBotError } from "../errorReporting.js";
 
 export default {
     name: "buttonInteraction",
@@ -27,7 +28,7 @@ export default {
             try {
                 await handleStartFlowButton(interaction);
             } catch (error) {
-                console.error("Failed to navigate first-session guide:", error);
+                reportBotError("First-session guide button", error);
                 if (!interaction.replied && !interaction.deferred) {
                     await interaction.reply({
                         content: "Could not load that guide step. Run `/start` to try again.",
@@ -55,7 +56,7 @@ export default {
             try {
                 await handleEquipmentReplacement(interaction);
             } catch (error) {
-                console.error("Failed to replace equipment:", error);
+                reportBotError("Equipment replacement button", error);
                 const content = "Could not confirm the equipment change. Check your equipment before trying again.";
                 if (interaction.deferred) await interaction.editReply({ content, components: [] });
                 else if (!interaction.replied) await interaction.reply({ content, flags: [MessageFlags.Ephemeral] });
@@ -67,7 +68,7 @@ export default {
             try {
                 await handleLeaderboardButton(interaction);
             } catch (error) {
-                console.error("Failed to load leaderboard:", error);
+                reportBotError("Leaderboard button", error);
                 if (interaction.deferred) await interaction.editReply({ content: "Could not load the leaderboard. Please try again." });
                 else if (!interaction.replied) await interaction.reply({ content: "Could not load the leaderboard. Please try again.", flags: [MessageFlags.Ephemeral] });
             }
@@ -78,7 +79,7 @@ export default {
             try {
                 await handleSkillButton(interaction);
             } catch (error) {
-                console.error("Failed to handle skill interaction:", error);
+                reportBotError("Skill button", error);
                 const content = "Could not complete the skill action. The unlock may have succeeded; use /skills to check your current progress.";
                 if (interaction.deferred) await interaction.editReply({ content, embeds: [], components: [] });
                 else if (!interaction.replied) await interaction.reply({ content, flags: [MessageFlags.Ephemeral] });
@@ -90,7 +91,7 @@ export default {
             try {
                 await handleCatchButton(interaction);
             } catch (error) {
-                console.error("Failed to catch companion:", error);
+                reportBotError("Companion catch button", error);
                 if (interaction.deferred) await interaction.editReply("Could not catch the companion. Please try again.");
                 else if (!interaction.replied) await interaction.reply({ content: "Could not catch the companion. Please try again.", flags: [MessageFlags.Ephemeral] });
             }
@@ -101,7 +102,7 @@ export default {
             try {
                 await handleCompanionListButton(interaction);
             } catch (error) {
-                console.error("Failed to load companion list:", error);
+                reportBotError("Companion list button", error);
                 const message = { content: "Could not load your companions. Please try again.", flags: MessageFlags.Ephemeral } as const;
                 if (interaction.deferred) await interaction.followUp(message);
                 else if (!interaction.replied) await interaction.reply(message);
@@ -147,7 +148,7 @@ export default {
                     flags: [MessageFlags.Ephemeral]
                 });
             } catch (error) {
-                console.error("Failed to prestige:", error);
+                reportBotError("Prestige button", error);
                 if (!interaction.replied && !interaction.deferred) {
                     await interaction.reply({
                         content: "Could not prestige. Please try again.",

@@ -3,6 +3,7 @@ import { createCanvas, GifEncoder, loadImage, type SKRSContext2D } from "@napi-r
 import { InteractionType, MessageFlags, type BaseInteraction, type ButtonInteraction, type ChatInputCommandInteraction } from "discord.js";
 
 vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/opsEvents.js", () => ({ recordOpsEvent: vi.fn(async () => undefined), describeError: String }));
 import Player from "../src/classes/Player.js";
 import * as companionInstances from "../src/game/companions/companionInstances.js";
 import * as companionImages from "../src/resources/companionImages.js";
@@ -396,6 +397,6 @@ describe("image leaderboard command", () => {
         };
         await buttonEvent.execute(interaction as unknown as ButtonInteraction);
         expect(editReply).toHaveBeenCalledWith({ content: "Could not load the leaderboard. Please try again." });
-        expect(console.error).toHaveBeenCalledWith("Failed to load leaderboard:", expect.any(Error));
+        expect(console.error).toHaveBeenCalledWith("Leaderboard button failed:", expect.any(Error));
     });
 });

@@ -11,6 +11,7 @@ import { compendiumChoice, searchCompendium } from "../compendium.js";
 import { getProfileCompanionInstances } from "../../game/companions/companionInstances.js";
 import { companionInstanceLabel } from "../commands/companion.js";
 import { tradeChoices } from "../commands/trade.js";
+import { reportBotError } from "../errorReporting.js";
 
 export default {
     name: "autoCompleteInteraction",
@@ -133,7 +134,7 @@ export default {
                 await interaction.respond(choices);
             }
         } catch (error) {
-            console.error("Failed to load autocomplete choices:", error);
+            reportBotError("Autocomplete", error);
             await interaction.respond([]);
         }
     },

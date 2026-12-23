@@ -1,5 +1,6 @@
 import { commands } from "../../index.js";
 import { MessageFlags, type ChatInputCommandInteraction } from "discord.js";
+import { describeBotContext, reportBotError } from "../errorReporting.js";
 
 export default {
     name: "chatInputCommandInteraction",
@@ -22,7 +23,7 @@ export default {
         try {
             await command.execute(interaction);
         } catch (error) {
-            console.error("Command %s failed:", interaction.commandName, error);
+            reportBotError(describeBotContext("chatInputCommandInteraction", interaction), error);
             if (interaction.deferred) {
                 await interaction.editReply({ content: "The command failed. Please try again." });
             } else if (!interaction.replied) {

@@ -1,6 +1,6 @@
 import "dotenv/config";
 
-import { Client, Collection, GatewayIntentBits } from "discord.js";
+import { Client, Collection, Events, GatewayIntentBits } from "discord.js";
 
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -22,6 +22,7 @@ import {
 } from "./core/database.js";
 import { tickTrades } from "./game/economy/tradeStorage.js";
 import { describeError, recordOpsEvent } from "./core/opsEvents.js";
+import { reportBotError, safeEventHandler } from "./bot/errorReporting.js";
 
 const token = process.env.DISCORD_TOKEN;
 
@@ -80,14 +81,11 @@ async function loadEvents(): Promise<void> {
 
         console.log(`Loading event: ${event.name}`);
 
+        const handler = safeEventHandler(event.name, (...args: unknown[]) => event.execute(...args));
         if (event.once) {
-            client.once(event.name, (...args: unknown[]) =>
-                event.execute(...args)
-            );
+            client.once(event.name, handler);
         } else {
-            client.on(event.name, (...args: unknown[]) =>
-                event.execute(...args)
-            );
+            client.on(event.name, handler);
         }
 
         events.set(event.name, event);
@@ -138,6 +136,9 @@ async function shutdown(signal: string): Promise<void> {
 
     process.exit(0);
 }
+
+client.on(Events.Error, error => reportBotError("Discord client", error));
+process.on("unhandledRejection", reason => reportBotError("Background task", reason));
 
 process.once("SIGINT", () => {
     void shutdown("SIGINT");
