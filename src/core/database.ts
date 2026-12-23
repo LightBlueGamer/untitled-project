@@ -19,6 +19,7 @@ import { initializeAssetHighlightIndexes, initializeAssetHighlights } from "../g
 import { initializeNotifications } from "../game/players/notifications.js";
 import { initializeCompanionCatalog } from "../game/companions/companionCatalog.js";
 import { initializeBetaTesters } from "../game/players/betaTesters.js";
+import { runMigrations } from "./migrations.js";
 import { ADVISORY_LOCKS } from "./advisoryLocks.js";
 
 const databaseUrl = process.env.POSTGRES_URL;
@@ -71,15 +72,6 @@ export async function initDatabase(): Promise<void> {
         CREATE TABLE IF NOT EXISTS casino_lobbies (
             id TEXT PRIMARY KEY,
             data JSONB NOT NULL
-        )
-    `);
-        await client.query(`
-        CREATE TABLE IF NOT EXISTS casino_lobby_escrow (
-            lobby_id TEXT NOT NULL,
-            user_id TEXT NOT NULL,
-            amount NUMERIC NOT NULL CHECK (amount > 0),
-            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-            PRIMARY KEY (lobby_id, user_id)
         )
     `);
         await client.query(`
@@ -176,6 +168,7 @@ export async function initDatabase(): Promise<void> {
     await initializeHouseLearns();
     await initializeVoteStorage();
     await initializeAssetHighlightIndexes();
+    await runMigrations(pool);
 }
 
 export const redisClient: RedisClientType = createClient({
