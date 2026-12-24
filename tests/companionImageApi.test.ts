@@ -8,8 +8,11 @@ vi.mock("../src/classes/Player.js", () => ({ default: { findById: vi.fn() } }));
 vi.mock("../src/game/companions/companionStorage.js", () => ({ getCompanionCirculation: vi.fn().mockResolvedValue([]) }));
 vi.mock("../src/game/companions/companionInstances.js", () => ({ getProfileCompanionInstances: vi.fn(), renameCompanionInstance: vi.fn() }));
 vi.mock("../src/resources/companionImages.js", () => ({
-    companionThumbnailData: (key: string) => key === "sootsqueak"
-        ? { data: Buffer.from("thumbnail"), extension: "webp" } : undefined,
+    companionThumbnailSizes: [104, 288, 720],
+    companionThumbnailData: (key: string, _gender?: string, _pregnant?: boolean, size?: number) => key === "sootsqueak"
+        ? { data: Buffer.from(size === 104 ? "thumbnail" : `thumbnail ${size}`), extension: "webp" } : undefined,
+    companionPortraitUrl: (key: string, gender?: string, pregnant?: boolean) => key.startsWith("sootsqueak")
+        ? `/portrait/${key}/${pregnant ? "pregnant" : gender ?? "default"}` : undefined,
     companionAnimationData: (key: string, format: string, gender?: string, pregnant?: boolean) => {
         if (key === "sootsqueak~gold" && format === "avif") throw new Error("encoder unavailable");
         return key === "sootsqueak~silver" || key === "sootsqueak~gold"
@@ -58,7 +61,7 @@ describe("companion image API", () => {
             .toBe("/api/companions/thumbnail/sootsqueak");
         expect(catalog.companions.find((entry: { key: string }) => entry.key === "mossprout")).not.toHaveProperty("imageUrl");
         const variant = await (await fetch(`${url}/wiki/sootsqueak~silver`)).json();
-        expect(variant.imageUrl).toBe("/api/companions/image/sootsqueak~silver");
+        expect(variant.imageUrl).toBe("/portrait/sootsqueak~silver/default");
     });
 
     test("serves thumbnails without changing original image URLs", async () => {
@@ -104,13 +107,23 @@ describe("companion image API", () => {
 
     test("advertises and serves pregnant images, including animated variants", async () => {
         const wiki = await (await fetch(`${url}/wiki/sootsqueak~silver`)).json();
-        expect(wiki.maleImageUrl).toBe("/api/companions/image/sootsqueak~silver?gender=M");
-        expect(wiki.pregnantImageUrl).toBe("/api/companions/image/sootsqueak~silver?gender=F&appearance=pregnant");
+        expect(wiki.imageUrl).toBe("/portrait/sootsqueak~silver/default");
+        expect(wiki.maleImageUrl).toBe("/portrait/sootsqueak~silver/M");
+        expect(wiki.pregnantImageUrl).toBe("/portrait/sootsqueak~silver/pregnant");
         expect(await (await fetch(`${url}/image/sootsqueak?gender=F&appearance=pregnant`)).text()).toBe("pregnant image");
         expect(await (await fetch(`${url}/image/sootsqueak~silver?gender=F&appearance=pregnant`, { headers: { Accept: "image/avif" } })).text())
             .toBe("pregnant variant image");
         expect((await fetch(`${url}/image/sootsqueak?gender=M&appearance=pregnant`)).status).toBe(400);
         expect((await fetch(`${url}/image/sootsqueak?appearance=pregnant`)).status).toBe(400);
+    });
+
+    test("serves only the supported thumbnail sizes", async () => {
+        for (const [query, text] of [["", "thumbnail"], ["?size=104", "thumbnail"], ["?size=288", "thumbnail 288"], ["?size=720", "thumbnail 720"]]) {
+            expect(await (await fetch(`${url}/thumbnail/sootsqueak${query}`)).text()).toBe(text);
+        }
+        for (const size of ["2048", "0", "", "720px"]) {
+            expect((await fetch(`${url}/thumbnail/sootsqueak?size=${size}`)).status, size).toBe(400);
+        }
     });
 
     test("individual profile images use their own gender", async () => {

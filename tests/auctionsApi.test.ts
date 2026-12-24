@@ -13,6 +13,7 @@ vi.mock("../src/game/economy/auctionStorage.js", () => ({
 vi.mock("../src/resources/companionImages.js", () => ({
     companionImageUrl: (key: string, gender?: string) => key.startsWith("sootsqueak")
         ? `/api/companions/image/${key}${gender === "M" ? "?gender=M" : ""}` : undefined,
+    companionPortraitUrl: (key: string, gender?: string) => key.startsWith("sootsqueak") ? `/portrait/${key}/${gender ?? "default"}` : undefined,
     companionThumbnailUrl: (key: string, gender?: string) => key === "sootsqueak"
         ? `/api/companions/thumbnail/sootsqueak?${gender === "M" ? "gender=M&" : ""}size=288` : undefined,
 }));
@@ -47,6 +48,7 @@ describe("auction API", () => {
         mocks.detail.mockResolvedValue(pictured);
         const detail = await (await fetch(`${url}/1`)).json();
         expect(detail.asset.imageUrl).toBe("/api/companions/image/sootsqueak");
+        expect(detail.asset.portraitUrl).toBe("/portrait/sootsqueak/default");
     });
     test("uses individual gender for single-copy listings, not mixed batches", async () => {
         const single = { asset: { kind: "companion", key: "sootsqueak", quantity: 1, details: { companions: [{ gender: "M" }] } } };
@@ -55,6 +57,7 @@ describe("auction API", () => {
         const data = await (await fetch(url)).json();
         expect(data.auctions[0].asset.imageUrl).toBe("/api/companions/image/sootsqueak?gender=M");
         expect(data.auctions[0].asset.thumbnailUrl).toBe("/api/companions/thumbnail/sootsqueak?gender=M&size=288");
+        expect(data.auctions[0].asset.portraitUrl).toBe("/portrait/sootsqueak/M");
         expect(data.auctions[1].asset.imageUrl).toBe("/api/companions/image/sootsqueak");
         mocks.list.mockResolvedValue([{ asset: { kind: "companion", key: "sootsqueak~gold" } }]);
         const variant = await (await fetch(url)).json();

@@ -95,6 +95,7 @@ For instructions and gameplay details, see the [feature guide](README.md).
 
 ### Companions
 
+- Load companion, credits, and auction artwork much faster, especially on phones.
 - Show total Potential on individual companion cards and allow sorting copies
   within a group by that total.
 

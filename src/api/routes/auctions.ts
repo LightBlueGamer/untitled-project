@@ -1,7 +1,7 @@
 import { json, Router, type Request, type Response, type NextFunction } from "express";
 import { loadSession } from "../../web/auth.js";
 import { AuctionError, auctionAccount, auctionDetail, auctionInventory, bidAuction, claimAuction, createAuction, endAuction, listAuctions, promoteAuction, readAuctionNotifications } from "../../game/economy/auctionStorage.js";
-import { companionImageUrl, companionThumbnailUrl } from "../../resources/companionImages.js";
+import { companionImageUrl, companionPortraitUrl, companionThumbnailUrl } from "../../resources/companionImages.js";
 
 const router = Router();
 router.use((_request, response, next) => { response.setHeader("Cache-Control", "no-store"); next(); });
@@ -12,7 +12,8 @@ function withCompanionImage<T extends { asset?: { kind: string; key: string; qua
     const gender = auction.asset.quantity === 1 && Array.isArray(copies) && copies[0]?.gender === "M" ? "M" : undefined;
     const imageUrl = companionImageUrl(auction.asset.key, gender);
     const thumbnailUrl = imageUrl && companionThumbnailUrl(auction.asset.key, gender, false, 288);
-    return imageUrl ? { ...auction, asset: { ...auction.asset, imageUrl, ...(thumbnailUrl ? { thumbnailUrl } : {}) } } : auction;
+    const portraitUrl = imageUrl && companionPortraitUrl(auction.asset.key, gender);
+    return imageUrl ? { ...auction, asset: { ...auction.asset, imageUrl, portraitUrl, ...(thumbnailUrl ? { thumbnailUrl } : {}) } } : auction;
 }
 
 router.get("/", async (request, response) => {

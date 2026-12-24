@@ -18,7 +18,8 @@ export interface StoredCompanionImage {
     extension: string;
 }
 const storedImages = new Map<string, StoredCompanionImage>();
-type ThumbnailSize = 104 | 288;
+export const companionThumbnailSizes = [104, 288, 720] as const;
+export type ThumbnailSize = typeof companionThumbnailSizes[number];
 const thumbnailCache = new Map<string, { key: string; signature: string; data: Promise<StoredCompanionImage> }>();
 const originalNames = new Map(Object.entries(companions).map(([key, companion]) => [key, companion.name]));
 const storedImageKey = (key: string, appearance: "default" | "male" | "pregnant") => `${key}:${appearance}`;
@@ -73,7 +74,7 @@ export async function renderCompanionThumbnail(source: Buffer, extension: string
         const result = await new Promise<Buffer>((resolve, reject) => {
             const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-threads", "1",
                 "-i", "pipe:0", "-vf", `scale=w='min(${size},iw)':h='min(${size},ih)':force_original_aspect_ratio=decrease`,
-                "-frames:v", "1", "-c:v", "libwebp", "-quality", "85", "-f", "webp", "pipe:1"],
+                "-frames:v", "1", "-c:v", "libwebp", "-quality", "85", "-f", "image2pipe", "pipe:1"],
             { stdio: ["pipe", "pipe", "pipe"] });
             const chunks: Buffer[] = [];
             const errors: Buffer[] = [];
@@ -120,7 +121,7 @@ export async function companionThumbnailData(key: string, gender?: CompanionGend
             return renderCompanionThumbnail(source, image.extension, size);
         })();
         cached = { key, signature, data };
-        if (!thumbnailCache.has(cacheKey) && thumbnailCache.size >= 64) {
+        if (!thumbnailCache.has(cacheKey) && thumbnailCache.size >= 96) {
             const oldest = thumbnailCache.keys().next().value;
             if (oldest !== undefined) thumbnailCache.delete(oldest);
         }
@@ -176,6 +177,10 @@ export function companionThumbnailUrl(key: string, gender?: CompanionGender, pre
     if (size !== 104) query.set("size", String(size));
     const suffix = query.toString();
     return `/api/companions/thumbnail/${encodeURIComponent(key)}${suffix ? `?${suffix}` : ""}`;
+}
+
+export function companionPortraitUrl(key: string, gender?: CompanionGender, pregnant = false): string | undefined {
+    return companionThumbnailUrl(key, gender, pregnant, 720) ?? companionImageUrl(key, gender, pregnant);
 }
 
 function drawSparkle(ctx: SKRSContext2D, x: number, y: number, radius: number, opacity: number, color: string): void {

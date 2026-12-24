@@ -15,7 +15,7 @@ async function loadAuction() {
     if (!auctionId || !/^[1-9]\d*$/.test(auctionId)) throw new Error('Invalid auction ID.');
     const [auction, auth] = await Promise.all([auctionRequest(), authReady]);
     document.querySelector('#auctionDetails').innerHTML = `<h2>${escapeAuction(auction.title)}</h2>
-      ${auction.asset.imageUrl ? `<img class="companion-portrait" src="${escapeAuction(auction.asset.imageUrl)}" alt="">` : ''}
+      ${auction.asset.imageUrl ? `<img class="companion-portrait" src="${escapeAuction(auction.asset.portraitUrl || auction.asset.imageUrl)}" alt="">` : ''}
       <p class="market-description">${escapeAuction(auction.description)}</p>
       <p><strong>Asset:</strong> ${escapeAuction(auction.asset.quantity)} × ${escapeAuction(auction.asset.name)} (${escapeAuction(auction.asset.kind)})</p>
       ${auction.asset.kind === 'companion' && Array.isArray(auction.asset.details?.companions)

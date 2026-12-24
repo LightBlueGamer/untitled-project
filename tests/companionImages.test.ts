@@ -47,7 +47,7 @@ test("uses pregnant artwork only when available and keeps variant render caches 
     expect((await companionAnimationData("sootsqueak~silver", "avif", "F", true))?.attachment).toBe(pregnantAvif);
 });
 
-import { companionAnimationData, companionImage, companionImageData, companionImageUrl, companionThumbnailData, renderCompanionVariant, setStoredCompanionImage } from "../src/resources/companionImages.js";
+import { companionAnimationData, companionImage, companionImageData, companionImageUrl, companionPortraitUrl, companionThumbnailData, renderCompanionVariant, setStoredCompanionImage } from "../src/resources/companionImages.js";
 import { companionImageEmbeds, companionImageFiles } from "../src/bot/companionImages.js";
 import { companionBattleView, newCompanionDuel } from "../src/game/companions/companionBattle.js";
 
@@ -386,3 +386,16 @@ describe("companion images", () => {
         }
     });
 });
+
+test("portraits use a screen-sized image, and animated variants keep their own", async () => {
+    expect(companionPortraitUrl("sootsqueak")).toBe("/api/companions/thumbnail/sootsqueak?size=720");
+    expect(companionPortraitUrl("sootsqueak", "M")).toBe("/api/companions/thumbnail/sootsqueak?gender=M&size=720");
+    expect(companionPortraitUrl("sootsqueak", "F", true)).toBe("/api/companions/thumbnail/sootsqueak?gender=F&appearance=pregnant&size=720");
+    expect(companionPortraitUrl("sootsqueak~gold", "M")).toBe("/api/companions/image/sootsqueak~gold?gender=M");
+    expect(companionPortraitUrl("missing")).toBeUndefined();
+    const portrait = await companionThumbnailData("sootsqueak", undefined, false, 720);
+    expect(portrait?.extension).toBe("webp");
+    expect(portrait!.data.length).toBeGreaterThan(32 * 1024);
+    expect(portrait!.data.length).toBeLessThan(150_000);
+    expect(portrait!.data.readUInt32LE(4)).toBe(portrait!.data.length - 8);
+}, 30_000);
