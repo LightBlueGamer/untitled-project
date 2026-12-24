@@ -7,28 +7,23 @@ import { companionImage, companionImageUrl, companionThumbnailUrl } from "../../
 import { getDiscordProfile } from "../../web/discordProfile.js";
 
 const router = Router();
-const artistBadge = resolve(dirname(fileURLToPath(import.meta.url)), "../../../src/resources/badges/Artist_Badge.png");
-const developerBadge = resolve(dirname(fileURLToPath(import.meta.url)), "../../../src/resources/badges/Developer_Badge.png");
-const rankBadges = {
-    money: ["first_money", "second_money", "third_money"].map(name =>
-        resolve(dirname(fileURLToPath(import.meta.url)), `../../../src/resources/badges/${name}.png`)),
-    xp: ["first_xp", "second_xp", "third_xp"].map(name =>
-        resolve(dirname(fileURLToPath(import.meta.url)), `../../../src/resources/badges/${name}.png`)),
-};
+const badgeDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../../src/resources/badges/web");
+const badge = (name: string) => readFileSync(resolve(badgeDirectory, `${name}.webp`));
+const badges = new Map([
+    ["artist-badge", badge("Artist_Badge")],
+    ["developer-badge", badge("Developer_Badge")],
+    ...["first", "second", "third"].flatMap((place, index): [string, Buffer][] => [
+        [`money-rank-${index + 1}-badge`, badge(`${place}_money`)],
+        [`xp-rank-${index + 1}-badge`, badge(`${place}_xp`)],
+    ]),
+]);
 
-router.get("/artist-badge", (_request, response) => {
-    response.type("png").send(readFileSync(artistBadge));
-});
-
-router.get("/developer-badge", (_request, response) => {
-    response.type("png").send(readFileSync(developerBadge));
-});
-
-router.get(/^\/(money|xp)-rank-(1|2|3)-badge$/, (request, response) => {
-    const category = request.params[0] as keyof typeof rankBadges;
-    const rank = Number(request.params[1]) - 1;
-    response.type("png").send(readFileSync(rankBadges[category][rank]));
-});
+for (const [path, image] of badges) {
+    router.get(`/${path}`, (_request, response) => {
+        response.setHeader("Cache-Control", "public, max-age=86400");
+        response.type("webp").send(image);
+    });
+}
 
 function artwork() {
     const seen = new Set<string>();

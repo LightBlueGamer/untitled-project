@@ -291,10 +291,34 @@ function comparePlayers(a, b) {
   return 0;
 }
 
+const earlyRequests = new Map();
+
+function requestEarly(...urls) {
+  for (const url of urls) {
+    const request = fetch(url, { cache: 'no-store' });
+    request.catch(() => {});
+    earlyRequests.set(url, request);
+  }
+}
+
+function pageRequest(url, options) {
+  const request = earlyRequests.get(url);
+  earlyRequests.delete(url);
+  return request ?? (options ? fetch(url, options) : fetch(url));
+}
+
+window.pageRequest = pageRequest;
+
+function requestProfileEarly(id) {
+  const player = encodeURIComponent(id);
+  requestEarly(`${API_BASE}/${player}`, `${API_BASE}/${player}/net-worth`,
+    `/api/companions/player/${player}`, `/api/items/player/${player}`);
+}
+
 async function loadPlayers(fresh = false) {
   try {
     const url = `${API_BASE}?view=leaderboard`;
-    const r = fresh ? await fetch(url, { cache: 'no-store' }) : await fetch(url);
+    const r = fresh ? await fetch(url, { cache: 'no-store' }) : await pageRequest(url);
     if (!r.ok) throw new Error(`Request failed (${r.status})`);
     const data = await r.json();
     allPlayers = Array.isArray(data) ? data : (data.players ?? []);
@@ -607,6 +631,7 @@ if (isProfilePage) $('#notificationPreferenceFields').addEventListener('change',
 });
 
 async function loadProfile(id, fresh = false) {
+  if (fresh) earlyRequests.clear();
   const companionLoad = ++companionRequest;
   window.clearTimeout(voteExpiryTimer);
   profileCompanions = null;
@@ -684,7 +709,7 @@ async function loadProfile(id, fresh = false) {
   $('#profileVotes').classList.add('hidden');
   try {
     const url = `${API_BASE}/${encodeURIComponent(id)}`;
-    const r = fresh ? await fetch(url, { cache: 'no-store' }) : await fetch(url);
+    const r = fresh ? await fetch(url, { cache: 'no-store' }) : await pageRequest(url);
     if (!r.ok) throw new Error(r.status === 404 ? 'Player not found' : `Request failed (${r.status})`);
     const p = await r.json();
     if (profileId !== id || companionLoad !== companionRequest) return;
@@ -1142,7 +1167,7 @@ async function scavengeFromProfile() {
 async function loadProfileItems(id) {
   const request = ++profileItemsRequest;
   try {
-    const response = await fetch(`/api/items/player/${encodeURIComponent(id)}`, { cache: 'no-store' });
+    const response = await pageRequest(`/api/items/player/${encodeURIComponent(id)}`, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     const data = await response.json();
     if (profileId !== id || request !== profileItemsRequest) return;
@@ -1668,7 +1693,7 @@ async function sellProfileItem(event) {
 
 async function loadProfileCompanions(id, request) {
   try {
-    const response = await fetch(`/api/companions/player/${encodeURIComponent(id)}`, { cache: 'no-store' });
+    const response = await pageRequest(`/api/companions/player/${encodeURIComponent(id)}`, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     const data = await response.json();
     if (profileId !== id || request !== companionRequest) return;
@@ -2492,9 +2517,12 @@ if (!isProfilePage) {
 }
 
 async function initializePage() {
+  const params = new URLSearchParams(location.search);
+  const linkedPlayerId = isProfilePage && params.get('view') !== 'profile' ? params.get('id') : null;
+  requestEarly(`${API_BASE}?view=leaderboard`);
+  if (linkedPlayerId) requestProfileEarly(linkedPlayerId);
   await initializeAuth();
 
-  const params = new URLSearchParams(location.search);
   if (isProfilePage) {
     const requestedPlayerId = params.get('view') === 'profile' && currentUser
       ? currentUser.id : params.get('id') || currentUser?.id;
@@ -2502,6 +2530,7 @@ async function initializePage() {
       $('#profilePageStatus').textContent = 'Sign in with Discord to view your profile, or visit the leaderboard to choose a player.';
       return;
     }
+    if (requestedPlayerId !== linkedPlayerId) requestProfileEarly(requestedPlayerId);
     await loadPlayers();
     $('#jumpToPlayer').classList.toggle(
       'hidden',
