@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
 
 vi.mock("../src/core/database.js", () => ({
@@ -67,6 +68,14 @@ describe("page routes", () => {
         for (const path of ["/auction.html", "/trade.html"]) {
             const response = await get(path);
             expect(response.status, path).not.toBe(301);
+        }
+    });
+
+    test("every page has a head tag for the shared scripts", () => {
+        for (const directory of ["public", "private"]) {
+            for (const name of readdirSync(directory).filter(file => file.endsWith(".html"))) {
+                expect(readFileSync(`${directory}/${name}`, "utf8"), name).toContain("<head>");
+            }
         }
     });
 });

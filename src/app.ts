@@ -8,6 +8,7 @@ import { authApiRouter, authRouter, discordOAuthCallback, loadSession, refreshSe
 import developerRouter from './api/developer.js'
 import opsRouter from './api/ops.js'
 import statusRouter from './api/status.js'
+import clientErrorsRouter from './api/clientErrors.js'
 import { describeError, recordOpsEvent } from './core/opsEvents.js'
 import adminRouter from './api/admin.js'
 import { profilePages } from './web/profilePages.js'
@@ -48,6 +49,7 @@ app.get('/api/site-version', async (_request, response) => {
 app.use(changelogPages(projectRoot, website.sendPage))
 app.use('/api/topgg/vote', votesRouter)
 app.use('/api/status', statusRouter)
+app.use('/api/client-errors', clientErrorsRouter)
 app.use('/api', apiRouter)
 app.use('/api/auth', authApiRouter)
 app.use('/api/casino', express.json(), (request, response, next) => {

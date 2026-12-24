@@ -110,6 +110,7 @@ describe("website update versions", () => {
                 expect(html).toContain(`/styles/main.css?v=${initial}`);
                 expect(html).toContain(`/scripts/app.js?v=${initial}`);
                 expect(html).toContain(`/scripts/site-update.js?v=${initial}`);
+                expect(html).toContain(`<head><script src="/scripts/error-report.js?v=${initial}"></script>`);
                 expect(await (await fetch(`http://127.0.0.1:${address.port}/scripts/app.js`)).text()).toBe("old");
                 const versioned = await fetch(`http://127.0.0.1:${address.port}/scripts/app.js?v=${initial}`);
                 expect(versioned.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");

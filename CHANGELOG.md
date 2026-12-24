@@ -67,6 +67,8 @@ For instructions and gameplay details, see the [feature guide](README.md).
 - Copy nightly database backups off-site, encrypted.
 - Alert developers on their phones about errors, outages, missed backups,
   votes, and new servers.
+- Alert developers when a website page crashes in a player's browser. Repeats of
+  the same error are grouped, and the number of alerts per hour is limited.
 - Run builds, linting, and tests automatically for every change.
 
 ### Profiles
