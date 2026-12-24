@@ -25,6 +25,7 @@
         "test:watch": "vitest",
         "test:db:up": "docker compose -f compose.test.yaml up -d --wait",
         "test:db:down": "docker compose -f compose.test.yaml down",
+        "test:browser": "sh scripts/test-browser.sh",
         "test:integration": "sh scripts/test-integration.sh",
         "deploy:commands": "tsc && node dist/bot/deploy.js"
     },
@@ -41,6 +42,7 @@
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@playwright/test": "^1.66.1",
         "@types/express": "^5.0.3",
         "@types/node": "^24.19.5",
         "@types/pg": "^8.23.1",

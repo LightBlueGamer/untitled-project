@@ -58,3 +58,45 @@ jobs:
       - uses: actions/checkout@v7
       - run: npm ci --no-audit --no-fund
       - run: npm run test:integration
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: prestigious_test
+          POSTGRES_PASSWORD: prestigious_test
+          POSTGRES_DB: prestigious_test
+        ports:
+          - 127.0.0.1:55432:5432
+        options: >-
+          --health-cmd "pg_isready -U prestigious_test -d prestigious_test"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 127.0.0.1:56379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      TEST_DB_ADMIN_URL: postgresql://prestigious_test:prestigious_test@127.0.0.1:55432/prestigious_test
+      TEST_DB_REDIS_URL: redis://127.0.0.1:56379
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.23.0
+      - run: npm ci --no-audit --no-fund
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-test-results
+          path: test-results/
+          retention-days: 7
