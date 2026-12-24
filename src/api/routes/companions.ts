@@ -6,7 +6,7 @@ import { companionCirculationDivisor, companionIdentity, companionPotentialStats
 import { rarityWeights } from "../../resources/rarities.js";
 import { getCompanionCollectionGroups, getCompanionFamily, getCompanionTree, getProfileCompanionInstances, markCompanionInstancesSeen, renameCompanionInstance } from "../../game/companions/companionInstances.js";
 import { getCachedAssetHighlights } from "../../game/players/assetHighlights.js";
-import { companionAnimationData, companionImageUrl, companionThumbnailData, companionThumbnailUrl } from "../../resources/companionImages.js";
+import { companionAnimationData, companionImageUrl, companionPortraitUrl, companionThumbnailData, companionThumbnailSizes, companionThumbnailUrl } from "../../resources/companionImages.js";
 
 const router = Router();
 
@@ -49,12 +49,12 @@ router.get("/thumbnail/:key", async (request, response) => {
         response.status(400).json({ error: appearance.error });
         return;
     }
-    const size = request.query.size;
-    if (size !== undefined && size !== "104" && size !== "288") {
+    const size = request.query.size === undefined ? 104 : companionThumbnailSizes.find(option => String(option) === request.query.size);
+    if (!size) {
         response.status(400).json({ error: "Invalid companion thumbnail size." });
         return;
     }
-    const image = await companionThumbnailData(request.params.key, appearance.gender, appearance.pregnant, size === "288" ? 288 : 104);
+    const image = await companionThumbnailData(request.params.key, appearance.gender, appearance.pregnant, size);
     if (!image) {
         response.sendStatus(404);
         return;
@@ -305,9 +305,9 @@ router.get("/wiki/:key", async (request, response) => {
     if (!weight) throw new Error("Missing companion selection weight");
     const total = weights.reduce((sum, item) => sum + item.weight, 0);
     const chance = weight.weight / total * (identity.variant ? 1 / companionVariants[identity.variant].denominator : 1) * 100;
-    const imageUrl = companionImageUrl(request.params.key);
-    const maleImageUrl = companionImageUrl(request.params.key, "M");
-    const pregnantImageUrl = companionImageUrl(request.params.key, "F", true);
+    const imageUrl = companionPortraitUrl(request.params.key);
+    const maleImageUrl = companionPortraitUrl(request.params.key, "M");
+    const pregnantImageUrl = companionPortraitUrl(request.params.key, "F", true);
     response.setHeader("Cache-Control", "no-store");
     response.json({
         key: request.params.key, name: companion.name, rarity: companion.rarity,

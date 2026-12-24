@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { companions } from "../../resources/companions.js";
-import { companionImage, companionImageUrl } from "../../resources/companionImages.js";
+import { companionImage, companionImageUrl, companionThumbnailUrl } from "../../resources/companionImages.js";
 import { getDiscordProfile } from "../../web/discordProfile.js";
 
 const router = Router();
@@ -36,7 +36,7 @@ function artwork() {
     for (const [key, companion] of Object.entries(companions)) {
         const image = companionImage(key);
         if (!image || seen.has(image.path)) continue;
-        const imageUrl = companionImageUrl(key);
+        const imageUrl = companionThumbnailUrl(key, undefined, false, 288) ?? companionImageUrl(key);
         if (!imageUrl) throw new Error(`Missing artwork URL for ${key}`);
         seen.add(image.path);
         result.push({ name: companion.name, imageUrl, href: `/companion?key=${encodeURIComponent(key)}` });

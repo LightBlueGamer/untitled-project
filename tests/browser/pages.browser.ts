@@ -13,6 +13,8 @@ async function openPage(page: Page, settled: () => Promise<void>, name: string, 
     expect(new URL(page.url()).pathname).toBe(path);
     await expect(page.locator("#siteHeader").getByRole("link", { name: /^Prestigious/ })).toBeVisible();
     await settled();
+    expect(await page.evaluate(() => [...document.images]
+        .filter(image => image.complete && image.currentSrc && !image.naturalWidth).map(image => image.currentSrc))).toEqual([]);
 }
 
 for (const name of pages) {

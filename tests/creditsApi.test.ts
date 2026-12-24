@@ -64,7 +64,8 @@ describe("credits API", () => {
         const paths = body.artwork.map(art => {
             expect(art.name).toBeTruthy();
             const imageUrl = new URL(art.imageUrl, url);
-            expect(imageUrl.pathname).toMatch(/^\/api\/companions\/image\//);
+            expect(imageUrl.pathname).toMatch(/^\/api\/companions\/thumbnail\//);
+            expect(imageUrl.searchParams.get("size")).toBe("288");
             const key = decodeURIComponent(imageUrl.pathname.split("/").pop()!);
             expect(art.href).toBe(`/companion?key=${encodeURIComponent(key)}`);
             const image = companionImage(key, imageUrl.searchParams.get("gender") === "M" ? "M"
@@ -76,7 +77,7 @@ describe("credits API", () => {
         });
         expect(new Set(paths).size).toBe(paths.length);
         expect(body.artwork).toEqual(expect.arrayContaining([
-            expect.objectContaining({ name: "Cloverhop", imageUrl: "/api/companions/image/cloverhop" }),
+            expect.objectContaining({ name: "Cloverhop", imageUrl: "/api/companions/thumbnail/cloverhop?size=288" }),
         ]));
         const keys = body.artwork.map(art => new URL(art.imageUrl, url).pathname);
         expect(new Set(keys).size).toBe(keys.length);
