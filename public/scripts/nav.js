@@ -78,9 +78,9 @@ siteHeader.innerHTML = `
 
 siteHeader.querySelector('#themeToggle').addEventListener('click', event => {
   event.stopPropagation();
-  window.ledgerTheme.toggle();
+  window.ledgerTheme?.toggle();
 });
-window.ledgerTheme.refresh();
+window.ledgerTheme?.refresh();
 
 const accountMenu = siteHeader.querySelector('#accountMenu');
 const accountMenuToggle = siteHeader.querySelector('#accountMenuToggle');
