@@ -23,6 +23,7 @@ vi.mock("../src/classes/Player.js", () => ({
     default: { findById: vi.fn(async () => null), invalidate: vi.fn(async () => undefined) },
 }));
 
+import accountDeletionSql from "../src/migrations/0007_account_deletion.js";
 import casinoRouter from "../src/api/casino.js";
 import { restoreLobbies, stopLobbyLoop } from "../src/api/lobbies.js";
 
@@ -63,6 +64,8 @@ integration("casino lobby money on PostgreSQL", () => {
         await mocks.pool.query(`CREATE TABLE casino_bets (
             user_id TEXT NOT NULL, game TEXT NOT NULL, bet BIGINT NOT NULL, payout BIGINT NOT NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+        await mocks.pool.query("CREATE TABLE companion_instances (id BIGINT PRIMARY KEY)");
+        await mocks.pool.query(accountDeletionSql);
         await mocks.pool.query(`INSERT INTO players (id, data) VALUES
             ('host', '{"name":"Host","balance":10000}'),
             ('crashed', '{"name":"Crashed","balance":10000}')`);

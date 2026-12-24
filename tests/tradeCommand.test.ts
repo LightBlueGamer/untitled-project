@@ -17,6 +17,8 @@ vi.mock("../src/game/economy/tradeStorage.js", () => ({
     createTrade: mocked.create, listTrades: mocked.list, removeTradeAsset: vi.fn(), tradeInventory: mocked.inventory,
     activeTradeId: vi.fn(async () => mocked.trade.id), trackDiscordTradeMessage: mocked.track,
 }));
+const identity = vi.hoisted(() => ({ names: vi.fn(async () => new Map<string, string>()) }));
+vi.mock("../src/web/anonymousPlayers.js", () => ({ anonymousName: "Anonymous", anonymousNames: identity.names }));
 import command, { handleTradeButton, tradeChoices, tradeView } from "../src/bot/commands/trade.js";
 
 describe("Discord trades", () => {
@@ -36,6 +38,14 @@ describe("Discord trades", () => {
         expect(buttons.find(button => "label" in button && button.label === "Ready")).toMatchObject({ disabled: false });
         expect(buttons.find(button => "label" in button && button.label === "Confirm trade")).toMatchObject({ disabled: false });
         expect(view.embeds[0].toJSON().fields?.map(field => field.name)).toEqual(["alice's offer", "bob's offer"]);
+    });
+
+    test("hides an anonymous player's mention and account ID", async () => {
+        identity.names.mockResolvedValueOnce(new Map([["bob", "Shadow"]]));
+        const embed = (await tradeView("alice", mocked.trade.id, 0, true)).embeds[0].toJSON();
+        expect(embed.description).toContain("Players: <@alice> and **Shadow**");
+        expect(embed.fields?.map(field => field.name)).toEqual(["alice's offer", "Shadow's offer"]);
+        expect(JSON.stringify(embed)).not.toContain("bob");
     });
 
     test("passes the displayed revision and clicking player to confirmation", async () => {

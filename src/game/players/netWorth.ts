@@ -3,6 +3,7 @@ import { createTimedCache } from "../../core/timedCache.js";
 import { companionWorth } from "../companions/companionWorth.js";
 import { itemPrices } from "../items/itemPricing.js";
 import { getItemCirculation } from "../items/itemStorage.js";
+import { notDeletedPlayer } from "./deletedPlayers.js";
 
 export interface NetWorth {
     wallet: number;
@@ -28,7 +29,7 @@ export async function calculateNetWorths(playerId: string | null = null): Promis
                 COALESCE((p.data->>'totalExperience')::float8, (p.data->>'experience')::float8, 0) AS experience,
                 COALESCE(b.money, 0)::float8 AS base_money
              FROM players p LEFT JOIN player_bases b ON b.player_id = p.id
-             WHERE $1::text IS NULL OR p.id = $1`, [playerId]),
+             WHERE ${notDeletedPlayer("p.id")} AND ($1::text IS NULL OR p.id = $1)`, [playerId]),
         pool.query<{ player_id: string; item_key: string; quantity: number; in_base: boolean }>(
             `SELECT player_id, item_key, quantity, false AS in_base FROM player_items WHERE $1::text IS NULL OR player_id = $1
              UNION ALL
@@ -81,7 +82,7 @@ export async function getNetWorthProfile(playerId: string, isOwner: boolean) {
 export async function recordDailyWorth(): Promise<number> {
     const missing = await getPool().query<{ id: string; day: string }>(
         `SELECT p.id, to_char((now() AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS day FROM players p
-         WHERE NOT EXISTS (SELECT 1 FROM player_daily_worth w
+         WHERE ${notDeletedPlayer("p.id")} AND NOT EXISTS (SELECT 1 FROM player_daily_worth w
              WHERE w.player_id = p.id AND w.day = (now() AT TIME ZONE 'UTC')::date)`,
     );
     if (!missing.rows.length) return 0;

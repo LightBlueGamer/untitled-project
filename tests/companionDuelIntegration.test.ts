@@ -11,6 +11,7 @@ vi.mock("../src/core/database.js", () => ({
 }));
 vi.mock("../src/classes/Player.js", () => ({ default: { invalidate: mocks.invalidate } }));
 
+import accountDeletionSql from "../src/migrations/0007_account_deletion.js";
 import { initializeCompanionStorage } from "../src/game/companions/companionStorage.js";
 import { initializeAuctionStorage } from "../src/game/economy/auctionStorage.js";
 import { initializeCompanionInstances, renameCompanionInstance } from "../src/game/companions/companionInstances.js";
@@ -51,8 +52,9 @@ describe.skipIf(!databaseUrl)("companion PvP with PostgreSQL", () => {
             ('one','mossprout',1),('one','coinling',1),('two','sparkit',1),('two','pebblepup',1),('three','mossprout',1)`);
         await mocks.pool!.query(`INSERT INTO player_companion_teams (player_id,members) VALUES
             ('one',ARRAY['mossprout','coinling']),('two',ARRAY['sparkit','pebblepup']),('three',ARRAY['mossprout'])`);
-        await mocks.pool!.query("DROP TABLE IF EXISTS companion_team_instances, companion_instances, companion_migrations");
+        await mocks.pool!.query("DROP TABLE IF EXISTS mall_companions, companion_team_instances, companion_instances, companion_migrations");
         await initializeCompanionInstances();
+        await mocks.pool!.query(accountDeletionSql);
         mocks.invalidate.mockClear();
     });
     afterAll(async () => {

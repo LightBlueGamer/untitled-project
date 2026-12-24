@@ -1,5 +1,6 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import { robPlayer } from "../../game/economy/robStorage.js";
+import { publicMentions } from "../playerName.js";
 import { formatRemaining } from "./scavenge.js";
 
 export default {
@@ -19,12 +20,14 @@ export default {
         try {
             const result = await robPlayer(interaction.user.id, target.id);
             switch (result.status) {
-                case "success":
+                case "success": {
+                    const mention = await publicMentions([interaction.user.id, target.id]);
                     await interaction.editReply({
-                        content: `<@${interaction.user.id}> robbed $${result.amount.toLocaleString()} from <@${target.id}>'s wallet.`,
+                        content: `${mention(interaction.user.id)} robbed $${result.amount.toLocaleString()} from ${mention(target.id)}'s wallet.`,
                         allowedMentions: { parse: [] },
                     });
                     return;
+                }
                 case "failed":
                     await interaction.editReply("The robbery failed. No money was taken, but your one-hour cooldown has started. Use `/scavenge` while you wait.");
                     return;

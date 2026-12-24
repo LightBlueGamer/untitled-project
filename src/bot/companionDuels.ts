@@ -11,6 +11,7 @@ import {
     BattleRequestError, getBattle, getDiscordPracticeMessages, removeDiscordPracticeMessage,
     trackDiscordPracticeMessage, updateBattle,
 } from "../game/companions/companionBattleStorage.js";
+import { publicMentions } from "./playerName.js";
 import { companionBattleImage, type BattleBoard, type BattleBoardSide } from "./companionBattleImage.js";
 
 type Duel = Awaited<ReturnType<typeof getDuel>>;
@@ -279,9 +280,10 @@ export async function handlePracticeButton(interaction: ButtonInteraction): Prom
     }
 }
 
-function publicChallenge(row: Tracked) {
+async function publicChallenge(row: Tracked) {
+    const mention = await publicMentions([row.challenger!, row.challenged!]);
     return {
-        content: `<@${row.challenger}> challenges <@${row.challenged}> to a companion battle! ` +
+        content: `${mention(row.challenger!)} challenges ${mention(row.challenged!)} to a companion battle! ` +
             `${Number(row.wager) ? `$${Number(row.wager).toLocaleString()} per player; both stakes are held on acceptance.` : "No bet."} ` +
             `Expires <t:${Math.floor(row.expires_at!.getTime() / 1000)}:R>.`,
         embeds: [],
@@ -318,7 +320,7 @@ export async function syncDiscordDuels(client: Client): Promise<void> {
                     };
                     finished = Boolean(first.battle.result);
                 } else if (row.challenger && row.challenged && row.expires_at) {
-                    payload = publicChallenge(row);
+                    payload = await publicChallenge(row);
                 } else {
                     payload = { content: "This challenge is no longer available.", embeds: [], components: [] };
                     finished = true;

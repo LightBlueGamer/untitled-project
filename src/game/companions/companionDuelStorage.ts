@@ -9,6 +9,8 @@ import {
 } from "./companionBattle.js";
 import { BattleRequestError } from "./companionBattleStorage.js";
 import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
+import { dealProblem } from "../players/accountDeletion.js";
+import { notDeletedPlayer } from "../players/deletedPlayers.js";
 
 const MAX_BALANCE = 9007199254740991n;
 export const MAX_DUEL_WAGER = Number(MAX_BALANCE / 2n);
@@ -130,6 +132,11 @@ async function lockPlayers(client: PoolClient, ids: string[]): Promise<void> {
     if (result.rowCount !== ids.length) throw new BattleRequestError("Player not found.", 404);
 }
 
+async function assertCanDuel(client: PoolClient, user: string, other?: string): Promise<void> {
+    const problem = await dealProblem(client, user, other);
+    if (problem) throw new BattleRequestError(problem, 409);
+}
+
 async function assertAvailable(client: PoolClient, id: string): Promise<void> {
     const active = await client.query(`
         SELECT 1 FROM companion_duels WHERE status='active' AND (player_one=$1 OR player_two=$1)
@@ -225,6 +232,7 @@ function duelView(row: DuelRow, user: string) {
 
 async function createDuel(tx: Transaction, first: string, second: string, wager: number, challengeId?: string): Promise<DuelRow> {
     await lockPlayers(tx.client, [first, second]);
+    await assertCanDuel(tx.client, second, first);
     await assertAvailable(tx.client, first);
     await assertAvailable(tx.client, second);
     const state = newCompanionDuel(await getIndividualCompanionTeam(first, tx.client), await getIndividualCompanionTeam(second, tx.client));
@@ -254,7 +262,7 @@ export async function searchDuelPlayers(user: string, search: string) {
     if (!text || text.length > 100) throw new BattleRequestError("Enter a player name or ID of up to 100 characters.", 400);
     const result = await getPool().query<{ id: string; name: string }>(`
         SELECT id, COALESCE(NULLIF(btrim(data->>'name'), ''), 'Player') AS name FROM players
-        WHERE id<>$1 AND (strpos(lower(COALESCE(data->>'name','')),lower($2))>0 OR strpos(lower(id),lower($2))>0)
+        WHERE id<>$1 AND ${notDeletedPlayer()} AND (strpos(lower(COALESCE(data->>'name','')),lower($2))>0 OR strpos(lower(id),lower($2))>0)
         ORDER BY lower(COALESCE(data->>'name','')),id LIMIT 20
     `, [user, text]);
     return result.rows;
@@ -266,6 +274,7 @@ export async function createDuelChallenge(user: string, opponent: string, wager:
     if (!opponent || opponent === user || opponent.length > 100) throw new BattleRequestError("Choose another player.", 400);
     return transaction(async tx => {
         await lockPlayers(tx.client, [user, opponent]);
+        await assertCanDuel(tx.client, user, opponent);
         await assertAvailable(tx.client, user);
         await assertAvailable(tx.client, opponent);
         newCompanionDuel(await getIndividualCompanionTeam(user, tx.client), await getIndividualCompanionTeam(opponent, tx.client));
@@ -308,6 +317,7 @@ export async function cancelDuelChallenge(user: string, id: string): Promise<voi
 export async function joinDuelQueue(user: string) {
     return transaction(async tx => {
         await lockPlayers(tx.client, [user]);
+        await assertCanDuel(tx.client, user);
         await assertAvailable(tx.client, user);
         const team = await getIndividualCompanionTeam(user, tx.client);
         if (!team.length) throw new BattleRequestError("Add companions to your team first.", 400);

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { browserDeveloperId } from "./tests/browser/developer.js";
 
 const databaseUrl = process.env.BROWSER_TEST_DATABASE_URL;
 const redisUrl = process.env.BROWSER_TEST_REDIS_URL;
@@ -36,6 +37,7 @@ export default defineConfig({
             PORT: "6969",
             POSTGRES_URL: databaseUrl,
             REDIS_URL: redisUrl,
+            DEVELOPERS: browserDeveloperId,
             COMPANION_ANIMATION_CACHE_DIR: "test-results/companion-animations",
         },
     },

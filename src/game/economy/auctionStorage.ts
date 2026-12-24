@@ -8,6 +8,7 @@ import { companionInstanceColumns, companionInstanceFromRow, type InstanceRow } 
 import { recordAssetAcquisition } from "../players/assetHighlights.js";
 import { createEventNotification } from "../players/notifications.js";
 import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
+import { dealProblem } from "../players/accountDeletion.js";
 
 type AssetKind = "item" | "companion" | "lootbox" | "boost";
 interface Asset { kind: AssetKind; key: string; name: string; quantity: number; details?: Record<string, unknown> }
@@ -193,9 +194,15 @@ export async function auctionInventory(id: string) {
     ];
 }
 
+async function assertCanDeal(client: PoolClient, user: string): Promise<void> {
+    await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [user]);
+    const problem = await dealProblem(client, user);
+    if (problem) throw new AuctionError(problem, 409);
+}
+
 export async function createAuction(seller: string, input: { kind: AssetKind; key: string; quantity: number; title: string; description: string; price: number; hours: number; instanceId?: string }) {
     return transaction(async client => {
-        await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [seller]);
+        await assertCanDeal(client, seller);
         const fee = Math.max(10, Math.ceil(input.price / 100));
         await money(client, seller, -fee);
         let asset: Asset = { kind: input.kind, key: input.key, name: "", quantity: input.quantity };
@@ -273,6 +280,7 @@ export async function bidAuction(id: string, bidder: string, amount: number) {
         const current = Number(auction.high_bid ?? 0);
         const minimum = current ? current + Math.max(1, Math.ceil(current * .05)) : Number(auction.starting_price);
         if (amount < minimum) throw new AuctionError(`Minimum bid is $${minimum}.`, 409);
+        await assertCanDeal(client, bidder);
         const additional = auction.high_bidder === bidder ? amount - current : amount;
         await money(client, bidder, -additional);
         if (auction.high_bidder && auction.high_bidder !== bidder) {

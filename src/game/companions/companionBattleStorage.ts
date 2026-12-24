@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getPool } from "../../core/database.js";
 import { getIndividualCompanionTeam } from "./teamStorage.js";
 import { BATTLE_RULES, companionBattleView, newCompanionBattle, playCompanionRound, type BattleAction, type CompanionBattle } from "./companionBattle.js";
+import { notDeletedPlayer } from "../players/deletedPlayers.js";
 
 export class BattleRequestError extends Error {
     constructor(message: string, public status: number) { super(message); }
@@ -56,7 +57,7 @@ export async function startBattle(playerId: string, discordMessage?: { channelId
         const state = newCompanionBattle(await getIndividualCompanionTeam(playerId, client));
         const opponent = await client.query<{ id: string; name: string }>(
             `SELECT id, btrim(data->>'name') AS name FROM players
-             WHERE id <> $1 AND btrim(COALESCE(data->>'name', '')) <> ''
+             WHERE id <> $1 AND ${notDeletedPlayer()} AND btrim(COALESCE(data->>'name', '')) <> ''
              ORDER BY random() LIMIT 1`, [playerId],
         );
         state.opponent = opponent.rows[0] ?? { id: null, name: "Arena Challenger" };

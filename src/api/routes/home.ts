@@ -3,6 +3,7 @@ import { getCache, getPool } from "../../core/database.js";
 import { websiteDiscordStatsKey } from "../../web/websiteStats.js";
 import { botInviteUrl } from "../../web/discordInvite.js";
 import { createTimedCache } from "../../core/timedCache.js";
+import { notDeletedPlayer } from "../../game/players/deletedPlayers.js";
 
 const router = Router();
 const statsMaxAgeMs = 45 * 60 * 1000;
@@ -57,7 +58,7 @@ router.get("/", async (_request, response) => {
                                     ) AS levels(level)
                                 ), 0)
                         )), 0)::text AS total_experience
-                    FROM players p
+                    FROM players p WHERE ${notDeletedPlayer("p.id")}
                 ),
                 ranked_players AS (
                     SELECT
@@ -67,7 +68,7 @@ router.get("/", async (_request, response) => {
                         COALESCE((data->>'level')::numeric, 1) AS level,
                         COALESCE((data->>'experience')::numeric, 0) AS experience,
                         COALESCE((data->>'balance')::numeric, 0) AS balance
-                    FROM players
+                    FROM players WHERE ${notDeletedPlayer()}
                     ORDER BY
                         COALESCE((data->>'prestige')::numeric, 0) DESC,
                         COALESCE((data->>'level')::numeric, 1) DESC,

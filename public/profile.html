@@ -285,10 +285,22 @@
                 <form id="profileNameForm" class="profile-settings-card profile-name-form hidden">
                   <label for="profileNameInput">Display name</label>
                   <input id="profileNameInput" type="text" maxlength="64" autocomplete="off" required>
-                  <span class="profile-settings-hint">1–32 characters. Your Discord username stays visible on your profile.</span>
+                  <span class="profile-settings-hint">1–32 characters. Your Discord username stays visible on your profile unless you turn on anonymous mode.</span>
                   <div class="profile-settings-actions"><button id="saveProfileName" class="btn" type="submit">Save changes</button></div>
                   <p id="profileNameStatus" role="status" aria-live="polite"></p>
                 </form>
+                <div id="profileAnonymousCard" class="profile-settings-card hidden">
+                  <div class="profile-setting-toggle">
+                    <div><strong>Anonymous mode</strong><p class="profile-settings-hint">Hide your Discord username and avatar from other players. They see your display name, or “Anonymous” if you have not chosen one.</p></div>
+                    <input id="anonymousMode" type="checkbox" aria-label="Anonymous mode">
+                  </div>
+                  <p id="anonymousModeStatus" role="status" aria-live="polite"></p>
+                </div>
+                <div class="profile-settings-card">
+                  <strong>Your data</strong>
+                  <p class="profile-settings-hint">Read <a href="/privacy">what Prestigious stores about you</a>, or ask for your account to be deleted.</p>
+                  <div class="profile-settings-actions"><a class="btn secondary-btn" href="/delete-account">Delete account</a></div>
+                </div>
               </section>
               <div id="profileDetailSettings" class="hidden">
                 <section id="profileSettingsAppearance" class="profile-settings-category hidden" role="tabpanel" data-settings-panel="appearance" aria-labelledby="appearanceSettingsTitle">

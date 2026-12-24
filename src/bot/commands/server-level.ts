@@ -1,6 +1,7 @@
 import { MessageFlags, SlashCommandBuilder, type ChatInputCommandInteraction } from "discord.js";
 import { evaluateGuildFormula } from "../../game/guilds/guildFormula.js";
 import { getGuildLevelLeaderboard, getGuildLevelPlayer, getGuildLevelSettings } from "../../game/guilds/guildLevelStorage.js";
+import { publicMentions } from "../playerName.js";
 
 export default {
     devMode: false,
@@ -30,16 +31,18 @@ export default {
                 return;
             }
             const required = evaluateGuildFormula(settings.levelFormula, { level: player.level, prestige: player.prestige, baseXp: 0 }, "level");
+            const mention = await publicMentions([player.userId]);
             await interaction.editReply({
-                content: `<@${player.userId}>: server prestige ${player.prestige}, level ${player.level}, ${player.experience.toLocaleString()} / ${required.toLocaleString()} XP.`,
+                content: `${mention(player.userId)}: server prestige ${player.prestige}, level ${player.level}, ${player.experience.toLocaleString()} / ${required.toLocaleString()} XP.`,
                 allowedMentions: { parse: [] },
             });
             return;
         }
         const players = await getGuildLevelLeaderboard(interaction.guildId);
+        const mention = await publicMentions(players.map(player => player.userId));
         await interaction.editReply({
             content: players.length ? `Server leaderboard:\n${players.map((player, index) =>
-                `${index + 1}. <@${player.userId}> — prestige ${player.prestige}, level ${player.level}, ${player.experience.toLocaleString()} XP`).join("\n")}`
+                `${index + 1}. ${mention(player.userId)} — prestige ${player.prestige}, level ${player.level}, ${player.experience.toLocaleString()} XP`).join("\n")}`
                 : "No one has earned server XP yet.",
             allowedMentions: { parse: [] },
         });

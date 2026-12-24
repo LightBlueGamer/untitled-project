@@ -3,6 +3,7 @@ import type { Server } from "node:http";
 import express from "express";
 import { Client } from "pg";
 import { expect, test, vi } from "vitest";
+import { notDeletedPlayer } from "../src/game/players/deletedPlayers.js";
 
 const mocks = vi.hoisted(() => ({ connect: vi.fn(), get: vi.fn() }));
 vi.mock("../src/core/database.js", () => ({
@@ -30,7 +31,7 @@ test.skipIf(!databaseUrl)("homepage totals match JIT-on results and restore the 
         const source = await readFile("src/api/routes/home.ts", "utf8");
         const sql = source.match(/client\.query<HomeStatsRow>\(`([\s\S]*?)`\)/)?.[1];
         if (!sql) throw new Error("Homepage statistics query not found");
-        const expected = (await client.query(sql)).rows[0];
+        const expected = (await client.query(sql.replace(/\$\{notDeletedPlayer\((?:"([^"]+)")?\)\}/g, (_match, column) => notDeletedPlayer(column)))).rows[0];
         mocks.connect.mockResolvedValue({ query: client.query.bind(client), release: vi.fn() });
         mocks.get.mockResolvedValue(null);
         const { default: router } = await import("../src/api/routes/home.js");

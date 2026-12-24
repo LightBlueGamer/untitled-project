@@ -699,6 +699,7 @@ async function loadProfile(id, fresh = false) {
   $('#profileUseStatus').textContent = '';
   $('#profileBulkSale').classList.add('hidden');
   $('#profileNameForm').classList.add('hidden');
+  $('#profileAnonymousCard').classList.add('hidden');
   settingsCategory = 'profile';
   renderSettingsCategory(settingsCategory);
   $('#profileDetailSettings').classList.add('hidden');
@@ -735,9 +736,8 @@ async function loadProfile(id, fresh = false) {
     $('#avatar').classList.toggle('hidden', hasAvatar);
     if (hasAvatar) avatar.src = p.discord.avatarUrl;
     const username = p.discord?.username || (currentUser?.id === p.id ? currentUser.username : null);
-    $('#profileUsername').textContent = username
-      ? `@${username}`
-      : 'Discord profile unavailable';
+    $('#profileUsername').textContent = p.anonymous ? 'Discord username hidden'
+      : username ? `@${username}` : 'Discord profile unavailable';
     const requiredXP = Number(p.requiredXP) || 0;
     const experience = Number(p.experience) || 0;
     const progress = requiredXP > 0 ? Math.min(100, Math.max(0, experience / requiredXP * 100)) : 0;
@@ -770,6 +770,9 @@ async function loadProfile(id, fresh = false) {
       $('#profileTab-settings').classList.remove('hidden');
       $('#profileNameInput').value = p.name || '';
       $('#profileNameForm').classList.remove('hidden');
+      $('#anonymousMode').checked = p.anonymous === true;
+      $('#anonymousModeStatus').textContent = p.anonymous ? `Other players see you as “${p.name}”.` : '';
+      $('#profileAnonymousCard').classList.remove('hidden');
       $('#profileDetailSettings').classList.remove('hidden');
       void loadProfileAuctionNotifications(id);
     }
@@ -1037,6 +1040,38 @@ async function saveProfileName(event) {
     if (profileId === id) $('#profileNameStatus').textContent = error.message;
   } finally {
     button.disabled = false;
+  }
+}
+
+async function saveAnonymousMode() {
+  if (!currentUser || profileId !== currentUser.id) return;
+  const id = profileId;
+  const input = $('#anonymousMode');
+  const anonymous = input.checked;
+  input.disabled = true;
+  $('#anonymousModeStatus').textContent = 'Saving…';
+  try {
+    const response = await fetch(`${API_BASE}/me/anonymous`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ anonymous }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    const player = allPlayers.find(item => String(item.id) === String(id));
+    if (player) player.name = data.name;
+    if (profileId !== id) return;
+    await loadProfile(id, true);
+    if (profileId === id) $('#anonymousModeStatus').textContent = data.anonymous
+      ? `Anonymous mode is on. Other players see you as “${data.name}”.`
+      : 'Anonymous mode is off. Your Discord username is visible again.';
+  } catch (error) {
+    if (profileId === id) {
+      input.checked = !anonymous;
+      $('#anonymousModeStatus').textContent = `Could not save setting. ${error.message}`;
+    }
+  } finally {
+    input.disabled = false;
   }
 }
 
@@ -2420,6 +2455,7 @@ if (!isProfilePage) {
     if (tab) selectProfileTab(tab, false, true);
   });
   $('#detailedOverview').addEventListener('change', saveDetailedOverviewSetting);
+  $('#anonymousMode').addEventListener('change', saveAnonymousMode);
   $('#autoSell').addEventListener('change', saveAutoSellSetting);
   for (const selector of ['#saleProtectionCategories', '#saleProtectionRarities']) {
     $(selector).addEventListener('change', event => {

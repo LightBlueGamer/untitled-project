@@ -9,6 +9,7 @@ import { companionInstanceColumns, companionInstanceFromRow, type InstanceRow } 
 import { auctionInventory, toolEquipped } from "./auctionStorage.js";
 import { voteCrateRarityBonus } from "../../resources/votes.js";
 import { recordAssetAcquisition } from "../players/assetHighlights.js";
+import { dealProblem } from "../players/accountDeletion.js";
 import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
 
 export class TradeError extends Error {
@@ -139,11 +140,17 @@ async function invalidate(ids: string[]): Promise<void> {
     }
 }
 
+async function assertCanTrade(client: PoolClient, user: string, other: string): Promise<void> {
+    const problem = await dealProblem(client, user, other);
+    if (problem) throw new TradeError(problem, 409);
+}
+
 export async function createTrade(inviter: string, invitee: string): Promise<string> {
     if (inviter === invitee) throw new TradeError("You cannot trade with yourself.");
     const id = randomUUID();
     await transaction(async client => {
         await lockPlayers(client, [inviter, invitee]);
+        await assertCanTrade(client, inviter, invitee);
         await client.query(`INSERT INTO trades (id,inviter,invitee,expires_at)
             VALUES ($1,$2,$3,clock_timestamp()+interval '1 hour')`, [id, inviter, invitee]);
     });
@@ -206,6 +213,7 @@ export async function acceptTrade(user: string, id: string): Promise<void> {
         const trade = await lockTrade(client, id, user);
         if (trade.status !== "invited" || trade.invitee !== user) throw new TradeError("Only the invited player can accept this invitation.", 409);
         await lockPlayers(client, [trade.inviter, trade.invitee]);
+        await assertCanTrade(client, user, trade.inviter);
         const existing = await client.query(`SELECT 1 FROM trades WHERE status='active'
             AND (inviter=ANY($1::text[]) OR invitee=ANY($1::text[])) LIMIT 1`, [[trade.inviter, trade.invitee]]);
         if (existing.rowCount) throw new TradeError("One of the players already has an active trade.", 409);

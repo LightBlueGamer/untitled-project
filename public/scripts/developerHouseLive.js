@@ -3,6 +3,9 @@
   const liveTab = document.querySelector('#developerTabHouseLive');
   const overview = document.querySelector('#developerOverview');
   const live = document.querySelector('#developerHouseLive');
+  const deletionsTab = document.querySelector('#developerTabDeletions');
+  const deletions = document.querySelector('#developerDeletions');
+  const tabs = [[overviewTab, overview], [liveTab, live], [deletionsTab, deletions]];
   const form = document.querySelector('#houseLiveSearch');
   const query = document.querySelector('#houseLiveQuery');
   const status = document.querySelector('#houseLiveStatus');
@@ -49,15 +52,14 @@
     return data;
   }
 
-  function showTab(showLive) {
-    active = showLive;
-    overview.classList.toggle('hidden', showLive);
-    live.classList.toggle('hidden', !showLive);
-    for (const [tab, chosen] of [[overviewTab, !showLive], [liveTab, showLive]]) {
-      tab.setAttribute('aria-selected', String(chosen));
-      tab.tabIndex = chosen ? 0 : -1;
+  function showTab(chosen) {
+    active = chosen === liveTab;
+    for (const [tab, panel] of tabs) {
+      panel.classList.toggle('hidden', tab !== chosen);
+      tab.setAttribute('aria-selected', String(tab === chosen));
+      tab.tabIndex = tab === chosen ? 0 : -1;
     }
-    if (showLive) {
+    if (active) {
       if (!players.children.length) void searchPlayers();
       if (selected) void refresh();
     }
@@ -489,15 +491,15 @@
     }
   }
 
-  overviewTab.addEventListener('click', () => showTab(false));
-  liveTab.addEventListener('click', () => showTab(true));
-  for (const tab of [overviewTab, liveTab]) {
+  for (const [index, [tab]] of tabs.entries()) {
+    tab.addEventListener('click', () => showTab(tab));
     tab.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const showLive = event.key === 'End' || (event.key !== 'Home' && tab === overviewTab);
-      showTab(showLive);
-      (showLive ? liveTab : overviewTab).focus();
+      const [target] = tabs[event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+        : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+      showTab(target);
+      target.focus();
     });
   }
   form.addEventListener('submit', event => { event.preventDefault(); void searchPlayers(); });

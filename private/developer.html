@@ -27,6 +27,7 @@
         <div class="profile-tabs" role="tablist" aria-label="Developer sections">
           <button id="developerTabOverview" type="button" role="tab" aria-controls="developerOverview" aria-selected="true">Overview</button>
           <button id="developerTabHouseLive" type="button" role="tab" aria-controls="developerHouseLive" aria-selected="false" tabindex="-1">House Learns live</button>
+          <button id="developerTabDeletions" type="button" role="tab" aria-controls="developerDeletions" aria-selected="false" tabindex="-1">Deletion requests</button>
         </div>
         <div id="developerOverview" role="tabpanel" aria-labelledby="developerTabOverview">
         <section class="panel developer-settings" aria-label="Casino view">
@@ -92,6 +93,12 @@
           <button id="houseLiveMore" class="nav-link hidden" type="button">More players</button>
           <div id="houseLiveGame"></div>
         </section>
+        <section id="developerDeletions" class="panel developer-settings hidden" role="tabpanel" aria-labelledby="developerTabDeletions">
+          <h2>Deletion requests</h2>
+          <p>Accepted accounts are deleted after 7 days. Their items and companions go on sale in The Mall. This cannot be undone afterwards.</p>
+          <p id="deletionRequestsStatus" class="status" role="status" aria-live="polite">Loading requests…</p>
+          <div id="deletionRequests" class="deletion-requests"></div>
+        </section>
       </main>
     </div>
     <script src="/scripts/nav.js"></script>
@@ -99,5 +106,6 @@
     <script src="/scripts/developerHouseLearns.js"></script>
     <script src="/scripts/pokerCards.js"></script>
     <script src="/scripts/developerHouseLive.js"></script>
+    <script src="/scripts/developerDeletions.js"></script>
   </body>
 </html>

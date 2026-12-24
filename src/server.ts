@@ -15,6 +15,7 @@ import { maintainItemProbabilities } from './game/items/itemProbabilityBlocks.js
 import { describeError, pruneOpsEvents, recordOpsEvent, tickOpsPush } from './core/opsEvents.js'
 import { checkBackupWatchdog, tickStatusMonitor } from './core/statusMonitor.js'
 import { tickCasinoCashback } from './game/casino/cashback.js'
+import { tickAccountDeletions } from './game/players/deleteAccount.js'
 
 const port = Number(process.env.PORT) || 3000
 
@@ -64,6 +65,7 @@ async function startServer(): Promise<void> {
     every(60_000, 'Status monitor', () => tickStatusMonitor())
     every(10 * 60_000, 'Backup watchdog', () => checkBackupWatchdog())
     every(5 * 60_000, 'Casino cashback', () => tickCasinoCashback())
+    every(60_000, 'Account deletion', tickAccountDeletions)
 
     const server = await listen(app, port)
     console.log(`Server listening on http://localhost:${port}`)

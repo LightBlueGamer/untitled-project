@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.js";
 
-const loginPages = new Set(["battle", "casino", "notifications", "skills", "trade"]);
+const loginPages = new Set(["battle", "casino", "delete-account", "notifications", "skills", "trade"]);
 const queries: Record<string, string> = { companion: "?key=sootsqueak", item: "?key=potato" };
 const pages = readdirSync("public").filter(file => file.endsWith(".html")).map(file => file.slice(0, -5));
 

@@ -1,5 +1,6 @@
 import type Player from "../../classes/Player.js";
 import { getPool } from "../../core/database.js";
+import { notDeletedPlayer } from "./deletedPlayers.js";
 
 export type LeaderboardEntry = Pick<Player, "id" | "name" | "prestigeLevel" | "level" | "experience" | "balance">;
 
@@ -17,7 +18,7 @@ const number = (field: string, fallback = 0) => `COALESCE((data->>'${field}')::f
 export async function getTopRanks(userId: string): Promise<{ moneyRank: number | null; xpRank: number | null }> {
     const rank = (field: string) => `(SELECT rank FROM (
         SELECT id, row_number() OVER (ORDER BY value DESC, id COLLATE "C")::int AS rank
-        FROM (SELECT id, ${number(field)} AS value FROM players
+        FROM (SELECT id, ${number(field)} AS value FROM players WHERE ${notDeletedPlayer()}
               ORDER BY value DESC, id COLLATE "C" LIMIT 3) top
     ) ranked WHERE id = $1)`;
     const result = await getPool().query<{ money_rank: number | null; xp_rank: number | null }>(
@@ -34,7 +35,7 @@ export async function getLeaderboardPage(userId: string, requestedPage: number, 
         `WITH stats AS (
             SELECT id, COALESCE(data->>'name', id) AS name, ${number("prestige")} AS prestige,
                 ${number("level", 1)} AS level, ${number("experience")} AS experience, ${number("balance")} AS balance
-            FROM players
+            FROM players WHERE ${notDeletedPlayer()}
         ), ranked AS MATERIALIZED (
             SELECT *, row_number() OVER (
                 ORDER BY prestige DESC, level DESC, experience DESC, balance DESC, id COLLATE "C"

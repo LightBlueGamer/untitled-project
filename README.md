@@ -55,13 +55,32 @@ Visit [your profile](https://prestigious.mot-dnd.org/profile) to:
 | Boosts | Review temporary effects, skills, prestige bonuses, and equipment bonuses. |
 | Skill tree | Explore upgrade paths and spend skill points. |
 | Base | Store valuables, construct buildings, manage breeding, and speed up eggs. |
-| Settings | Choose your display name, website palette, detailed overview, and recipe-sale protection. |
+| Settings | Choose your display name, anonymous mode, website palette, detailed overview, and recipe-sale protection. |
 
 Net worth adds up your wallet, items at their current sell value, and companions
 valued by rarity, variant, and Potential. Lootboxes, and anything currently held
 by an auction, trade, or casino table, are not counted. Your base is private, so
 its contents are shown only to you and stay out of the public total and the
 leaderboard.
+
+Turn on **anonymous mode** in Settings to hide your Discord username and avatar on
+the website and use your display name instead of a mention in bot messages. If you
+have not chosen a display name, you appear as "Anonymous". Every feature keeps
+working. Trade invitations and battle challenges sent to you in Discord still
+mention you so that you are notified.
+
+### Deleting your account
+
+Open [Delete account](https://prestigious.mot-dnd.org/delete-account) from
+Settings to ask for your data to be deleted. Finish open trades, auctions, and
+bets first. A developer reviews the request; once approved, your data is deleted
+after 7 days. Until then you can keep playing and can change your mind, but you
+cannot start new trades, auctions, bids, or bets.
+
+Your items and companions are sold in The Mall. Records shared with other
+players are kept and show "Deleted Player". If you play again later, you start
+from zero. The [Privacy page](https://prestigious.mot-dnd.org/privacy) lists what
+is stored and how long backups are kept.
 
 Other players' profiles are read-only. Use `/profile` to inspect a player or
 `/leaderboard` to browse the global, prestige-first rankings.
@@ -556,6 +575,10 @@ the Store page, where all players can buy them at their current sell value. They
 remain until bought, including across restocks. Backpacks do not count toward
 item circulation; other items in The Mall do.
 Sales made before this section was introduced are not included.
+
+The **Companions** section of The Mall sells the companions of deleted accounts
+at their net worth value (rarity, variant, and Potential). A companion keeps its
+variant, Potential, gender, and family, but loses its nickname.
 
 ## Wallet robbery
 

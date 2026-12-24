@@ -4,6 +4,7 @@ import { companionIdentity, companionVariants } from "../../resources/companions
 import { backpacks } from "../../resources/items.js";
 import { createTimedCache } from "../../core/timedCache.js";
 import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
+import { notDeletedPlayer } from "./deletedPlayers.js";
 
 type AssetKind = "item" | "companion";
 type HighlightRow = { id: string; name: string | null; quantity?: string; acquired_at?: Date };
@@ -103,7 +104,7 @@ export async function getAssetHighlights(kind: AssetKind, key: string) {
                 SELECT player_id, sum(quantity) AS quantity FROM owned GROUP BY player_id
              )
              SELECT p.id,p.data->>'name' AS name,t.quantity::text AS quantity
-             FROM totals t JOIN players p ON p.id=t.player_id
+             FROM totals t JOIN players p ON p.id=t.player_id WHERE ${notDeletedPlayer("p.id")}
              ORDER BY t.quantity DESC,p.id ASC LIMIT 1`,
             [keys, kind],
         ),

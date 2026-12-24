@@ -13,6 +13,7 @@ vi.mock("../src/core/database.js", () => ({
 }));
 vi.mock("../src/web/auth.js", () => ({ loadSession: async () => mocks.user }));
 
+import accountDeletionSql from "../src/migrations/0007_account_deletion.js";
 import { initializeCompanionStorage, loseCompanion, obtainCompanion } from "../src/game/companions/companionStorage.js";
 import { initializeItemStorage } from "../src/game/items/itemStorage.js";
 import { createAuction, initializeAuctionStorage } from "../src/game/economy/auctionStorage.js";
@@ -41,6 +42,7 @@ integration("companion teams with PostgreSQL", () => {
         await initializeItemStorage();
         await initializeAuctionStorage();
         await initializeCompanionInstances();
+        await mocks.pool.query(accountDeletionSql);
         await mocks.pool.query(`INSERT INTO players (id, data) VALUES
             ('owner', '{"name":"Owner","balance":1000}'), ('copies', '{"name":"Copies","balance":1000}'),
             ('full', '{"name":"Full","balance":1000}')`);

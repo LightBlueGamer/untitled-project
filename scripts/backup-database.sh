@@ -6,13 +6,14 @@ cd "$(dirname "$0")/.."
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups/prestigious}"
 DAILY_KEEP_DAYS="${DAILY_KEEP_DAYS:-7}"
 WEEKLY_KEEP_DAYS="${WEEKLY_KEEP_DAYS:-56}"
+OFFSITE_KEEP_DAYS="${OFFSITE_KEEP_DAYS:-56}"
 OFFSITE_REMOTE="${OFFSITE_REMOTE:-r2crypt:}"
 RCLONE="${RCLONE:-$(command -v "$HOME/.local/bin/rclone" || command -v rclone || true)}"
 COMPOSE="docker compose -f compose.yaml"
 
 ops_event() {
-    printf "%s\n" "INSERT INTO ops_events (source,kind,level,title,body) VALUES ('backup',:'kind',:'level',:'title',:'body');" |
-        $COMPOSE exec -T postgres sh -c 'psql -q -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v kind="$1" -v level="$2" -v title="$3" -v body="$4"' ops "$1" "$2" "$3" "$4" >/dev/null 2>&1 || true
+    printf "%s\n" "INSERT INTO ops_events (source,kind,level,title,body) VALUES (:'source',:'kind',:'level',:'title',:'body');" |
+        $COMPOSE exec -T postgres sh -c 'psql -q -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v kind="$1" -v level="$2" -v title="$3" -v body="$4" -v source="$5"' ops "$1" "$2" "$3" "$4" "${5:-backup}" >/dev/null 2>&1 || true
 }
 
 mkdir -p "$BACKUP_DIR/daily" "$BACKUP_DIR/weekly"
@@ -63,6 +64,14 @@ if [ -n "$OFFSITE_REMOTE" ]; then
     else
         echo "$(date -Is) off-site upload failed; the local backup is kept" >&2
         ops_event upload_failed error "Off-site upload failed" "rclone could not upload the backup. The local backup is kept."
+        reported=1
+        exit 1
+    fi
+    if "$RCLONE" delete --retries 3 --min-age "${OFFSITE_KEEP_DAYS}d" --include '/prestigious-*.dump' "${OFFSITE_REMOTE}daily"; then
+        echo "$(date -Is) off-site cleanup ok: copies older than $OFFSITE_KEEP_DAYS days are removed"
+    else
+        echo "$(date -Is) off-site cleanup failed; the new backup was uploaded" >&2
+        ops_event cleanup_failed error "Off-site cleanup failed" "rclone could not remove copies older than $OFFSITE_KEEP_DAYS days. The new backup was uploaded." backup_cleanup
         reported=1
         exit 1
     fi

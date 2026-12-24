@@ -6,6 +6,8 @@ import { companionImage } from "../src/resources/companionImages.js";
 
 const profiles = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../src/web/discordProfile.js", () => ({ getDiscordProfile: profiles.get }));
+const identity = vi.hoisted(() => ({ names: vi.fn(async () => new Map<string, string>()) }));
+vi.mock("../src/web/anonymousPlayers.js", () => ({ anonymousName: "Anonymous", anonymousNames: identity.names }));
 import creditsRouter from "../src/api/routes/credits.js";
 
 let server: Server;
@@ -53,6 +55,14 @@ describe("credits API", () => {
         ["xp", 1], ["xp", 2], ["xp", 3],
     ])("serves the %s rank %i badge", async (category, rank) => {
         await expectSmallBadge(`${category}-rank-${rank}-badge`);
+    });
+
+    test("hides the Discord profile of an anonymous person", async () => {
+        identity.names.mockResolvedValueOnce(new Map([[developer, "Shadow"]]));
+        profiles.get.mockResolvedValue(null);
+        const body = await (await fetch(url)).json() as { people: { profile: unknown }[] };
+        expect(body.people[0].profile).toEqual({ username: null, displayName: "Shadow", avatarUrl: null });
+        expect(profiles.get.mock.calls).toEqual([[artist]]);
     });
 
     test("returns configured roles and only unique existing companion artwork", async () => {
