@@ -48,6 +48,15 @@ file its own fresh database.
 To use other disposable servers instead (CI does, with service containers),
 set `TEST_DB_ADMIN_URL` and `TEST_DB_REDIS_URL` before `npm run test:integration`.
 
+Browser tests (`tests/browser/*.browser.ts`, Playwright) open every page in
+`public/` on desktop and phone sizes and play a few games. They use the same
+disposable database and port 6969: run `npx playwright install chromium` once,
+then `npm run test:db:up` and `npm run test:browser` (optionally
+`-- --project=phone` or `-- -g casino`). Failure screenshots and traces are in
+`test-results/`. New pages in `public/` are covered automatically; add pages
+that require login to `loginPages`. Don't run them at the same time as the
+integration tests, because both clear the test Redis.
+
 ## Database schema changes
 
 - Make every new schema change a migration: add
