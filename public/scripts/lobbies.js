@@ -1,5 +1,5 @@
 // Multiplayer lobbies for Pass the Bills and Poker. Relies on globals from casino.js.
-/* global $, api, format, cell, setBalance, refreshBalance, sound, setCasinoPayoutMultiplier */
+/* global $, api, format, cell, setBalance, refreshBalance, sound, setCasinoCashbackRate */
 (() => {
   const POLL_MS = 1000;
   const LIST_POLL_MS = 5000;
@@ -269,8 +269,8 @@
   function show(lobby, fresh = false) {
     const previous = current;
     current = lobby;
-    if (lobby.casinoPayoutMultiplier !== undefined) {
-      setCasinoPayoutMultiplier(lobby.casinoPayoutMultiplier);
+    if (lobby.casinoCashbackRate !== undefined) {
+      setCasinoCashbackRate(lobby.casinoCashbackRate);
     }
     clockOffset = lobby.now - Date.now();
     const signature = JSON.stringify(lobby, (key, value) =>

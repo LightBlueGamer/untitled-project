@@ -27,8 +27,8 @@ speedInput.addEventListener('input', () => {
 });
 
 let balance = 0;
-let casinoPayoutMultiplier = 1;
-let updateBillsPreview = () => {};
+let casinoCashbackRate = 0;
+let cashbackRefreshTimer = null;
 let risk = 'medium';
 let multipliers = [];
 let activeBalls = [];
@@ -188,15 +188,20 @@ function setBalance(value) {
   balanceElement.textContent = format(balance);
 }
 
-function setCasinoPayoutMultiplier(value) {
-  const multiplier = Number(value) || 1;
-  casinoPayoutMultiplier = multiplier;
-  const bonus = Math.max(0, (multiplier - 1) * 100);
-  const formattedBonus = bonus.toLocaleString(undefined, { maximumFractionDigits: 1 });
-  $('#casinoPayoutBonus').textContent = `+${formattedBonus}%`;
-  $('#bjHouseBonus').textContent = `Winning profit boost: +${formattedBonus}%`;
-  $('#plinkoHouseBonus').textContent = `Winning multipliers include your +${formattedBonus}% house-game payout boost; losing slots are unchanged.`;
-  updateBillsPreview();
+function renderCashback(status) {
+  if (!status) return;
+  $('#casinoBonusNote').textContent = `Today: ${format(status.todayCashback)} back on ${format(Math.max(0, status.todayNetLoss))} net losses. Paid after 00:00 UTC, up to ${format(status.cap)} a day.`;
+}
+
+function setCasinoCashbackRate(value) {
+  casinoCashbackRate = Math.min(0.5, Math.max(0, Number(value) || 0));
+  const percent = (casinoCashbackRate * 100).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  $('#casinoPayoutBonus').textContent = `${percent}%`;
+  if (location.pathname.startsWith('/beta/')) return;
+  window.clearTimeout(cashbackRefreshTimer);
+  cashbackRefreshTimer = setTimeout(() => {
+    api('/balance').then(data => renderCashback(data.cashback)).catch(() => {});
+  }, 1500);
 }
 
 function showMessage(text, kind = '') {
@@ -516,7 +521,7 @@ async function refreshBalance() {
     try {
       const profile = JSON.parse(localStorage.getItem('prestigious-beta-profile-v1'));
       setBalance(Number.isSafeInteger(profile?.balance) && profile.balance >= 0 ? profile.balance : 2500);
-      setCasinoPayoutMultiplier(0);
+      setCasinoCashbackRate(0);
       return;
     } catch (error) {
       console.error('Could not restore beta balance:', error);
@@ -525,7 +530,9 @@ async function refreshBalance() {
   try {
     const data = await api('/balance');
     setBalance(data.balance);
-    setCasinoPayoutMultiplier(data.casinoPayoutMultiplier);
+    casinoCashbackRate = Math.min(0.5, Math.max(0, Number(data.casinoCashbackRate) || 0));
+    $('#casinoPayoutBonus').textContent = `${(casinoCashbackRate * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+    renderCashback(data.cashback);
   } catch (error) {
     balanceElement.textContent = 'Unavailable';
     showMessage(error.message, 'loss');
@@ -566,7 +573,7 @@ async function drop(auto = false) {
     });
 
     multipliers = result.multipliers;
-    setCasinoPayoutMultiplier(result.casinoPayoutMultiplier);
+    setCasinoCashbackRate(result.casinoCashbackRate);
     setBalance(balance - result.totalBet);
     await playDrops(result.drops, bet);
     setBalance(result.balance);
@@ -628,7 +635,7 @@ async function toggleAuto() {
         body: JSON.stringify({ bet, balls: 1, rows: currentRows(), risk })
       });
       multipliers = result.multipliers;
-      setCasinoPayoutMultiplier(result.casinoPayoutMultiplier);
+      setCasinoCashbackRate(result.casinoCashbackRate);
       sound.drop();
       net += result.totalPayout - result.totalBet;
       count++;
@@ -663,7 +670,7 @@ async function loadMultipliers() {
     const data = await api(`/plinko?rows=${currentRows()}&risk=${risk}`);
     if (token === loadToken) {
       multipliers = data.multipliers;
-      setCasinoPayoutMultiplier(data.casinoPayoutMultiplier);
+      setCasinoCashbackRate(data.casinoCashbackRate);
       slotFlash = {};
       draw();
     }
@@ -888,7 +895,7 @@ autoButton.addEventListener('click', toggleAuto);
     dealerTotal.textContent = game.dealerHidden ? `${game.dealerTotal} + ?` : game.dealerTotal;
     playerTotal.textContent = game.playerTotal;
     betShown.textContent = format(game.bet);
-    setCasinoPayoutMultiplier(game.casinoPayoutMultiplier);
+    setCasinoCashbackRate(game.casinoCashbackRate);
     nextCard.classList.toggle('hidden', !game.active || !game.nextCard);
     nextCard.textContent = game.active && game.nextCard
       ? `Developer preview · Next card: ${game.nextCard.rank}${game.nextCard.suit} (Hit/Double; or dealer's first draw on Stand)`
@@ -1074,21 +1081,19 @@ autoButton.addEventListener('click', toggleAuto);
     });
   }
 
-  const MULTIPLIERS = [1, 1.25, 1.5, 1.75, 2, 4];
+  const POT_SHARE = 0.95;
 
   function updatePreview() {
     const bet = Math.max(0, Number(betInput.value) || 0);
     const players = Number(playersInput.value);
-    const multiplier = MULTIPLIERS[players - 3];
+    const multiplier = POT_SHARE;
     const stake = bet * 3;
     const basePayout = Math.floor(stake * players * multiplier);
-    const boostedPayout = stake + Math.floor((basePayout - stake) * casinoPayoutMultiplier);
     $('#billsPlayersValue').textContent = players;
     $('#billsTotal').textContent = format(stake);
-    $('#billsMultiplier').textContent = `${multiplier}×`;
-    $('#billsPossible').textContent = format(boostedPayout);
+    $('#billsMultiplier').textContent = `${Math.round(multiplier * 100)}%`;
+    $('#billsPossible').textContent = format(basePayout);
   }
-  updateBillsPreview = updatePreview;
 
   async function play() {
     const bet = Number(betInput.value);
@@ -1106,7 +1111,7 @@ autoButton.addEventListener('click', toggleAuto);
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bet, players })
       });
-      setCasinoPayoutMultiplier(game.casinoPayoutMultiplier);
+      setCasinoCashbackRate(game.casinoCashbackRate);
       names = game.names;
       sound.chip();
       setBalance(game.balance - game.payout);

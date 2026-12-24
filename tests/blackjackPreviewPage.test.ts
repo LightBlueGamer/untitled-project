@@ -28,7 +28,7 @@ describe("blackjack preview display", () => {
         const active = {
             active: true, player: [card("5"), card("6")], dealer: [card("4")],
             dealerHidden: true, playerTotal: 11, dealerTotal: 4, bet: 10, balance: 100,
-            canDouble: true, casinoPayoutMultiplier: 1,
+            canDouble: true, casinoCashbackRate: 0,
         };
         const odds = { win: 50, push: 10, loss: 40, expectedNet: 1 };
         const api = vi.fn().mockResolvedValueOnce({ ...active, dealer: [card("4"), card("10")], dealerHidden: false, dealerTotal: 14, nextCard: card("3", "♥"),
@@ -39,7 +39,7 @@ describe("blackjack preview display", () => {
         const context = createContext({
             $: node, document: { querySelectorAll: () => [], createElement: () => new Element() },
             window: {}, sound: { card: vi.fn(), chip: vi.fn(), win: vi.fn(), lose: vi.fn(), push: vi.fn() },
-            setTimeout: vi.fn(), setCasinoPayoutMultiplier: vi.fn(), setBalance: vi.fn(),
+            setTimeout: vi.fn(), setCasinoCashbackRate: vi.fn(), setBalance: vi.fn(),
             selectGame: vi.fn(), format: (value: number) => `$${value}`, api,
         });
         const script = readFileSync("public/scripts/casino.js", "utf8");

@@ -7,6 +7,7 @@ export const PAINIATARO_TURNS_PER_ROUND = 3;
 export const PAINIATARO_DISCARDS_PER_ROUND = 3;
 export const PAINIATARO_BOSS_QUOTA_MULTIPLIER = 1.2;
 export const PAINIATARO_BOSS_REWARD = 0.1;
+export const PAINIATARO_STARTING_QUOTA = 325;
 export const PAINIATARO_RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"] as const;
 export const PAINIATARO_SUITS = ["♠", "♥", "♦", "♣"] as const;
 
@@ -89,7 +90,7 @@ export interface PainiataroBoss {
     reward?: number;
 }
 const PAINIATARO_BOSS_REWARDS: Record<PainiataroBossDifficulty, number> = {
-    Easy: 0.05, Medium: PAINIATARO_BOSS_REWARD, Hard: 0.15,
+    Easy: 0.02, Medium: PAINIATARO_BOSS_REWARD, Hard: 0.2,
 };
 const PAINIATARO_BOSSES: readonly (PainiataroBoss & { difficulty: PainiataroBossDifficulty })[] = [
     { kind: "short-hands", name: "The Hourglass", description: "Only 2 scored hands are available this round.", difficulty: "Medium" },
@@ -597,7 +598,7 @@ export function createPainiataroRun(bet: number, betaBalance: number): Painiatar
         bet,
         betaBalance,
         round: 1,
-        quota: 150,
+        quota: PAINIATARO_STARTING_QUOTA,
         quotaMultiplier: 1.05,
         prizeMultiplier: 1.05,
         roundScore: 0,

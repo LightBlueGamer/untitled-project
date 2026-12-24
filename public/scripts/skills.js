@@ -61,7 +61,7 @@ const branchStyles = {
   skill: { label: 'Skill points', icon: '◆' },
   companionSpawn: { label: 'Companion appearance', icon: '✧' },
   companionRarity: { label: 'Companion rarity', icon: '✦' },
-  casino: { label: 'House-game payouts', icon: '♠' },
+  casino: { label: 'Casino cashback', icon: '♠' },
   scavenge: { label: 'Scavenging', icon: '⌕' },
   scavengeCooldown: { label: 'Scavenging cooldown', icon: '⌛' },
   scavengeRarity: { label: 'Rare finds', icon: '◇' },

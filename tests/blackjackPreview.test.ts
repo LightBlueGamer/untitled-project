@@ -84,7 +84,7 @@ beforeEach(() => {
         if (sql.includes("UPDATE players") && mocks.failBalance) return { rowCount: 0, rows: [] };
         return sql.includes("INSERT INTO casino_bets") ? { rowCount: 1 } : { rowCount: 1, rows: [{ balance: "1000" }] };
     });
-    mocks.findById.mockReset().mockResolvedValue({ balance: 1000, casinoPayoutMultiplier: 1 });
+    mocks.findById.mockReset().mockResolvedValue({ balance: 1000, casinoCashbackRate: 0 });
     mocks.invalidate.mockReset().mockResolvedValue(undefined);
 });
 

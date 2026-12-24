@@ -91,14 +91,14 @@ describe("player skill persistence", () => {
         expect(player.toJSON().totalExperience).toBe(expected);
     });
 
-    test("stacks equipped casino companions, casino skills, and permanent prestige bonuses", () => {
+    test("stacks equipped casino companions, casino skills, and permanent prestige bonuses into the cashback rate", () => {
         const player = new Player("Test", "1", {
             skills: ["house_edge_1", "house_edge_2"],
             equippedCompanions: ["vaultstag", "fatefeather"],
             prestigeCasinoPayoutMultiplier: 1.03,
         });
 
-        expect(player.casinoPayoutMultiplier).toBeCloseTo(1.05 * 1.08 * 1.05 * 1.04 * 1.03);
+        expect(player.casinoCashbackRate).toBeCloseTo(1.05 * 1.08 * 1.05 * 1.04 * 1.03 - 1);
     });
 
     test("preserves higher stored totals and persists a reconstructed legacy baseline", async () => {

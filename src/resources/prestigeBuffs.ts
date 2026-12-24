@@ -254,14 +254,14 @@ export const PrestigeBuffs: PrestigeBuff[] = [
         id: 30,
         weight: 4000,
         name: "Lucky Charm",
-        description: "Permanently increases winning payouts in Plinko, Blackjack, Pass the Bills, and solo poker against the house by 3%; losses and multiplayer games are unaffected.",
+        description: "Permanently adds 3% casino cashback on daily net losses in Plinko, Blackjack, Pass the Bills, and solo poker against the house.",
         buff: player => player.addPrestigeCasinoPayoutBonus(.03),
     },
     {
         id: 31,
         weight: 1500,
         name: "House Whisperer",
-        description: "Permanently increases winning payouts in Plinko, Blackjack, Pass the Bills, and solo poker against the house by 6%; losses and multiplayer games are unaffected.",
+        description: "Permanently adds 6% casino cashback on daily net losses in Plinko, Blackjack, Pass the Bills, and solo poker against the house.",
         buff: player => player.addPrestigeCasinoPayoutBonus(.06),
     },
     {

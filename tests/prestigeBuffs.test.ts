@@ -53,14 +53,14 @@ describe("prestige buffs", () => {
         expect(reloaded.prestigeBalanceFlat).toBe(20);
         expect(reloaded.prestigeCompanionSpawnMultiplier).toBeCloseTo(1.15);
         expect(reloaded.prestigeCompanionRarityMultiplier).toBeCloseTo(1.15);
-        expect(reloaded.casinoPayoutMultiplier).toBeCloseTo(1.09);
+        expect(reloaded.casinoCashbackRate).toBeCloseTo(0.09);
         reloaded.prestige();
         expect(reloaded.skillPoints).toBe(0);
         expect(reloaded.prestigeExperienceFlat).toBe(6);
         expect(reloaded.prestigeBalanceFlat).toBe(20);
         expect(reloaded.prestigeCompanionSpawnMultiplier).toBeCloseTo(1.15);
         expect(reloaded.prestigeCompanionRarityMultiplier).toBeCloseTo(1.15);
-        expect(reloaded.casinoPayoutMultiplier).toBeCloseTo(1.09);
+        expect(reloaded.casinoCashbackRate).toBeCloseTo(0.09);
         getPrestigeBuff("28").buff(reloaded);
         expect(reloaded.skillPoints).toBe(6);
     });
@@ -71,7 +71,7 @@ describe("prestige buffs", () => {
         expect(player.prestigeBalanceFlat).toBe(0);
         expect(player.prestigeCompanionSpawnMultiplier).toBe(1);
         expect(player.prestigeCompanionRarityMultiplier).toBe(1);
-        expect(player.casinoPayoutMultiplier).toBe(1);
+        expect(player.casinoCashbackRate).toBe(0);
         const reward = player.assignRandomExperienceAndBalance(() => 0);
         expect(reward.experienceAwarded).toBe(15);
         expect(reward.balanceAwarded).toBe(50);

@@ -106,7 +106,7 @@ export interface Lobby {
     bills: BillsState;
     poker: PokerState;
     solo?: boolean;
-    casinoPayoutMultiplier?: number;
+    casinoCashbackRate?: number;
 }
 
 export const lobbies = new Map<string, Lobby>();

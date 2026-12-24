@@ -97,7 +97,7 @@ describe("Painiataro progression", () => {
         expect(run.hand).toHaveLength(8);
         expect(run.deck).toHaveLength(44);
         expect(new Set(run.hand.map((card) => card.id))).toHaveLength(8);
-        expect(run.quota).toBe(150);
+        expect(run.quota).toBe(325);
         expect(run.quotaMultiplier).toBe(1.05);
         expect(run.prizeMultiplier).toBe(1.07);
         expect(run.discardsUsed).toBe(0);
@@ -125,7 +125,7 @@ describe("Painiataro progression", () => {
         expect(run.phase).toBe("boss-select");
         expect(run.bossOffers).toHaveLength(2);
         expect(new Set(run.bossOffers!.map(boss => boss.kind)).size).toBe(2);
-        expect(run.quota).toBe(200);
+        expect(run.quota).toBe(430);
         choosePainiataroBoss(run, run.bossOffers![0].kind);
         run.boss = { kind: "short-hands", name: "The Hourglass", description: "" };
         expect(run.phase).toBe("playing");
@@ -137,9 +137,9 @@ describe("Painiataro progression", () => {
     });
 
     test.each([
-        ["one-discard", "Easy", 0.05],
+        ["one-discard", "Easy", 0.02],
         ["short-hands", "Medium", 0.1],
-        ["no-pairs", "Hard", 0.15],
+        ["no-pairs", "Hard", 0.2],
     ] as const)("awards the displayed %s boss reward only on clearing the quota", (kind, difficulty, reward) => {
         const run = createPainiataroRun(100, 900);
         run.round = 3;
@@ -369,7 +369,7 @@ describe("Painiataro progression", () => {
         activatePainiataroPower(run, "rippletail", []);
         expect(run.powers).toEqual([]);
         expect(run.peltRippleRounds).toEqual([30]);
-        expect(run.quota).toBe(50);
+        expect(run.quota).toBe(225);
     });
 
     test("score advances rounds and checkpointing follows every third round", () => {
@@ -382,7 +382,7 @@ describe("Painiataro progression", () => {
             continuePainiataroRun(run);
             expect(run.round).toBe(round + 1);
         }
-        expect(run.quota).toBe(200);
+        expect(run.quota).toBe(430);
         expect(run.phase).toBe("boss-select");
         choosePainiataroBoss(run, run.bossOffers!.find(boss => boss.kind === "short-hands")?.kind
             ?? run.bossOffers![0].kind);
@@ -395,7 +395,7 @@ describe("Painiataro progression", () => {
         expect(run.prizeMultiplier).toBe(1.21);
         continuePainiataroRun(run);
         expect(run.round).toBe(4);
-        expect(run.quota).toBe(175);
+        expect(run.quota).toBe(378);
         expect(run.quotaMultiplier).toBe(1.055);
     });
 
@@ -572,10 +572,10 @@ describe("Painiataro progression", () => {
             const run = createPainiataroRun(100, 900);
             run.powers = [{ key: "rippletail" }];
             activatePainiataroPower(run, "rippletail", []);
-            expect(run.quota).toBe(50);
-            expect(painiataroNextQuota(run)).toBe(108);
+            expect(run.quota).toBe(225);
+            expect(painiataroNextQuota(run)).toBe(291);
             expect(() => activatePainiataroPower(run, "rippletail", [])).toThrow("already active");
-            for (const [round, quota] of [[1, 50], [2, 108], [3, 190]]) {
+            for (const [round, quota] of [[1, 225], [2, 291], [3, 420]]) {
                 expect(run.round).toBe(round);
                 expect(run.quota).toBe(quota);
                 if (run.phase === "boss-select") {
@@ -587,13 +587,13 @@ describe("Painiataro progression", () => {
                 if (round < 3) continuePainiataroRun(run);
             }
             expect(run.powers).toEqual([]);
-            expect(painiataroNextQuota(run)).toBe(175);
+            expect(painiataroNextQuota(run)).toBe(378);
         });
 
         test("Rippletail immediately clears the round if its reduction meets the quota", () => {
             const run = createPainiataroRun(100, 900);
             run.powers = [{ key: "rippletail" }];
-            run.roundScore = 50;
+            run.roundScore = 225;
             activatePainiataroPower(run, "rippletail", []);
             expect(run.phase).toBe("round-cleared");
         });

@@ -164,7 +164,7 @@ const creatures: Readonly<Record<Rarity, readonly Creature[]>> = {
         ["Worldshaper", "A giant artisan molding worlds from stardust.", "moneyFlat"],
         ["Chronosage", "An ageless tutor who shares lessons across time.", "points"],
         ["Omnistar", "A bright wanderer carrying a universe of tiny stars.", "xp"],
-        ["Jackpotitan", "A legendary titan whose presence brightens every house-game payout.", "casino"],
+        ["Jackpotitan", "A legendary titan whose presence softens every loss at the house tables.", "casino"],
     ],
 };
 
@@ -206,7 +206,7 @@ function specialtyBonus(specialty: Specialty, level: number): { bonus: Companion
             const percent = 2 + level;
             return {
                 bonus: { type: "casinoPayoutMultiplier", multiplier: 1 + percent / 100 },
-                text: `Increases payouts in house casino games by ${percent}%.`,
+                text: `Adds ${percent}% casino cashback on daily net losses in house casino games.`,
             };
         }
     }

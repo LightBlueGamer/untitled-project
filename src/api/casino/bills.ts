@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { Router } from "express";
 import { getPool } from "../../core/database.js";
 import Player from "../../classes/Player.js";
-import { applyHousePayoutBonus, recordBets } from "./shared.js";
+import { recordBets } from "./shared.js";
 
 const router = Router();
 
@@ -11,8 +11,7 @@ const router = Router();
 const BILLS_PER_PLAYER = 3;
 const BILLS_MIN_PLAYERS = 3;
 const BILLS_MAX_PLAYERS = 8;
-// Indexed by players - BILLS_MIN_PLAYERS: 3 players (2 opponents) up to 8.
-const BILLS_MULTIPLIERS = [1, 1.25, 1.5, 1.75, 2, 4];
+const BILLS_POT_SHARE = 0.95;
 const BILLS_MAX_TURNS = 2000;
 const BILLS_FACES = ["circle", "star", "left", "right"] as const;
 
@@ -96,7 +95,7 @@ router.post("/bills", async (request, response) => {
 
     const stake = bet * BILLS_PER_PLAYER;
     const pot = stake * players;
-    const multiplier = BILLS_MULTIPLIERS[players - BILLS_MIN_PLAYERS];
+    const multiplier = BILLS_POT_SHARE;
     const winnings = Math.floor(pot * multiplier);
     if (!Number.isSafeInteger(winnings)) {
         response.status(400).json({ error: "Bet is too large" });
@@ -109,19 +108,8 @@ router.post("/bills", async (request, response) => {
         response.status(404).json({ error: "Player not found" });
         return;
     }
-    if (!Number.isSafeInteger(applyHousePayoutBonus(
-        winnings,
-        stake,
-        player.casinoPayoutMultiplier,
-    ))) {
-        response.status(400).json({ error: "Potential payout is too large" });
-        return;
-    }
-
     const game = simulateBills(players);
-    const payout = game.winner === 0
-        ? applyHousePayoutBonus(winnings, stake, player.casinoPayoutMultiplier)
-        : 0;
+    const payout = game.winner === 0 ? winnings : 0;
 
     const nameRows = await getPool().query<{ name: string }>(
         `SELECT data->>'name' AS name
@@ -157,7 +145,7 @@ router.post("/bills", async (request, response) => {
     }
 
     await Player.invalidate(userId);
-    await recordBets(userId, "bills", [{ bet: stake, payout }], response.locals.username);
+    await recordBets(userId, "bills", [{ bet: stake, payout }], response.locals.username, player.casinoCashbackRate);
 
     response.json({
         ...game,
@@ -166,7 +154,7 @@ router.post("/bills", async (request, response) => {
         stake,
         pot,
         multiplier,
-        casinoPayoutMultiplier: player.casinoPayoutMultiplier,
+        casinoCashbackRate: player.casinoCashbackRate,
         payout,
         balance: Number(result.rows[0].balance),
     });

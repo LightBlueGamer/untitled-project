@@ -7,7 +7,7 @@ describe("blackjack action advice", () => {
     test("recommends stand when the known hit busts but the dealer must take it and bust", () => {
         const advice = blackjackAdvice({
             player: [card("10"), card("6")], dealer: [card("10"), card("6")], nextCard: card("K"),
-            bet: 10, balance: 100, payoutMultiplier: 1,
+            bet: 10, balance: 100,
         });
         expect(advice.stand).toMatchObject({ win: 100, loss: 0, expectedNet: 10 });
         expect(advice.hit).toMatchObject({ win: 0, loss: 100, expectedNet: -10 });
@@ -15,15 +15,15 @@ describe("blackjack action advice", () => {
         expect(advice.recommended).toBe("stand");
     });
 
-    test("recommends double for a guaranteed 21 and uses rounded boosted winnings", () => {
+    test("recommends double for a guaranteed 21 and counts doubled winnings", () => {
         const input = {
             player: [card("10"), card("6")], dealer: [card("10"), card("8")], nextCard: card("5"),
-            bet: 3, balance: 6, payoutMultiplier: 1.25,
+            bet: 3, balance: 6,
         };
         const advice = blackjackAdvice(input);
         expect(advice.stand).toMatchObject({ loss: 100, expectedNet: -3 });
         expect(advice.hit).toMatchObject({ win: 100, expectedNet: 3 });
-        expect(advice.double).toMatchObject({ win: 100, expectedNet: 7 });
+        expect(advice.double).toMatchObject({ win: 100, expectedNet: 6 });
         expect(advice.recommended).toBe("double");
         const insufficient = blackjackAdvice({ ...input, balance: 2 });
         expect(insufficient.double).toBeNull();
@@ -47,7 +47,7 @@ describe("blackjack action advice", () => {
             for (const rank of ranks) walk([...cards, card(rank)], weight / 13);
         };
         walk([...dealer, nextCard], 1);
-        const advice = blackjackAdvice({ player, dealer, nextCard, bet: 10, balance: 10, payoutMultiplier: 1 });
+        const advice = blackjackAdvice({ player, dealer, nextCard, bet: 10, balance: 10, });
         expect(advice.stand.win).toBeCloseTo(outcomes.win * 100, 8);
         expect(advice.stand.push).toBeCloseTo(outcomes.push * 100, 8);
         expect(advice.stand.loss).toBeCloseTo(outcomes.loss * 100, 8);
@@ -57,7 +57,7 @@ describe("blackjack action advice", () => {
     test("does not consume the next card when a standing dealer needs no draw", () => {
         const input = {
             player: [card("10"), card("7")], dealer: [card("10"), card("7")], nextCard: card("10"),
-            bet: 10, balance: 0, payoutMultiplier: 1,
+            bet: 10, balance: 0,
         };
         const advice = blackjackAdvice(input);
         expect(advice.stand).toMatchObject({ push: 100, expectedNet: 0 });

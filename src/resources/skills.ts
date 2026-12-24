@@ -401,7 +401,7 @@ const companion_bond: Skill = {
 const house_edge_1: Skill = {
     id: 29,
     name: "House Negotiator",
-    description: "Increases winning payouts in Plinko, Blackjack, Pass the Bills, and solo poker against the house by 5%; losses and multiplayer games are unaffected.",
+    description: "Adds 5% casino cashback: part of each day's net losses in Plinko, Blackjack, Pass the Bills, and solo poker against the house is paid back after midnight UTC, up to $1,000 a day. Multiplayer games are unaffected.",
     prerequisites: [nest_egg],
     cost: 5,
     effect: SkillEffect.Casino,
@@ -412,7 +412,7 @@ const house_edge_1: Skill = {
 const house_edge_2: Skill = {
     id: 30,
     name: "Lucky Table",
-    description: "Further increases winning payouts in Plinko, Blackjack, Pass the Bills, and solo poker against the house by 8%; losses and multiplayer games are unaffected.",
+    description: "Raises casino cashback by a further 8%, combining with your other casino bonuses. Multiplayer games are unaffected.",
     prerequisites: [house_edge_1],
     cost: 8,
     effect: SkillEffect.Casino,

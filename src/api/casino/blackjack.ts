@@ -4,7 +4,7 @@ import { getCache } from "../../core/database.js";
 import Player from "../../classes/Player.js";
 import { isCasinoViewEnabled } from "../../web/debugSettings.js";
 import { blackjackAdvice, blackjackHandValue } from "../../game/casino/blackjackAdvice.js";
-import { adjustBalance, applyHousePayoutBonus, currentBalance, lockedPerUser, recordBets } from "./shared.js";
+import { adjustBalance, currentBalance, lockedPerUser, recordBets } from "./shared.js";
 
 const router = Router();
 
@@ -21,7 +21,7 @@ interface BlackjackState {
     bet: number;
     player: Card[];
     dealer: Card[];
-    casinoPayoutMultiplier?: number;
+    casinoCashbackRate?: number;
     nextCard?: Card;
 }
 
@@ -74,13 +74,13 @@ function blackjackView(state: BlackjackState, balance: number, outcome?: Outcome
         canDouble: !finished && state.player.length === 2,
         outcome,
         payout,
-        casinoPayoutMultiplier: state.casinoPayoutMultiplier ?? 1,
+        casinoCashbackRate: state.casinoCashbackRate ?? 0,
         balance,
         ...(!finished && developer && state.nextCard ? {
             nextCard: state.nextCard,
             advice: blackjackAdvice({
                 player: state.player, dealer: state.dealer, nextCard: state.nextCard,
-                bet: state.bet, balance, payoutMultiplier: state.casinoPayoutMultiplier ?? 1,
+                bet: state.bet, balance,
             }),
         } : {}),
     };
@@ -125,10 +125,8 @@ async function settleBlackjack(userId: string, state: BlackjackState, busted: bo
         }
     }
 
-    payout = applyHousePayoutBonus(payout, state.bet, state.casinoPayoutMultiplier ?? 1);
-
     // The caller has already claimed the hand (or never stored it), so it cannot be settled twice.
-    await recordBets(userId, "blackjack", [{ bet: state.bet, payout }], username);
+    await recordBets(userId, "blackjack", [{ bet: state.bet, payout }], username, state.casinoCashbackRate ?? 0);
     const balance =
         payout > 0
             ? ((await adjustBalance(userId, payout, 0)) ?? (await currentBalance(userId)))
@@ -180,7 +178,7 @@ router.post("/blackjack/start", blackjackLocked(async (request, response) => {
         response.status(404).json({ error: "Player not found" });
         return;
     }
-    if (!Number.isSafeInteger(Math.floor(bet * 2.5 * player.casinoPayoutMultiplier))) {
+    if (!Number.isSafeInteger(Math.floor(bet * 2.5))) {
         response.status(400).json({ error: "Potential payout is too large" });
         return;
     }
@@ -198,7 +196,7 @@ router.post("/blackjack/start", blackjackLocked(async (request, response) => {
         bet,
         player: [drawCard(), drawCard()],
         dealer: [drawCard(), drawCard()],
-        casinoPayoutMultiplier: player.casinoPayoutMultiplier,
+        casinoCashbackRate: player.casinoCashbackRate,
     };
 
     try {
@@ -246,7 +244,7 @@ router.post("/blackjack/action", blackjackLocked(async (request, response) => {
                 response.status(400).json({ error: "You can only double on your first move" });
                 return;
             }
-            if (!Number.isSafeInteger(Math.floor(state.bet * 2 * 2.5 * (state.casinoPayoutMultiplier ?? 1)))) {
+            if (!Number.isSafeInteger(Math.floor(state.bet * 2 * 2.5))) {
                 await restore();
                 response.status(400).json({ error: "Potential payout is too large" });
                 return;

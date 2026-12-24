@@ -242,7 +242,7 @@ export default class Player {
         addMultiplier("Prestige income multiplier", this.balanceMultiplier, "money rewards.");
         addMultiplier("Companion appearance", this.data.prestigeCompanionSpawnMultiplier, "companion appearance chance.");
         addMultiplier("Companion rarity", this.data.prestigeCompanionRarityMultiplier, "rare companion encounter weighting.");
-        addMultiplier("Casino payouts", this.data.prestigeCasinoPayoutMultiplier, "casino payouts.");
+        addMultiplier("Casino cashback", this.data.prestigeCasinoPayoutMultiplier, "casino cashback (the part above 1× is the cashback rate).");
         addMultiplier("Lootbox drop", this.data.prestigeLootboxDropMultiplier, "lootbox drop chance.");
         addMultiplier("Lootbox rarity", this.data.prestigeLootboxRarityMultiplier, "higher-rarity lootbox weighting per tier.");
         addMultiplier("Lootbox reward", this.data.prestigeLootboxRewardMultiplier, "higher-rarity reward weighting per tier.");
@@ -406,10 +406,10 @@ export default class Player {
         this.data.prestigeHatchDurationMultiplier *= 0.9;
     }
 
-    public get casinoPayoutMultiplier(): number {
-        return this.applySkills(1, SkillEffect.Casino)
+    public get casinoCashbackRate(): number {
+        return Math.max(0, this.applySkills(1, SkillEffect.Casino)
             * this.data.prestigeCasinoPayoutMultiplier
-            * applyCompanionBonuses(1, "casino", this.activeCompanions);
+            * applyCompanionBonuses(1, "casino", this.activeCompanions) - 1);
     }
 
     public get scavengeWeightMultiplier(): number {

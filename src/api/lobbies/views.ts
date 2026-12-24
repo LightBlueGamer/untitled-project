@@ -31,7 +31,7 @@ export function view(lobby: Lobby, userId: string, casinoView: boolean) {
         now: Date.now(),
         hostId: lobby.hostId,
         solo: Boolean(lobby.solo),
-        casinoPayoutMultiplier: lobby.solo ? lobby.casinoPayoutMultiplier ?? 1 : undefined,
+        casinoCashbackRate: lobby.solo ? lobby.casinoCashbackRate ?? 0 : undefined,
     };
 
     if (lobby.game === "bills") {        const state = lobby.bills;

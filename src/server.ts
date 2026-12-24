@@ -11,6 +11,7 @@ import { tickNotificationPush, tickNotificationTimers } from './game/players/not
 import { sampleItemPrices } from './game/items/itemPriceHistory.js'
 import { describeError, pruneOpsEvents, recordOpsEvent, tickOpsPush } from './core/opsEvents.js'
 import { checkBackupWatchdog, tickStatusMonitor } from './core/statusMonitor.js'
+import { tickCasinoCashback } from './game/casino/cashback.js'
 
 const port = Number(process.env.PORT) || 3000
 
@@ -40,6 +41,7 @@ async function startServer(): Promise<void> {
     await tickBaseBreeding()
     await tickBaseIncome()
     await tickNotificationTimers()
+    await tickCasinoCashback().catch(error => console.error('Casino cashback failed:', error))
     await sampleItemPrices()
     await tickStatusMonitor().catch(error => console.error('Status monitor failed:', error))
     every(60_000, 'Auction maintenance', tickAuctions)
@@ -56,6 +58,7 @@ async function startServer(): Promise<void> {
     every(60 * 60_000, 'Ops event cleanup', pruneOpsEvents)
     every(60_000, 'Status monitor', () => tickStatusMonitor())
     every(10 * 60_000, 'Backup watchdog', () => checkBackupWatchdog())
+    every(5 * 60_000, 'Casino cashback', () => tickCasinoCashback())
 
     const server = app.listen(port, () => {
         console.log(`Server listening on http://localhost:${port}`)

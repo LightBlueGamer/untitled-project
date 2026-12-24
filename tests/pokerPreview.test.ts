@@ -21,7 +21,7 @@ vi.mock("../src/core/database.js", () => ({
 }));
 vi.mock("../src/classes/Player.js", () => ({
     default: {
-        findById: vi.fn(async () => ({ balance: 10000, casinoPayoutMultiplier: 1 })),
+        findById: vi.fn(async () => ({ balance: 10000, casinoCashbackRate: 0 })),
         invalidate: mocks.invalidate,
     },
 }));

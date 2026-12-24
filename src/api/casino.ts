@@ -7,6 +7,7 @@ import houseLearnsRouter from "./houseLearns.js";
 import plinkoRouter from "./casino/plinko.js";
 import billsRouter from "./casino/bills.js";
 import blackjackRouter from "./casino/blackjack.js";
+import { getCashbackStatus } from "../game/casino/cashback.js";
 import painiataroRouter from "./casino/painiataro.js";
 
 const casinoRouter = Router();
@@ -106,7 +107,8 @@ casinoRouter.get("/balance", async (_request, response) => {
 
     response.json({
         balance: player.balance,
-        casinoPayoutMultiplier: player.casinoPayoutMultiplier,
+        casinoCashbackRate: player.casinoCashbackRate,
+        cashback: await getCashbackStatus(player.id, player.casinoCashbackRate),
     });
 });
 

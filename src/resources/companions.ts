@@ -311,7 +311,7 @@ function describeBonus(bonus: CompanionBonus): string {
     switch (bonus.type) {
         case "experienceMultiplier": return `${Number(((bonus.multiplier - 1) * 100).toPrecision(8))}% more XP`;
         case "balanceMultiplier": return `${Number(((bonus.multiplier - 1) * 100).toPrecision(8))}% more money`;
-        case "casinoPayoutMultiplier": return `${Number(((bonus.multiplier - 1) * 100).toPrecision(8))}% more casino payouts`;
+        case "casinoPayoutMultiplier": return `${Number(((bonus.multiplier - 1) * 100).toPrecision(8))}% casino cashback`;
         case "rareEncounterWeightMultiplier": return `${bonus.multiplier}× Rare-or-higher encounter weights`;
         case "experienceFlat": return `+${bonus.amount} XP`;
         case "balanceFlat": return `+$${bonus.amount}`;

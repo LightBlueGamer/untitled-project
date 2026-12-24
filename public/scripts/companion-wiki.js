@@ -58,7 +58,7 @@ function companionBonusDetail(bonus) {
   switch (bonus.type) {
     case 'experienceMultiplier': return ['XP multiplier', `${number(bonus.multiplier)}×`];
     case 'balanceMultiplier': return ['Money multiplier', `${number(bonus.multiplier)}×`];
-    case 'casinoPayoutMultiplier': return ['Casino payout multiplier', `${number(bonus.multiplier)}×`];
+    case 'casinoPayoutMultiplier': return ['Casino cashback', `${number(Number(((bonus.multiplier - 1) * 100).toPrecision(8)))}%`];
     case 'rareEncounterWeightMultiplier': return ['Rare-or-higher encounter weight multiplier', `${number(bonus.multiplier)}×`];
     case 'experienceFlat': return ['XP added to rewards', `+${number(bonus.amount)} XP`];
     case 'balanceFlat': return ['Money added to message rewards', `+$${number(bonus.amount)}`];

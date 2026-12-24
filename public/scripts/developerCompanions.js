@@ -11,7 +11,7 @@ const sortButtons = document.querySelectorAll('.admin-compendium-table .sort-but
 const bonusLabels = {
   experienceMultiplier: 'XP multiplier',
   balanceMultiplier: 'Money multiplier',
-  casinoPayoutMultiplier: 'Casino payout multiplier',
+  casinoPayoutMultiplier: 'Casino cashback multiplier',
   experienceFlat: 'Flat XP',
   balanceFlat: 'Flat money',
   skillPointsFlat: 'Flat skill points per level',

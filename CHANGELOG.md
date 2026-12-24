@@ -9,11 +9,65 @@ For instructions and gameplay details, see the [feature guide](README.md).
 
 - Rebalance Hatch Crystals to remove 5–320 minutes of remaining incubation
   (previously 1–64 hours).
+- Storing a spare copy of an equipped tool in the base no longer unequips it;
+  the tool is only unequipped when its last copy is stored.
 
 ### Items
 
 - Require confirmation to sell tools; equipped tools cannot be sold, and tools
   are excluded from auto-sell and bulk sales.
+- Stack temporary boosts additively: a second boost of the same kind adds its
+  bonus to the active one (two ×1.2 boosts make ×1.4) and extends its duration.
+
+### Votes
+
+- Keep vote streaks for up to 36 hours between votes (previously 24 hours).
+- Still credit a vote that arrives after a newer one: it counts toward the vote
+  total and grants its crates, without a new boost.
+
+### Trading and Auctions
+
+- Use one rule for equipped tools in trades and auctions: spare copies can be
+  offered, but the last copy must be unequipped first.
+- Load auction lists, auction details, and the Bot Shop without waiting on
+  other players' purchases and bids.
+
+### Casino
+
+- Replace the casino payout boost with daily cashback. Casino skills, prestige
+  buffs, and casino companions now return a percentage of each UTC day's net
+  losses in Plinko, Blackjack, Pass the Bills, and solo poker (at most 50% and
+  $1,000 a day), paid after midnight UTC. Winning payouts are no longer boosted,
+  and multiplayer lobbies and Paniataro do not count.
+- Pay the solo Pass the Bills winner 95% of the pot at every table size instead
+  of the pot times up to 4×, which returned more than was bet at 4 or more
+  players.
+- Rebalance Painiataro, which still returned more than was bet: round 1 now
+  needs 325 points instead of 150, and Easy, Medium, and Hard bosses add
+  0.02×, 0.10×, and 0.20× to the prize instead of 0.05×, 0.10×, and 0.15×.
+- Prevent Blackjack hands from paying out twice when the connection drops or
+  two requests settle the same hand.
+- Save multiplayer lobby payouts together with the lobby state so a restart
+  cannot pay a round twice.
+
+### Discord
+
+- Skip companion encounters in channels where the bot cannot post, and report
+  failed commands, buttons, and menus to the developers instead of failing
+  silently.
+
+### Website
+
+- Add a public Status page showing website and bot uptime for each day.
+- Limit how often API endpoints and sign-in can be requested.
+
+### Maintenance
+
+- Run database schema changes as versioned migrations at startup.
+- Copy nightly database backups off-site, encrypted.
+- Alert developers on their phones about errors, outages, missed backups,
+  votes, and new servers.
+- Run builds, linting, and tests automatically for every change.
 
 ### Profiles
 

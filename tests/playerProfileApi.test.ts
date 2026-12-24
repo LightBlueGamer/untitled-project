@@ -99,7 +99,7 @@ describe("player profile XP", () => {
         expect(profileBonuses.messageRewards.experience.flat).toBeCloseTo(23.5);
         expect(profileBonuses.messageRewards.balance.multiplier).toBeCloseTo(1.44375);
         expect(profileBonuses.messageRewards.balance.flat).toBeCloseTo(50.53125);
-        expect(profileBonuses.prestige.map((bonus: { name: string }) => bonus.name)).toEqual(expect.arrayContaining(["Prestige XP", "Prestige income", "Casino payouts", "Companion slot"]));
+        expect(profileBonuses.prestige.map((bonus: { name: string }) => bonus.name)).toEqual(expect.arrayContaining(["Prestige XP", "Prestige income", "Casino cashback", "Companion slot"]));
         expect(profileBonuses.skills.map((bonus: { name: string }) => bonus.name)).toContain("Experience Gain I");
         expect(profileBonuses.companions.map((bonus: { name: string }) => bonus.name)).toEqual(["Sparkit", "Coinling"]);
         const result = player.assignRandomExperienceAndBalance(() => 0);
