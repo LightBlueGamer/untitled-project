@@ -70,6 +70,9 @@ For instructions and gameplay details, see the [feature guide](README.md).
 - Alert developers when a website page crashes in a player's browser. Repeats of
   the same error are grouped, and the number of alerts per hour is limited.
 - Run builds, linting, and tests automatically for every change.
+- Send login cookies only over HTTPS on the live website.
+- Limit the public player list to leaderboard data instead of every player's
+  full game data.
 
 ### Profiles
 

@@ -35,10 +35,7 @@ if (!redisUrl) {
 
 export const pool = new Pool({
     connectionString: databaseUrl,
-    ssl:
-        process.env.NODE_ENV === "production"
-            ? true
-            : false,
+    ssl: process.env.POSTGRES_SSL === "true",
     max: 20,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 2_000,

@@ -32,6 +32,7 @@ export default defineConfig({
         gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
         env: {
             DOTENV_CONFIG_PATH: "/dev/null",
+            NODE_ENV: "production",
             PORT: "6969",
             POSTGRES_URL: databaseUrl,
             REDIS_URL: redisUrl,

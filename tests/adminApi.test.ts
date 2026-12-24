@@ -68,6 +68,18 @@ describe("server admin", () => {
         expect((await response.json()).user).toEqual({ id: "1", username: "test", displayName: "Test" });
     });
 
+    test.each([["production", true], ["development", false]])("sets HTTPS-only login cookies in %s: %s", async (environment, secure) => {
+        vi.stubEnv("NODE_ENV", environment);
+        login();
+        const active = await realFetch(`${base}/api/auth/me`, { headers: { cookie } });
+        const logout = await realFetch(`${base}/auth/logout`, { method: "POST", redirect: "manual" });
+        for (const response of [active, logout]) {
+            const value = response.headers.get("set-cookie")!;
+            expect(value).toContain("HttpOnly; SameSite=Lax");
+            expect(value.split("; ").includes("Secure")).toBe(secure);
+        }
+    });
+
     test("requests guild access and keeps the token out of the public session", async () => {
         const start = await realFetch(`${base}/auth/discord`, { redirect: "manual" });
         const authorization = new URL(start.headers.get("location")!);

@@ -6,7 +6,7 @@ import { getDiscordProfile } from '../../web/discordProfile.js'
 import { profileNameEvents } from '../../web/profileNameEvents.js'
 import { getVoteStatus } from '../../game/players/voteStorage.js'
 import { currentVoteStreak, voteMilestoneReward, voteMilestones, voteStreakRewards } from '../../resources/votes.js'
-import { getProfileBadges, profileRoleBadges } from '../../game/players/profileBadges.js'
+import { getProfileBadges } from '../../game/players/profileBadges.js'
 
 const router = Router()
 
@@ -84,27 +84,19 @@ router.put('/me/settings', async (request, response, next) => {
     }
 })
 
-router.get('/', async (request, response) => {
+router.get('/', async (_request, response) => {
     try {
-        if (request.query.view === 'leaderboard') {
-            const result = await getPool().query<{
-                id: string; name: string | null; prestige: number | null;
-                level: number | null; experience: number | null; balance: number | null;
-            }>(`SELECT id, data->>'name' AS name,
-                    COALESCE(data->'prestige', '0'::jsonb) AS prestige,
-                    COALESCE(data->'level', '1'::jsonb) AS level,
-                    COALESCE(data->'experience', '0'::jsonb) AS experience,
-                    COALESCE(data->'balance', '0'::jsonb) AS balance
-                FROM players ORDER BY id`)
-            response.setHeader('Cache-Control', 'no-store')
-            response.json(result.rows.map(player => ({ ...player, name: player.name ?? player.id })))
-            return
-        }
-        const players = await Player.findAll()
-        response.json(players.map((player) => ({
-            ...player.toJSON(),
-            badges: profileRoleBadges(player.id),
-        })))
+        const result = await getPool().query<{
+            id: string; name: string | null; prestige: number | null;
+            level: number | null; experience: number | null; balance: number | null;
+        }>(`SELECT id, data->>'name' AS name,
+                COALESCE(data->'prestige', '0'::jsonb) AS prestige,
+                COALESCE(data->'level', '1'::jsonb) AS level,
+                COALESCE(data->'experience', '0'::jsonb) AS experience,
+                COALESCE(data->'balance', '0'::jsonb) AS balance
+            FROM players ORDER BY id`)
+        response.setHeader('Cache-Control', 'no-store')
+        response.json(result.rows.map(player => ({ ...player, name: player.name ?? player.id })))
     } catch (error) {
         console.error('Failed to fetch player data:', error)
         response.status(500).json({ error: 'Failed to fetch player data' })

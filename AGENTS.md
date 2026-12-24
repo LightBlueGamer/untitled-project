@@ -79,6 +79,9 @@ integration tests, because both clear the test Redis.
 - Production database backups come from `scripts/backup-database.sh`, which runs
   nightly from cron and writes to `~/backups/prestigious`, outside the repository.
   Never commit database dumps.
+- The deployed API runs with `NODE_ENV: production`, which makes login cookies
+  HTTPS-only. Database encryption is separate: set `POSTGRES_SSL=true` only for a
+  PostgreSQL server that supports it; the Compose one does not.
 - Do not restart or recreate deployed API or bot services without explicit user
   approval. Building an image alone does not deploy it.
 - Don't add comments.
