@@ -10,6 +10,7 @@ import { tickTrades } from './game/economy/tradeStorage.js'
 import { tickBaseBreeding, tickBaseIncome } from './game/base/baseStorage.js'
 import { tickNotificationPush, tickNotificationTimers } from './game/players/notifications.js'
 import { sampleItemPrices } from './game/items/itemPriceHistory.js'
+import { tickDailyWorth } from './game/players/weeklyRecap.js'
 import { maintainItemProbabilities } from './game/items/itemProbabilityBlocks.js'
 import { describeError, pruneOpsEvents, recordOpsEvent, tickOpsPush } from './core/opsEvents.js'
 import { checkBackupWatchdog, tickStatusMonitor } from './core/statusMonitor.js'
@@ -57,6 +58,7 @@ async function startServer(): Promise<void> {
     every(2_000, 'Notification delivery', tickNotificationPush)
     every(60_000, 'Item price sampling', sampleItemPrices)
     every(30 * 60_000, 'Item statistics maintenance', () => maintainItemProbabilities())
+    every(5 * 60_000, 'Net worth and weekly recaps', tickDailyWorth)
     every(5_000, 'Ops alerts', tickOpsPush)
     every(60 * 60_000, 'Ops event cleanup', pruneOpsEvents)
     every(60_000, 'Status monitor', () => tickStatusMonitor())

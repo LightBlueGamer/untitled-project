@@ -6,6 +6,7 @@ import { getDiscordProfile } from '../../web/discordProfile.js'
 import { profileNameEvents } from '../../web/profileNameEvents.js'
 import { getVoteStatus } from '../../game/players/voteStorage.js'
 import { currentVoteStreak, voteMilestoneReward, voteMilestones, voteStreakRewards } from '../../resources/votes.js'
+import { getNetWorthProfile, getPublicNetWorths } from '../../game/players/netWorth.js'
 import { getProfileBadges } from '../../game/players/profileBadges.js'
 
 const router = Router()
@@ -86,6 +87,10 @@ router.put('/me/settings', async (request, response, next) => {
 
 router.get('/', async (_request, response) => {
     try {
+        const netWorths = await getPublicNetWorths().catch(error => {
+            console.error('Failed to calculate net worth:', error)
+            return new Map<string, number>()
+        })
         const result = await getPool().query<{
             id: string; name: string | null; prestige: number | null;
             level: number | null; experience: number | null; balance: number | null;
@@ -96,7 +101,7 @@ router.get('/', async (_request, response) => {
                 COALESCE(data->'balance', '0'::jsonb) AS balance
             FROM players ORDER BY id`)
         response.setHeader('Cache-Control', 'no-store')
-        response.json(result.rows.map(player => ({ ...player, name: player.name ?? player.id })))
+        response.json(result.rows.map(player => ({ ...player, name: player.name ?? player.id, netWorth: netWorths.get(player.id) ?? null })))
     } catch (error) {
         console.error('Failed to fetch player data:', error)
         response.status(500).json({ error: 'Failed to fetch player data' })
@@ -167,6 +172,22 @@ router.put('/me/name', async (request, response, next) => {
     } catch (error) {
         console.error('Failed to update player name:', error)
         response.status(500).json({ error: 'Could not update your name. Please try again.' })
+    }
+})
+
+router.get('/:id/net-worth', async (request, response) => {
+    response.setHeader('Cache-Control', 'no-store')
+    try {
+        const user = await loadSession(request.headers.cookie)
+        const netWorth = await getNetWorthProfile(request.params.id, user?.id === request.params.id)
+        if (!netWorth) {
+            response.status(404).json({ error: 'Player not found' })
+            return
+        }
+        response.json(netWorth)
+    } catch (error) {
+        console.error('Failed to load net worth:', error)
+        response.status(500).json({ error: 'Could not load net worth.' })
     }
 })
 

@@ -55,6 +55,7 @@ const notificationSettingLabels = [
   ['bank_income', 'Bank income generated', 'Base'],
   ['egg_hatched', 'Hatchery egg hatches', 'Base'],
   ['recipe_ready', 'Pinned recipe ingredients collected', 'Inventory'],
+  ['weekly_recap', 'Weekly recap', 'Gameplay'],
 ];
 let profileItemsRequest = 0;
 let profileItemsData = null;
@@ -110,11 +111,12 @@ let sortState = {
 };
 
 const SORT_STORAGE_KEY = 'ledger-sort-preference';
-const SORT_KEYS = ['prestige', 'balance'];
+const SORT_KEYS = ['prestige', 'balance', 'netWorth'];
 const SORT_DIRECTIONS = ['asc', 'desc'];
 const SORT_ORDERS = {
   prestige: ['prestige', 'level', 'experience', 'balance'],
-  balance: ['balance', 'prestige', 'level', 'experience']
+  balance: ['balance', 'prestige', 'level', 'experience'],
+  netWorth: ['netWorth', 'prestige', 'level', 'experience']
 };
 
 function restoreSortState() {
@@ -238,6 +240,10 @@ function renderPlayers() {
 
         <td class="num">
           $${Number(player.balance ?? 0).toLocaleString()}
+        </td>
+
+        <td class="num">
+          ${player.netWorth == null ? '—' : `$${Number(player.netWorth).toLocaleString()}`}
         </td>
 
         <td>
@@ -650,6 +656,7 @@ async function loadProfile(id, fresh = false) {
     selectProfileTab('overview');
   }
   profileId = id;
+  void window.loadProfileNetWorth?.(id);
   $('#profileTab-settings').classList.add('hidden');
   $('#openSkillTree').classList.add('hidden');
   $('#profileCompanions').textContent = 'Loading companions…';

@@ -1146,6 +1146,80 @@
 :root[data-palette="legacy"][data-theme="light"] .profile-progress-track { background: #dfcbd5; }
 :root[data-palette="legacy"][data-theme="light"] .profile-progress-track span { background: linear-gradient(90deg, #b57835, #ffd986); }
 
+.profile-net-worth {
+    margin-top: 16px;
+}
+
+#profileView .profile-net-worth {
+    min-height: 0;
+}
+
+.net-worth-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: 12px;
+}
+
+.net-worth-chart text {
+    fill: var(--muted);
+    font-size: 12px;
+}
+
+.net-worth-grid,
+.net-worth-crosshair {
+    stroke: var(--line);
+    stroke-width: 1;
+}
+
+.net-worth-line {
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.net-worth-marker {
+    fill: var(--gold);
+    stroke: var(--panel);
+    stroke-width: 2;
+}
+
+.net-worth-tooltip {
+    min-height: 1.5em;
+    margin: 4px 0;
+    color: var(--text);
+    font-size: 14px;
+    text-align: center;
+}
+
+.net-worth-values {
+    margin-bottom: 10px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.net-worth-values summary {
+    cursor: pointer;
+}
+
+.net-worth-values div {
+    max-height: 220px;
+    overflow: auto;
+}
+
+@media (max-width: 600px) {
+    .net-worth-chart text {
+        font-size: 20px;
+    }
+
+    .profile-net-worth dl {
+        grid-template-columns: 1fr;
+    }
+}
+
 .profile-votes {
     margin-top: 16px;
 }

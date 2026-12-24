@@ -48,7 +48,7 @@ Visit [your profile](https://prestigious.mot-dnd.org/profile) to:
 
 | Tab | What you can do |
 | --- | --- |
-| Overview | Check prestige, level, XP, balance, reward bonuses, and voting progress. |
+| Overview | Check prestige, level, XP, balance, net worth, reward bonuses, and voting progress. |
 | Companions | Browse individual copies, inspect Potential, rename companions, equip them, add them to your team, or send them to your base. |
 | Team | Manage the companions you take into battle. |
 | Items | View backpack space, equip tools, use scavenging consumables, and sell items individually or in batches. |
@@ -56,6 +56,12 @@ Visit [your profile](https://prestigious.mot-dnd.org/profile) to:
 | Skill tree | Explore upgrade paths and spend skill points. |
 | Base | Store valuables, construct buildings, manage breeding, and speed up eggs. |
 | Settings | Choose your display name, website palette, detailed overview, and recipe-sale protection. |
+
+Net worth adds up your wallet, items at their current sell value, and companions
+valued by rarity, variant, and Potential. Lootboxes, and anything currently held
+by an auction, trade, or casino table, are not counted. Your base is private, so
+its contents are shown only to you and stay out of the public total and the
+leaderboard.
 
 Other players' profiles are read-only. Use `/profile` to inspect a player or
 `/leaderboard` to browse the global, prestige-first rankings.
@@ -94,8 +100,8 @@ choose Off, Inbox only, or Inbox and device for each notification type. Inbox
 notifications are enabled by default; device alerts are opt-in. Available
 updates cover shop restocks, auction bids, endings,
 outbids and separate 5-, 15- and 60-minute reminders for auctions you bid on,
-scavenging, base buildings and crops, bank income, hatched eggs, and pinned
-recipes. Recipe alerts track ingredients in your backpack (including the
+scavenging, base buildings and crops, bank income, hatched eggs, pinned
+recipes, and a weekly recap sent on Mondays (UTC). Recipe alerts track ingredients in your backpack (including the
 equipped backpack for upgrades), and can repeat after the recipe becomes
 unready and ready again. Timers do not notify for deadlines that passed before
 you enabled them. Auction reminders apply if you bid before their threshold;

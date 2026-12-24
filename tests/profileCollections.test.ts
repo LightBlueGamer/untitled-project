@@ -209,7 +209,7 @@ describe("profile collections", () => {
             ? response({ preferences: Object.fromEntries([
                 "shop_restock", "auction_bid", "auction_host_end", "auction_participant_end", "auction_outbid",
                 "auction_reminder_5", "auction_reminder_15", "auction_reminder_60", "scavenge_ready",
-                "building_complete", "farm_ready", "bank_income", "egg_hatched", "recipe_ready",
+                "building_complete", "farm_ready", "bank_income", "egg_hatched", "recipe_ready", "weekly_recap",
             ].map(type => [type, "off"])) })
             : response({ players: [] }));
         const page = createPage(fetch, { id: "owner" });
