@@ -61,17 +61,16 @@ describe("skill tree page", () => {
     });
 
     test("reports embedded tree height after the content changes", async () => {
-        let notifyResize: (() => void) | undefined;
-        const observe = vi.fn();
+        const observers = new Map<unknown, () => void>();
         class FakeResizeObserver {
-            constructor(callback: () => void) { notifyResize = callback; }
-            observe = observe;
+            constructor(private callback: () => void) {}
+            observe(element: unknown) { observers.set(element, this.callback); }
         }
         const fetch = vi.fn().mockResolvedValue(response({ skills: catalog, unlocked: [], skillPoints: 0 }));
         const { context, elements } = createPage(fetch, "?embed=1", FakeResizeObserver);
         await vi.waitFor(() => expect(elements.skillPoints.textContent).toBe("Available skill points: 0"));
-        expect(observe).toHaveBeenCalledWith(elements.skillTree);
-        notifyResize?.();
+        expect(observers.has(elements.skillTree)).toBe(true);
+        observers.get(elements.skillTree)?.();
         expect(context.window.parent.postMessage).toHaveBeenCalledWith(
             { type: "skill-tree-height", height: 500 }, "https://ledger.example",
         );
@@ -330,7 +329,7 @@ describe("skill tree page", () => {
                 entries.find(([, candidate]) => candidate === prerequisite)?.[0]),
         }));
         const fetch = vi.fn().mockResolvedValue(response({ skills: realCatalog, unlocked: [], skillPoints: 3 }));
-        const { context, elements } = createPage(fetch);
+        const { elements } = createPage(fetch);
         await vi.waitFor(() => expect(elements.skillPoints.textContent).toBe("Available skill points: 3"));
         const nodes = [...elements.skillTree.innerHTML.matchAll(
             /style="left:([\d.]+)px;top:([\d.]+)px" data-skill="([^"]+)"/g,
@@ -431,16 +430,57 @@ describe("skill tree page", () => {
                 expect(Math.abs(node.x - other.x) > 150 || Math.abs(node.y - other.y) > 121).toBe(true);
             }
         }
-        elements.skillTreeViewport.clientWidth = 353;
-        elements.skillTreeViewport.clientHeight = 464;
-        runInContext("treePositionInitialized = false; renderSkillTree()", context);
-        const mobileZoom = Number.parseInt(elements.skillZoomLevel.textContent) / 100;
-        for (const axis of ["x", "y"] as const) {
-            const all = range(nodes, axis);
-            const size = axis === "x" ? 170 : 130;
-            const viewportSize = axis === "x" ? 353 : 464;
-            expect((all.max - all.min + size) * mobileZoom).toBeLessThan(viewportSize);
+        const width = Math.max(...nodes.map(node => node.x)) - Math.min(...nodes.map(node => node.x)) + 170;
+        expect(width * 0.1).toBeLessThan(320 - 40);
+    });
+
+    test.each([
+        ["a new player", [], 3, ["root"]],
+        ["a player with an open skill", ["root"], 3, ["child"]],
+        ["a player who owns everything", ["root", "child"], 0, ["root", "child"]],
+    ])("opens readable on a phone, centered for %s", async (_label, unlocked, skillPoints, expected) => {
+        const fetch = vi.fn().mockResolvedValue(response({ skills: catalog, unlocked, skillPoints }));
+        const { context, elements } = createPage(fetch);
+        await vi.waitFor(() => expect(elements.skillPoints.textContent).toContain(String(skillPoints)));
+        const point = runInContext(`(() => {
+            const positions = new Map(treeData.skills.map((skill, index) => [skill.key, { x: index * 1000, y: 0, key: skill.key }]));
+            return treeFocusPoint(positions).key;
+        })()`, context);
+        expect(expected).toContain(point);
+        elements.skillTreeViewport.clientWidth = 320;
+        const view = runInContext(`initialTreeView({
+            positions: new Map(treeData.skills.map((skill, index) => [skill.key, { x: index * 1000, y: 0 }])),
+            bounds: { left: 0, right: 2200, top: 0, bottom: 1800 }, center: { x: 1100, y: 900 },
+        })`, context);
+        expect(view.zoom).toBe(0.85);
+        elements.skillTreeViewport.clientWidth = 800;
+        const wide = runInContext(`initialTreeView({
+            positions: new Map(), bounds: { left: 0, right: 2200, top: 0, bottom: 1800 }, center: { x: 1100, y: 900 },
+        })`, context);
+        expect(wide).toEqual({ zoom: 0.25, center: { x: 1100, y: 900 } });
+    });
+
+    test("recenters when the view settles, but not after the player moves the tree", async () => {
+        const observers = new Map<unknown, () => void>();
+        class FakeResizeObserver {
+            constructor(private callback: () => void) {}
+            observe(element: unknown) { observers.set(element, this.callback); }
         }
+        const fetch = vi.fn().mockResolvedValue(response({ skills: catalog, unlocked: [], skillPoints: 3 }));
+        const { context, elements } = createPage(fetch, "", FakeResizeObserver);
+        await vi.waitFor(() => expect(elements.skillPoints.textContent).toBe("Available skill points: 3"));
+        const viewport = elements.skillTreeViewport;
+        elements.skillTree.querySelector = () => ({ style: {}, addEventListener: vi.fn() });
+        viewport.clientWidth = 200;
+        viewport.clientHeight = 200;
+        observers.get(viewport)?.();
+        const settled = [viewport.scrollLeft, viewport.scrollTop];
+        expect(settled[0]).toBeGreaterThan(0);
+        runInContext('selectSkill("root")', context);
+        viewport.scrollLeft = 7;
+        viewport.clientWidth = 150;
+        observers.get(viewport)?.();
+        expect(viewport.scrollLeft).toBe(7);
     });
 
     test("keeps a non-planar catalog purchasable in a clearly labelled fallback", async () => {
@@ -499,7 +539,7 @@ describe("skill tree page", () => {
         expect(elements.skillZoomLevel.textContent).toBe("200%");
         expect(elements.skillZoomIn.disabled).toBe(true);
         runInContext("zoomFromCenter(0)", context);
-        expect(elements.skillZoomLevel.textContent).toBe("15%");
+        expect(elements.skillZoomLevel.textContent).toBe("10%");
         expect(elements.skillZoomOut.disabled).toBe(true);
         const reset = elements.skillZoomReset.addEventListener.mock.calls.find(([type]) => type === "click")?.[1];
         reset();
@@ -544,11 +584,15 @@ describe("skill tree page", () => {
         expect(viewport.scrollLeft).toBe(140);
         expect(viewport.scrollTop).toBe(250);
         expect(viewport.setPointerCapture).toHaveBeenCalledWith(1);
+        handler("lostpointercapture")({ pointerId: 1, type: "lostpointercapture", target: {} });
+        handler("pointermove")({ pointerId: 1, clientX: 40, clientY: 150, preventDefault: vi.fn() });
+        expect(viewport.scrollLeft).toBe(160);
         handler("pointerup")({ pointerId: 1, type: "pointerup" });
         const click = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
         handler("click")(click);
         expect(click.preventDefault).toHaveBeenCalled();
         expect(click.stopPropagation).toHaveBeenCalled();
+        viewport.scrollLeft = 140;
         const keyboard = { target: viewport, key: "ArrowRight", preventDefault: vi.fn() };
         handler("keydown")(keyboard);
         expect(viewport.scrollLeft).toBe(240);
