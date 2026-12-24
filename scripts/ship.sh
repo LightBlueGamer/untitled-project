@@ -27,7 +27,7 @@ if [ "$branch" = "$base" ]; then
 fi
 
 git push -q -u origin "$branch"
-if ! gh pr view "$branch" >/dev/null 2>&1; then
+if [ "$(gh pr view "$branch" --json state --jq .state 2>/dev/null)" != "OPEN" ]; then
     gh pr create --fill --base "$base" --head "$branch"
 fi
 gh pr merge "$branch" --auto --squash
