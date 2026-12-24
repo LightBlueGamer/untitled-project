@@ -63,14 +63,18 @@ export function websiteAssets(projectRoot: string) {
     async function sendPage(response: Response, path: string): Promise<void> {
         const currentVersion = await version();
         const html = await readFile(path, "utf8");
+        if (!html.includes("<head>")) throw new Error(`Website page has no opening head tag: ${path}`);
         if (!html.includes("</head>")) throw new Error(`Website page has no closing head tag: ${path}`);
         const script = `<script defer src="/scripts/site-update.js?v=${currentVersion}" data-website-version="${currentVersion}"></script>`;
+        const errorReporter = `<script src="/scripts/error-report.js?v=${currentVersion}"></script>`;
         const versionedHtml = html.replace(
             /(<(?:script|link)\b[^>]*?\b(?:src|href)=["'])(\/(?:scripts|styles)\/[^"'?#]+)(?:\?[^"'#]*)?(["'])/gi,
             `$1$2?v=${currentVersion}$3`,
         );
         response.setHeader("Cache-Control", "no-store");
-        response.type("html").send(versionedHtml.replace("</head>", `${script}</head>`));
+        response.type("html").send(versionedHtml
+            .replace("<head>", `<head>${errorReporter}`)
+            .replace("</head>", `${script}</head>`));
     }
 
     const cacheHeaders: RequestHandler = async (request, response, next) => {
