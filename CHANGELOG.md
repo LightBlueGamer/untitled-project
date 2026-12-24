@@ -76,6 +76,8 @@ For instructions and gameplay details, see the [feature guide](README.md).
 - Report when the API or bot is running but not responding.
 - Limit the public player list to leaderboard data instead of every player's
   full game data.
+- Pack item probability history by the hour without losing any minute or value.
+  Two checksummed copies are kept, and a damaged copy is repaired from the other.
 
 ### Profiles
 

@@ -117,6 +117,7 @@ services:
       DISCORD_TOKEN: ${DISCORD_TOKEN}
       DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI}
       DEVELOPER_ID: ${DEVELOPER_ID}
+      ITEM_STATS_REMOVE_PACKED: ${ITEM_STATS_REMOVE_PACKED:-false}
       NODE_ENV: production
       COMPANION_ANIMATION_CACHE_DIR: /var/cache/prestigious/companion-animations
       DEVELOPERS: ${DEVELOPERS:-}

@@ -14,7 +14,7 @@ describe.skipIf(!databaseUrl)("item price history PostgreSQL", () => {
         await db.initDatabase();
     });
     afterAll(async () => { await db.pool.end(); });
-    beforeEach(async () => { await db.pool.query("TRUNCATE item_scavenge_probability_samples, item_circulation_history, item_circulation_samples, item_price_history, item_price_samples"); });
+    beforeEach(async () => { await db.pool.query("TRUNCATE item_probability_blocks, item_probability_block_copies, item_scavenge_probability_samples, item_circulation_history, item_circulation_samples, item_price_history, item_price_samples"); });
 
     test("samples once per minute even with concurrent workers", async () => {
         await Promise.all(Array.from({ length: 5 }, () => history.sampleItemPrices()));
