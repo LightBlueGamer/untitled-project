@@ -81,6 +81,8 @@ For instructions and gameplay details, see the [feature guide](README.md).
 
 ### Profiles
 
+- Show net worth on profiles with a chart over time, and rank players by it on
+  the leaderboard. Anything stored in a base is shown only to its owner.
 - Show developer, artist, and top-three money and XP badges as small symbols on
   profiles and Discord profile cards instead of on leaderboard rows.
 - Center the symbols inside Discord profile card badges and make the artist
@@ -88,6 +90,8 @@ For instructions and gameplay details, see the [feature guide](README.md).
 
 ### Notifications
 
+- Add a weekly recap on Mondays with XP, money, net worth, best new addition,
+  duels and casino results. Turn it off under profile Settings.
 - Add a notification inbox and opt-in device alerts, with per-event settings for
   shop restocks, auctions, scavenging, base activity and pinned recipes. Existing
   alerts remain unchanged.

@@ -69,6 +69,23 @@
             <div id="profileOverviewSummary" class="overview-summary" aria-label="Character summary"></div>
             <div id="statGrid" class="overview-grid"></div>
             <p class="overview-note">Bonuses are added to the rounded base reward. Their exact value can vary with the base roll. Conditional skill rewards are listed in Boosts.</p>
+            <section id="profileNetWorth" class="overview-group profile-net-worth hidden" aria-labelledby="netWorthHeading">
+              <div class="profile-votes-heading">
+                <h4 id="netWorthHeading"><span class="overview-icon" aria-hidden="true">◈</span>Net worth</h4>
+                <strong id="netWorthTotal"></strong>
+              </div>
+              <dl id="netWorthBreakdown"></dl>
+              <p id="netWorthStatus" class="profile-votes-note" role="status" aria-live="polite"></p>
+              <div id="netWorthFigure" class="hidden">
+                <svg id="netWorthChart" class="net-worth-chart" viewBox="0 0 720 200" role="img" tabindex="0" aria-label="Net worth over time"></svg>
+                <p id="netWorthTooltip" class="net-worth-tooltip" aria-live="polite"></p>
+                <details class="net-worth-values">
+                  <summary>Show daily values</summary>
+                  <div><table><thead><tr><th scope="col">Day</th><th scope="col">Net worth</th></tr></thead><tbody id="netWorthTable"></tbody></table></div>
+                </details>
+              </div>
+              <p class="profile-votes-note">Items use their current sell value. Companions are valued by rarity, variant and Potential.</p>
+            </section>
             <section id="profileVotes" class="overview-group profile-votes hidden" aria-labelledby="profileVotesHeading">
               <div class="profile-votes-heading">
                 <h4 id="profileVotesHeading"><span class="overview-icon" aria-hidden="true">✓</span>Vote streak</h4>
@@ -350,6 +367,7 @@
     <script src="/scripts/device-notifications.js"></script>
     <script src="/scripts/base.js"></script>
     <script src="/scripts/profile-card-art.js"></script>
+    <script src="/scripts/net-worth.js"></script>
     <script src="/scripts/main.js"></script>
   </body>
 </html>

@@ -8,6 +8,8 @@ vi.mock("../src/game/players/voteStorage.js", () => ({ getVoteStatus: vi.fn().mo
 vi.mock("../src/game/players/rankings.js", () => ({
     getTopRanks: vi.fn(async () => ({ moneyRank: null, xpRank: null })),
 }));
+const netWorth = vi.hoisted(() => ({ getPublicNetWorths: vi.fn(async () => new Map([["2", 750]])), getNetWorthProfile: vi.fn() }));
+vi.mock("../src/game/players/netWorth.js", () => netWorth);
 import Player from "../src/classes/Player.js";
 import router from "../src/api/routes/player.js";
 import { getVoteStatus } from "../src/game/players/voteStorage.js";
@@ -42,11 +44,28 @@ describe("player leaderboard badges", () => {
         const response = await fetch(`${url}${query}`);
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(await response.json()).toEqual([
-            { id: "1", name: "1", prestige: 0, level: 1, experience: 0, balance: 0 },
-            { id: "2", name: "Player", prestige: 2, level: 4, experience: 10, balance: 100 },
+            { id: "1", name: "1", prestige: 0, level: 1, experience: 0, balance: 0, netWorth: null },
+            { id: "2", name: "Player", prestige: 2, level: 4, experience: 10, balance: 100, netWorth: 750 },
         ]);
         expect(database.query).toHaveBeenCalledOnce();
     });
+    test("still lists players when net worth is unavailable", async () => {
+        netWorth.getPublicNetWorths.mockRejectedValueOnce(new Error("unavailable"));
+        const log = vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+        database.query.mockResolvedValue({ rows: [{ id: "2", name: "Player", prestige: 2, level: 4, experience: 10, balance: 100 }] });
+        const response = await fetch(url);
+        expect(response.status).toBe(200);
+        expect((await response.json())[0].netWorth).toBeNull();
+        log.mockRestore();
+    });
+
+    test("treats signed-out visitors as someone else for net worth", async () => {
+        netWorth.getNetWorthProfile.mockResolvedValueOnce({ total: 5, base: null }).mockResolvedValueOnce(null);
+        expect(await (await fetch(`${url}/b/net-worth`)).json()).toEqual({ total: 5, base: null });
+        expect(netWorth.getNetWorthProfile).toHaveBeenCalledWith("b", false);
+        expect((await fetch(`${url}/missing/net-worth`)).status).toBe(404);
+    });
+
     test.each([["b", "other"], ["other", "b"]])("shows only the role a player has (%s, %s)", async (developer, artist) => {
         vi.stubEnv("DEVELOPER_ID", developer);
         vi.stubEnv("ARTIST_ID", artist);
