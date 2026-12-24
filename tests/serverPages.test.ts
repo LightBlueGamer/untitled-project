@@ -71,6 +71,27 @@ describe("page routes", () => {
         }
     });
 
+    test("pages, scripts and API replies carry the security headers", async () => {
+        vi.stubEnv("NODE_ENV", "production");
+        try {
+            for (const path of ["/items", "/scripts/nav.js", "/api/site-version", "/casino"]) {
+                const { headers } = await get(path);
+                const policy = headers.get("content-security-policy");
+                expect(policy, path).toContain("default-src 'self'");
+                expect(policy, path).toContain("img-src 'self' blob: https://cdn.discordapp.com");
+                expect(policy, path).toContain("frame-ancestors 'self'");
+                expect(policy, path).not.toContain("script-src");
+                expect(headers.get("x-content-type-options"), path).toBe("nosniff");
+                expect(headers.get("x-frame-options"), path).toBe("SAMEORIGIN");
+                expect(headers.get("strict-transport-security"), path).toBe("max-age=2592000");
+                expect(headers.get("x-powered-by"), path).toBeNull();
+            }
+        } finally {
+            vi.unstubAllEnvs();
+        }
+        expect((await get("/items")).headers.get("strict-transport-security")).toBeNull();
+    });
+
     test("every page has a head tag for the shared scripts", () => {
         for (const directory of ["public", "private"]) {
             for (const name of readdirSync(directory).filter(file => file.endsWith(".html"))) {

@@ -41,6 +41,9 @@ export const test = base.extend<{ problems: string[]; settled: () => Promise<voi
                 problems.push(`${response.request().method()} ${pathname} returned ${response.status()}`);
             }
         });
+        page.on("console", message => {
+            if (message.type() === "error" && message.text().includes("Content Security Policy")) problems.push(message.text());
+        });
         await use(problems);
         expect(problems).toEqual([]);
     }, { auto: true }],
