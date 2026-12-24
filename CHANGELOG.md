@@ -71,6 +71,9 @@ For instructions and gameplay details, see the [feature guide](README.md).
   the same error are grouped, and the number of alerts per hour is limited.
 - Run builds, linting, and tests automatically for every change.
 - Send login cookies only over HTTPS on the live website.
+- Add website security headers that block outside scripts and framing by other
+  sites.
+- Report when the API or bot is running but not responding.
 - Limit the public player list to leaderboard data instead of every player's
   full game data.
 

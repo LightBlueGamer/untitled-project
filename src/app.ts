@@ -19,6 +19,7 @@ import { readdir } from 'node:fs/promises'
 import profileCardArtRouter from './api/profileCardArt.js'
 import { requireBetaTester } from './web/betaAccess.js'
 import { rateLimit } from './web/rateLimit.js'
+import { securityHeaders } from './web/securityHeaders.js'
 
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -30,6 +31,8 @@ const app = express()
 const projectRoot = resolve(__dirname, '..')
 const website = websiteAssets(projectRoot)
 
+app.disable('x-powered-by')
+app.use(securityHeaders)
 app.use(refreshSession)
 
 // Rate limits. Actions (POST/PUT/PATCH/DELETE) and reads are limited separately so that normal

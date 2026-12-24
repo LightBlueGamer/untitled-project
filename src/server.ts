@@ -1,4 +1,5 @@
 import app from './app.js'
+import { listen } from './web/listen.js'
 import { restoreLobbies, startLobbyLoop, stopLobbyLoop } from './api/lobbies.js'
 import { disconnect, initDatabase, initRedis } from './core/database.js'
 import { tickAuctions } from './game/economy/auctionStorage.js'
@@ -60,10 +61,9 @@ async function startServer(): Promise<void> {
     every(10 * 60_000, 'Backup watchdog', () => checkBackupWatchdog())
     every(5 * 60_000, 'Casino cashback', () => tickCasinoCashback())
 
-    const server = app.listen(port, () => {
-        console.log(`Server listening on http://localhost:${port}`)
-        void recordOpsEvent({ source: 'api', kind: 'api_start', title: 'API started' })
-    })
+    const server = await listen(app, port)
+    console.log(`Server listening on http://localhost:${port}`)
+    void recordOpsEvent({ source: 'api', kind: 'api_start', title: 'API started' })
 
     let shuttingDown = false
     const shutdown = async (signal: string): Promise<void> => {
@@ -92,8 +92,8 @@ async function startServer(): Promise<void> {
     process.once('SIGTERM', () => { void shutdown('SIGTERM') })
 }
 
-void startServer().catch((error: unknown) => {
+void startServer().catch(async (error: unknown) => {
     console.error('Failed to start server:', error)
-    void recordOpsEvent({ source: 'api', kind: 'startup_failed', level: 'error', title: 'API failed to start', body: describeError(error) })
-    process.exitCode = 1
+    await recordOpsEvent({ source: 'api', kind: 'startup_failed', level: 'error', title: 'API failed to start', body: describeError(error) })
+    process.exit(1)
 })
