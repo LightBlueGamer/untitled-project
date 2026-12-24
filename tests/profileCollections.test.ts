@@ -891,11 +891,11 @@ describe("profile collections", () => {
     });
 
     test("guest without an ID sees a sign-in prompt rather than a placeholder profile", async () => {
-        const fetch = vi.fn();
+        const fetch = vi.fn(async (_url: string) => response([]));
         const { getNode } = createPage(fetch, null, undefined, "profile", "", true);
         await vi.waitFor(() => expect(getNode("#profilePageStatus").textContent).toContain("Sign in"));
         expect(getNode("#profileContent").classList.remove).not.toHaveBeenCalledWith("hidden");
-        expect(fetch).not.toHaveBeenCalled();
+        expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/players?view=leaderboard"]);
     });
 
     test("leaderboard initializes without profile DOM and links to the separate profile", async () => {

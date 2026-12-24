@@ -34,15 +34,25 @@ beforeEach(() => {
     profiles.get.mockReset();
 });
 
+async function expectSmallBadge(path: string) {
+    const response = await fetch(`${url}/${path}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/webp");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=86400");
+    const image = Buffer.from(await response.arrayBuffer());
+    expect(image.subarray(8, 12).toString()).toBe("WEBP");
+    expect(image.readUInt32LE(4) + 8).toBe(image.length);
+    expect(image.length).toBeLessThan(40_000);
+}
+
 describe("credits API", () => {
+    test.each(["developer-badge", "artist-badge"])("serves the %s", expectSmallBadge);
+
     test.each([
         ["money", 1], ["money", 2], ["money", 3],
         ["xp", 1], ["xp", 2], ["xp", 3],
     ])("serves the %s rank %i badge", async (category, rank) => {
-        const response = await fetch(`${url}/${category}-rank-${rank}-badge`);
-        expect(response.status).toBe(200);
-        expect(response.headers.get("content-type")).toBe("image/png");
-        expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
+        await expectSmallBadge(`${category}-rank-${rank}-badge`);
     });
 
     test("returns configured roles and only unique existing companion artwork", async () => {

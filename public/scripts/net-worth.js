@@ -107,7 +107,7 @@
     total.textContent = '';
     status.textContent = 'Loading net worth…';
     try {
-      const response = await fetch(`/api/players/${encodeURIComponent(id)}/net-worth`, { cache: 'no-store' });
+      const response = await (window.pageRequest ?? fetch)(`/api/players/${encodeURIComponent(id)}/net-worth`, { cache: 'no-store' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
       if (current !== request) return;
