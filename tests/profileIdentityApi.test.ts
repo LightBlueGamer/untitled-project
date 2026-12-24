@@ -116,7 +116,7 @@ describe("profile identity API", () => {
 
     test("includes the Discord avatar and username on public profiles", async () => {
         vi.spyOn(Player, "findById").mockResolvedValue(new Player("Hero", "123", { level: 1 }));
-        vi.spyOn(Player, "findAll").mockResolvedValue([]);
+        mocks.query.mockResolvedValue({ rows: [] });
         mocks.discord.mockResolvedValue({ username: "discorduser", avatarUrl: "https://cdn.discordapp.com/example" });
         const response = await fetch(`${url}/123`);
         expect(await response.json()).toMatchObject({

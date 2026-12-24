@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createCanvas, GifEncoder, Image, type SKRSContext2D } from "@napi-rs/canvas";
 import type Player from "../classes/Player.js";
+import type { LeaderboardEntry } from "../game/players/rankings.js";
 import type { ProfileBadges } from "../game/players/profileBadges.js";
 import { companionImage } from "../resources/companionImages.js";
 import { getCompanion, type CompanionGender } from "../resources/companions.js";
@@ -264,7 +265,7 @@ export function profileImage(player: Player, companions: readonly ProfileCompani
     }
 }
 
-export function leaderboardImage(players: readonly Player[], firstRank: number, page: number, pages: number, userId: string): Buffer {
+export function leaderboardImage(players: readonly LeaderboardEntry[], firstRank: number, page: number, pages: number, userId: string): Buffer {
     const canvas = createCanvas(1100, 1050);
     const ctx = canvas.getContext("2d");
     background(ctx, canvas.width, canvas.height);

@@ -1,4 +1,4 @@
-import Player from "../../classes/Player.js";
+import { getTopRanks } from "./rankings.js";
 
 export interface ProfileBadges {
     developer: boolean;
@@ -17,11 +17,5 @@ export function profileRoleBadges(userId: string): Pick<ProfileBadges, "develope
 }
 
 export async function getProfileBadges(userId: string): Promise<ProfileBadges> {
-    const players = await Player.findAll();
-    const rank = (metric: "balance" | "experience"): number | null => {
-        const index = [...players].sort((a, b) => b[metric] - a[metric] || a.id.localeCompare(b.id))
-            .findIndex(player => player.id === userId);
-        return index >= 0 && index < 3 ? index + 1 : null;
-    };
-    return { ...profileRoleBadges(userId), moneyRank: rank("balance"), xpRank: rank("experience") };
+    return { ...profileRoleBadges(userId), ...await getTopRanks(userId) };
 }

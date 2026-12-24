@@ -62,7 +62,7 @@ async function settleOne(client: PoolClient): Promise<{ userId: string; amount: 
     );
     const row = due.rows[0];
     if (!row) return null;
-    const amount = cashbackAmount(Number(row.net_loss), row.rate);
+    let amount = cashbackAmount(Number(row.net_loss), row.rate);
     if (amount > 0) {
         const credited = await client.query(
             `UPDATE players SET data = jsonb_set(data, '{balance}',
@@ -70,7 +70,10 @@ async function settleOne(client: PoolClient): Promise<{ userId: string; amount: 
              WHERE id = $1`,
             [row.user_id, amount],
         );
-        if (!credited.rowCount) throw new Error("Cashback player not found");
+        if (!credited.rowCount) {
+            console.error(`Skipped casino cashback of ${amount} for missing player ${row.user_id}`);
+            amount = 0;
+        }
     }
     await client.query(
         "UPDATE casino_cashback SET paid_amount = $3, paid_at = now() WHERE user_id = $1 AND day = $2",

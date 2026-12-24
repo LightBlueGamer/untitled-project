@@ -80,4 +80,25 @@ integration("casino cashback with PostgreSQL", () => {
         const unpaid = await mocks.pool!.query("SELECT count(*)::int AS count FROM casino_cashback WHERE paid_at IS NULL");
         expect(unpaid.rows[0].count).toBe(1);
     });
+
+    test("skips a missing player without blocking later payouts", async () => {
+        const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            await recordCashbackResult("ghost", 500, 0.1);
+            await recordCashbackResult("loser", 500, 0.1);
+            await yesterday("ghost");
+            await yesterday("loser");
+
+            expect(await tickCasinoCashback()).toBe(2);
+            expect(await tickCasinoCashback()).toBe(0);
+            expect(await balance("loser")).toBe(100 + 50);
+            const ghost = await mocks.pool!.query(
+                "SELECT paid_amount::int AS amount, paid_at IS NOT NULL AS settled FROM casino_cashback WHERE user_id = 'ghost'",
+            );
+            expect(ghost.rows[0]).toEqual({ amount: 0, settled: true });
+            expect(errorLog).toHaveBeenCalledOnce();
+        } finally {
+            errorLog.mockRestore();
+        }
+    });
 });
