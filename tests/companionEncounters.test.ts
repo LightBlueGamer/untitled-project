@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { ButtonInteraction, Message } from "discord.js";
+import { PermissionFlagsBits, type ButtonInteraction, type Message } from "discord.js";
 
 const mocks = vi.hoisted(() => ({
     circulation: vi.fn(), findById: vi.fn(), create: vi.fn(), setMessage: vi.fn(),
     cancel: vi.fn(), expire: vi.fn(), open: vi.fn(), catch: vi.fn(), debugLog: vi.fn(),
-    recordActivity: vi.fn().mockResolvedValue(undefined), aura: vi.fn().mockResolvedValue(1),
+    recordActivity: vi.fn().mockResolvedValue(undefined), aura: vi.fn().mockResolvedValue(1), report: vi.fn(),
     ...(() => {
         const channelStates = new Map<string, { chance: number; lastUserId: string }>();
         return {
@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     })(),
 }));
 vi.mock("../src/web/debugSettings.js", () => ({ debugLog: mocks.debugLog }));
+vi.mock("../src/bot/errorReporting.js", () => ({ reportBotError: mocks.report }));
 vi.mock("../src/bot/companionAura.js", () => ({
     recordCompanionActivity: mocks.recordActivity,
     getCompanionAura: mocks.aura,
@@ -46,6 +47,7 @@ afterEach(() => {
     mocks.getChannelState.mockClear();
     mocks.saveChannelState.mockClear();
     mocks.channelStates.clear();
+    mocks.report.mockClear();
     mocks.recordActivity.mockReset().mockResolvedValue(undefined);
     mocks.aura.mockReset().mockResolvedValue(1);
 });
@@ -460,5 +462,49 @@ describe("companion encounters", () => {
         expect(edit).toHaveBeenCalledWith({ content: "Mossprout escaped!", components: [] });
         await vi.advanceTimersByTimeAsync(60_000);
         expect(deleteMessage).toHaveBeenCalledOnce();
+    });
+});
+
+describe("companion encounter channel state", () => {
+    const postable = (allowed: bigint[] | null, extra: object = {}) => ({
+        guild: { members: { me: { id: "bot" } } },
+        channelId: "channel-permissions", author: { id: "player", bot: false }, client: {},
+        channel: {
+            isThread: () => false,
+            isSendable: () => true,
+            permissionsFor: () => allowed && { has: (needed: bigint[]) => needed.every(flag => allowed.includes(flag)) },
+            ...extra,
+        },
+    }) as unknown as Message;
+
+    test("saves the channel state once per roll", async () => {
+        vi.spyOn(Math, "random").mockReturnValue(0.5);
+        mocks.findById.mockResolvedValue(null);
+        await handleEncounterMessage(postable([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles]));
+        expect(mocks.saveChannelState).toHaveBeenCalledTimes(1);
+        expect(mocks.channelStates.get("channel-permissions")).toEqual({ chance: 7, lastUserId: "player" });
+    });
+
+    test("does not roll or save where the bot cannot post", async () => {
+        const random = vi.spyOn(Math, "random");
+        await handleEncounterMessage(postable([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.AttachFiles]));
+        await handleEncounterMessage(postable(null));
+        expect(random).not.toHaveBeenCalled();
+        expect(mocks.saveChannelState).not.toHaveBeenCalled();
+        expect(mocks.findById).not.toHaveBeenCalled();
+        expect(mocks.debugLog.mock.calls.at(-1)?.[2]).toBe("Channel channel-permissions: no roll (the bot cannot post encounters here)");
+    });
+
+    test("reports a failed spawn and cancels the encounter", async () => {
+        vi.spyOn(Math, "random").mockReturnValue(0);
+        mocks.findById.mockResolvedValue(null);
+        mocks.circulation.mockResolvedValue([]);
+        mocks.create.mockResolvedValue({});
+        mocks.cancel.mockResolvedValue(undefined);
+        const send = vi.fn().mockRejectedValue(new Error("Missing Access"));
+        await handleEncounterMessage(postable([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles], { send }));
+        expect(mocks.cancel).toHaveBeenCalled();
+        expect(mocks.report).toHaveBeenCalledWith("Companion spawn", expect.objectContaining({ message: "Missing Access" }));
+        expect(mocks.channelStates.get("channel-permissions")?.chance).toBe(1);
     });
 });

@@ -9,6 +9,9 @@ import { tickTrades } from './game/economy/tradeStorage.js'
 import { tickBaseBreeding, tickBaseIncome } from './game/base/baseStorage.js'
 import { tickNotificationPush, tickNotificationTimers } from './game/players/notifications.js'
 import { sampleItemPrices } from './game/items/itemPriceHistory.js'
+import { describeError, pruneOpsEvents, recordOpsEvent, tickOpsPush } from './core/opsEvents.js'
+import { checkBackupWatchdog, tickStatusMonitor } from './core/statusMonitor.js'
+import { tickCasinoCashback } from './game/casino/cashback.js'
 
 const port = Number(process.env.PORT) || 3000
 
@@ -18,7 +21,10 @@ function every(ms: number, label: string, task: () => Promise<unknown>): void {
     setInterval(() => {
         if (running) return
         running = true
-        void task().catch(error => console.error(`${label} failed:`, error))
+        void task().catch(error => {
+            console.error(`${label} failed:`, error)
+            void recordOpsEvent({ source: 'api', kind: 'job_error', level: 'error', title: `${label} failed`, body: describeError(error) })
+        })
             .finally(() => { running = false })
     }, ms).unref()
 }
@@ -35,7 +41,9 @@ async function startServer(): Promise<void> {
     await tickBaseBreeding()
     await tickBaseIncome()
     await tickNotificationTimers()
+    await tickCasinoCashback().catch(error => console.error('Casino cashback failed:', error))
     await sampleItemPrices()
+    await tickStatusMonitor().catch(error => console.error('Status monitor failed:', error))
     every(60_000, 'Auction maintenance', tickAuctions)
     every(60_000, 'Bot Shop maintenance', tickBotShop)
     every(30_000, 'House Learns maintenance', tickHouseLearns)
@@ -46,9 +54,15 @@ async function startServer(): Promise<void> {
     every(10_000, 'Notification timers', tickNotificationTimers)
     every(2_000, 'Notification delivery', tickNotificationPush)
     every(60_000, 'Item price sampling', sampleItemPrices)
+    every(5_000, 'Ops alerts', tickOpsPush)
+    every(60 * 60_000, 'Ops event cleanup', pruneOpsEvents)
+    every(60_000, 'Status monitor', () => tickStatusMonitor())
+    every(10 * 60_000, 'Backup watchdog', () => checkBackupWatchdog())
+    every(5 * 60_000, 'Casino cashback', () => tickCasinoCashback())
 
     const server = app.listen(port, () => {
         console.log(`Server listening on http://localhost:${port}`)
+        void recordOpsEvent({ source: 'api', kind: 'api_start', title: 'API started' })
     })
 
     let shuttingDown = false
@@ -80,5 +94,6 @@ async function startServer(): Promise<void> {
 
 void startServer().catch((error: unknown) => {
     console.error('Failed to start server:', error)
+    void recordOpsEvent({ source: 'api', kind: 'startup_failed', level: 'error', title: 'API failed to start', body: describeError(error) })
     process.exitCode = 1
 })

@@ -7,11 +7,13 @@ import { startDiscordTradeUpdates } from "../tradeUpdates.js";
 import { getCache } from "../../core/database.js";
 import { adminStatusChannel, botHeartbeatKey } from "../../admin/adminStatus.js";
 import { botActivityText } from "../activityText.js";
+import { recordOpsEvent } from "../../core/opsEvents.js";
 
 export default {
     name: "clientReady",
     once: true,
     async execute(client: Client) {
+        void recordOpsEvent({ source: "bot", kind: "bot_start", title: "Bot online", body: `Logged in as ${client.user?.tag ?? "the bot"} in ${client.guilds.cache.size} servers.` });
         if (!client.user) return console.error(`No client user was found.`);
         const publishHeartbeat = async () => {
             await getCache().multi().set(botHeartbeatKey, JSON.stringify({
@@ -81,10 +83,14 @@ export default {
         });
         client.on(Events.GuildCreate, guild => {
             void refreshGuildMembers(guild);
+            void recordOpsEvent({ source: "bot", kind: "guild_join", title: `Added to ${guild.name}`,
+                body: `${guild.memberCount} members. Now in ${client.guilds.cache.size} servers.` });
         });
         client.on(Events.GuildDelete, guild => {
             membersByGuild.delete(guild.id);
             publishStats();
+            void recordOpsEvent({ source: "bot", kind: "guild_leave", title: `Removed from ${guild.name ?? guild.id}`,
+                body: `Now in ${client.guilds.cache.size} servers.` });
         });
         setInterval(() => {
             if (membersByGuild.size !== client.guilds.cache.size) {

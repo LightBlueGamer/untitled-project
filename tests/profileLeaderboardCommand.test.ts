@@ -3,12 +3,14 @@ import { createCanvas, GifEncoder, loadImage, type SKRSContext2D } from "@napi-r
 import { InteractionType, MessageFlags, type BaseInteraction, type ButtonInteraction, type ChatInputCommandInteraction } from "discord.js";
 
 vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+vi.mock("../src/core/opsEvents.js", () => ({ recordOpsEvent: vi.fn(async () => undefined), describeError: String }));
 import Player from "../src/classes/Player.js";
 import * as companionInstances from "../src/game/companions/companionInstances.js";
 import * as companionImages from "../src/resources/companionImages.js";
+import * as rankings from "../src/game/players/rankings.js";
 import * as profileCardArt from "../src/game/players/profileCardArt.js";
 import profile from "../src/bot/commands/profile.js";
-import leaderboard, { handleLeaderboardButton, leaderboardView, rankPlayers } from "../src/bot/commands/leaderboard.js";
+import leaderboard, { handleLeaderboardButton, leaderboardView } from "../src/bot/commands/leaderboard.js";
 import { profileImage, profileXpPercent } from "../src/bot/ledgerImages.js";
 import interactionEvent from "../src/bot/events/interactionCreate.js";
 import buttonEvent from "../src/bot/events/buttonInteraction.js";
@@ -16,7 +18,7 @@ import buttonEvent from "../src/bot/events/buttonInteraction.js";
 beforeEach(() => {
     vi.stubEnv("WEBSITE_URL", "https://game.example/");
     vi.spyOn(profileCardArt, "getApprovedProfileArt").mockResolvedValue(null);
-    vi.spyOn(Player, "findAll").mockResolvedValue([]);
+    vi.spyOn(rankings, "getTopRanks").mockResolvedValue({ moneyRank: null, xpRank: null });
 });
 afterEach(() => {
     vi.restoreAllMocks();
@@ -29,13 +31,25 @@ function players(count: number): Player[] {
     );
 }
 
+function board(entries: Player[], userId: string, requestedPage: number, showUser = false): rankings.LeaderboardPage {
+    const pages = Math.max(1, Math.ceil(entries.length / 10));
+    const index = entries.findIndex(player => player.id === userId);
+    const page = showUser && index >= 0 ? Math.floor(index / 10) : Math.max(0, Math.min(requestedPage, pages - 1));
+    return { entries: entries.slice(page * 10, (page + 1) * 10), page, pages, userRank: index < 0 ? null : index + 1 };
+}
+
+function mockLeaderboard(entries: Player[]) {
+    return vi.spyOn(rankings, "getLeaderboardPage")
+        .mockImplementation(async (userId, page, showUser) => board(entries, userId, page, showUser));
+}
+
 describe("image profile command", () => {
     test("renders circular badges on the card and describes them in the attachment", async () => {
         const player = new Player("Hero", "123", { balance: 100, experience: 45 });
         vi.stubEnv("DEVELOPER_ID", "123");
         vi.stubEnv("ARTIST_ID", "123");
         vi.spyOn(Player, "get").mockResolvedValue(player);
-        vi.mocked(Player.findAll).mockResolvedValue([player]);
+        vi.mocked(rankings.getTopRanks).mockResolvedValue({ moneyRank: 1, xpRank: 1 });
         const ctx = Object.getPrototypeOf(createCanvas(1, 1).getContext("2d")) as SKRSContext2D;
         const text = vi.spyOn(ctx, "fillText");
         const drawImage = vi.spyOn(ctx, "drawImage");
@@ -286,22 +300,9 @@ describe("image profile command", () => {
 });
 
 describe("image leaderboard command", () => {
-    test("ranks by the website's prestige, level, experience, balance, and ID order", () => {
-        const entries = [
-            new Player("id2", "2", { prestige: 1, level: 2, experience: 5, balance: 50 }),
-            new Player("id1", "1", { prestige: 1, level: 2, experience: 5, balance: 50 }),
-            new Player("rich", "3", { prestige: 1, level: 2, experience: 5, balance: 51 }),
-            new Player("experienced", "4", { prestige: 1, level: 2, experience: 6, balance: 0 }),
-            new Player("higher level", "5", { prestige: 1, level: 3 }),
-            new Player("higher prestige", "6", { prestige: 2, level: 1 }),
-        ];
-        expect(rankPlayers(entries).map(player => player.id)).toEqual(["6", "5", "4", "3", "1", "2"]);
-        expect(entries[0].id).toBe("2");
-    });
-
-    test("renders ten players, clamps pages, and disables boundary buttons", async () => {
-        const ranked = rankPlayers(players(23));
-        const first = leaderboardView(ranked, "122", 0);
+    test("renders ten players and disables boundary buttons", async () => {
+        const ranked = players(23);
+        const first = leaderboardView(board(ranked, "122", 0), "122");
         expect(first.components[0].components.slice(0, 3).map(button => button.data.disabled)).toEqual([true, false, false]);
         expect(first.components[0].toJSON().components[3]).toMatchObject({
             label: "View leaderboard on website", style: 5, url: "https://game.example/leaderboard",
@@ -311,11 +312,11 @@ describe("image leaderboard command", () => {
         expect(first.files[0].description).not.toContain("#11 Player 11");
         const image = await loadImage(first.files[0].attachment);
         expect([image.width, image.height]).toEqual([1100, 1050]);
-        const last = leaderboardView(ranked, "122", 99);
+        const last = leaderboardView(board(ranked, "122", 99), "122");
         expect(last.components[0].components.slice(0, 3).map(button => button.data.disabled)).toEqual([false, false, true]);
         expect(last.files[0].description).toContain("#23 Player 23");
         expect(last.files[0].description).not.toContain("#10 Player 10");
-        const empty = leaderboardView([], "122", 0);
+        const empty = leaderboardView(board([], "122", 0), "122");
         expect(empty.content).toContain("not on the leaderboard");
         expect(empty.components[0].components.slice(0, 3).map(button => button.data.disabled)).toEqual([true, true, true]);
         expect(empty.components[0].toJSON().components[3].url).toBe("https://game.example/leaderboard");
@@ -323,7 +324,7 @@ describe("image leaderboard command", () => {
 
     test("sends a public image without creating a player", async () => {
         const get = vi.spyOn(Player, "get");
-        vi.spyOn(Player, "findAll").mockResolvedValue(players(11));
+        mockLeaderboard(players(11));
         const deferReply = vi.fn(), editReply = vi.fn();
         await leaderboard.execute({ user: { id: "100" }, deferReply, editReply } as unknown as ChatInputCommandInteraction);
         expect(deferReply).toHaveBeenCalledWith();
@@ -333,7 +334,7 @@ describe("image leaderboard command", () => {
     });
 
     test("buttons check ownership and navigate fresh rankings, replacing the image", async () => {
-        const find = vi.spyOn(Player, "findAll").mockResolvedValue(players(23));
+        const find = mockLeaderboard(players(23));
         const reply = vi.fn(), deferUpdate = vi.fn(), editReply = vi.fn();
         const button = {
             customId: "leaderboard:122:0:mine", user: { id: "999" }, reply, deferUpdate, editReply,
@@ -350,7 +351,7 @@ describe("image leaderboard command", () => {
         Object.assign(button, { customId: "leaderboard:122:2:previous" });
         await handleLeaderboardButton(button);
         expect(editReply.mock.lastCall?.[0].files[0].description).toContain("page 2 of 3");
-        find.mockResolvedValueOnce(players(5));
+        mockLeaderboard(players(5));
         Object.assign(button, { customId: "leaderboard:122:1:next" });
         await handleLeaderboardButton(button);
         expect(editReply.mock.lastCall?.[0].files[0].description).toContain("page 1 of 1");
@@ -386,7 +387,7 @@ describe("image leaderboard command", () => {
     });
 
     test("reports a leaderboard load failure after deferring the button", async () => {
-        vi.spyOn(Player, "findAll").mockRejectedValue(new Error("offline"));
+        vi.spyOn(rankings, "getLeaderboardPage").mockRejectedValue(new Error("offline"));
         vi.spyOn(console, "error").mockImplementation(() => {});
         const editReply = vi.fn();
         const interaction = {
@@ -396,6 +397,6 @@ describe("image leaderboard command", () => {
         };
         await buttonEvent.execute(interaction as unknown as ButtonInteraction);
         expect(editReply).toHaveBeenCalledWith({ content: "Could not load the leaderboard. Please try again." });
-        expect(console.error).toHaveBeenCalledWith("Failed to load leaderboard:", expect.any(Error));
+        expect(console.error).toHaveBeenCalledWith("Leaderboard button failed:", expect.any(Error));
     });
 });

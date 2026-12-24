@@ -40,7 +40,7 @@ function binomial(rows: number, slot: number): number {
 }
 
 // Scales the payouts so the expected return is the target, then rounds down so the house edge never shrinks.
-export function plinkoMultipliers(rows: number, risk: PlinkoRisk, casinoPayoutMultiplier = 1): number[] {
+export function plinkoMultipliers(rows: number, risk: PlinkoRisk): number[] {
     const { exponent } = PLINKO_RISKS[risk];
     // The top payout grows linearly from 25% of the risk's max at the fewest rows to 100% at the most rows.
     const rowFactor =
@@ -61,11 +61,7 @@ export function plinkoMultipliers(rows: number, risk: PlinkoRisk, casinoPayoutMu
     const floor = max - scale;
 
     return shape.map((value) => {
-        const baseMultiplier = floor + scale * value;
-        const adjustedMultiplier = baseMultiplier > 1
-            ? 1 + (baseMultiplier - 1) * casinoPayoutMultiplier
-            : baseMultiplier;
-        return Math.floor(adjustedMultiplier * 100) / 100;
+        return Math.floor((floor + scale * value) * 100) / 100;
     });
 }
 
@@ -88,8 +84,8 @@ router.get("/plinko", async (request, response) => {
     response.json({
         rows,
         risk,
-        casinoPayoutMultiplier: player.casinoPayoutMultiplier,
-        multipliers: plinkoMultipliers(rows, risk, player.casinoPayoutMultiplier),
+        casinoCashbackRate: player.casinoCashbackRate,
+        multipliers: plinkoMultipliers(rows, risk),
     });
 });
 
@@ -128,8 +124,8 @@ router.post("/plinko", async (request, response) => {
         response.status(404).json({ error: "Player not found" });
         return;
     }
-    const casinoPayoutMultiplier = player.casinoPayoutMultiplier;
-    const multipliers = plinkoMultipliers(rows, risk, casinoPayoutMultiplier);
+    const casinoCashbackRate = player.casinoCashbackRate;
+    const multipliers = plinkoMultipliers(rows, risk);
     if (!Number.isSafeInteger(Math.floor(totalBet * Math.max(...multipliers)))) {
         response.status(400).json({ error: "Potential payout is too large" });
         return;
@@ -170,12 +166,13 @@ router.post("/plinko", async (request, response) => {
         "plinko",
         drops.map((drop) => ({ bet, payout: drop.payout })),
         response.locals.username,
+        casinoCashbackRate,
     );
 
     response.json({
         drops,
         multipliers,
-        casinoPayoutMultiplier,
+        casinoCashbackRate,
         totalBet,
         totalPayout,
         balance: Number(result.rows[0].balance),

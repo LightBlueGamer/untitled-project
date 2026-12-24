@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-    ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags,
+    ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits,
     type ButtonInteraction, type Client, type Message,
 } from "discord.js";
 import Player from "../classes/Player.js";
@@ -16,6 +16,7 @@ import { companionSkillMultiplier, SkillEffect } from "../resources/skills.js";
 import { playerMention } from "./playerName.js";
 import { getCompanionAura, recordCompanionActivity } from "./companionAura.js";
 import { companionImageFiles } from "./companionImages.js";
+import { reportBotError } from "./errorReporting.js";
 
 const denominator = 1_000;
 const catchQueues = new Map<string, Promise<void>>();
@@ -72,6 +73,16 @@ export async function restoreCompanionEncounters(client: Client): Promise<void> 
     for (const encounter of encounters) scheduleExpiry(client, encounter);
 }
 
+function canPostEncounter(message: Message): boolean {
+    const me = message.guild?.members?.me;
+    const channel = message.channel;
+    if (!me || !channel || !("permissionsFor" in channel) || typeof channel.permissionsFor !== "function") return true;
+    const permissions = channel.permissionsFor(me);
+    if (!permissions) return false;
+    const send = channel.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
+    return permissions.has([PermissionFlagsBits.ViewChannel, send, PermissionFlagsBits.AttachFiles]);
+}
+
 async function spawn(message: Message, player: Player | null): Promise<void> {
     let id: string | undefined;
     let announcement: Message | undefined;
@@ -111,7 +122,7 @@ async function spawn(message: Message, player: Player | null): Promise<void> {
                 console.error("Failed to update unsuccessful companion encounter:", editError);
             }
         }
-        console.error("Failed to spawn companion:", error);
+        reportBotError("Companion spawn", error);
     }
 }
 
@@ -132,26 +143,26 @@ export async function handleEncounterMessage(message: Message): Promise<boolean>
             return;
         }
 
+        if (!canPostEncounter(message)) {
+            debugLog("chance", message.channelId, `Channel ${message.channelId}: no roll (the bot cannot post encounters here)`, debugContext);
+            return;
+        }
+
         const channelState: CompanionChannelState = storedState
             ? { ...storedState, lastUserId: message.author.id }
             : {
                 chance: 1,
                 lastUserId: message.author.id,
             };
-        await saveCompanionChannelState(message.channelId, channelState);
         const player = await Player.findById(message.author.id);
         const multiplier = companionSkillMultiplier(player?.skills ?? [], SkillEffect.CompanionSpawn)
             * (player?.prestigeCompanionSpawnMultiplier ?? 1);
         const chance = Math.min(denominator, channelState.chance * multiplier);
         debugLog("chance", message.channelId, `Channel ${message.channelId}: ${chance}/${denominator}`, debugContext);
-        if (Math.random() * denominator < chance) {
-            channelState.chance = 1;
-            await saveCompanionChannelState(message.channelId, channelState);
-            await spawn(message, player);
-        } else {
-            channelState.chance = Math.min(denominator, channelState.chance + 1 + Math.floor(Math.random() * 10));
-            await saveCompanionChannelState(message.channelId, channelState);
-        }
+        const spawning = Math.random() * denominator < chance;
+        channelState.chance = spawning ? 1 : Math.min(denominator, channelState.chance + 1 + Math.floor(Math.random() * 10));
+        await saveCompanionChannelState(message.channelId, channelState);
+        if (spawning) await spawn(message, player);
     });
     const settled = operation.then(() => undefined, () => undefined);
     encounterQueues.set(message.channelId, settled);

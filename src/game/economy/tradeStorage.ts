@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import Player from "../../classes/Player.js";
 import { getPool } from "../../core/database.js";
-import { backpacks, items, ItemCategory, Tool } from "../../resources/items.js";
+import { backpacks, items, ItemCategory } from "../../resources/items.js";
 import { getCompanion } from "../../resources/companions.js";
 import { canRemoveCompanionCopies } from "../companions/teamStorage.js";
 import { companionInstanceColumns, companionInstanceFromRow, type InstanceRow } from "../companions/companionInstances.js";
-import { auctionInventory } from "./auctionStorage.js";
+import { auctionInventory, toolEquipped } from "./auctionStorage.js";
 import { voteCrateRarityBonus } from "../../resources/votes.js";
 import { recordAssetAcquisition } from "../players/assetHighlights.js";
 import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
@@ -244,8 +244,8 @@ export async function addTradeAsset(user: string, id: string, revision: number, 
             const row = await client.query<{ quantity: number }>("SELECT quantity FROM player_items WHERE player_id=$1 AND item_key=$2 FOR UPDATE", [user, key]);
             if (!row.rows[0] || row.rows[0].quantity < quantity) throw new TradeError("Not enough items owned.", 409);
             if (row.rows[0].quantity === quantity) {
+                if (await toolEquipped(client, user, key)) throw new TradeError("Unequip this tool before trading your last copy.", 409);
                 await client.query("DELETE FROM player_items WHERE player_id=$1 AND item_key=$2", [user, key]);
-                if (items[key] instanceof Tool) await client.query("UPDATE player_scavenge_state SET equipped_tools=array_remove(equipped_tools,$2) WHERE player_id=$1", [user, key]);
             } else await client.query("UPDATE player_items SET quantity=quantity-$3 WHERE player_id=$1 AND item_key=$2", [user, key, quantity]);
             details = { name: items[key].name };
         } else if (kind === "companion") {

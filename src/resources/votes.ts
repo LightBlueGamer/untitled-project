@@ -1,5 +1,5 @@
 export const voteMilestones = [10, 25, 50, 100] as const;
-export const voteStreakWindowMs = 24 * 60 * 60 * 1000;
+export const voteStreakWindowMs = 36 * 60 * 60 * 1000;
 
 export function voteBoost(streak: number, milestone: boolean): { multiplier: number; durationMinutes: number } {
     if (!Number.isSafeInteger(streak) || streak < 1) throw new Error("Invalid vote streak");

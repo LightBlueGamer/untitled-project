@@ -106,7 +106,7 @@ function clearSessionCookie(response: Response): void {
     );
 }
 
-authRouter.get("/discord", async (_request, response) => {
+authRouter.get("/discord", async (request, response) => {
     const configuration = oauthConfiguration();
     if (!configuration) {
         response.redirect("/?authError=not-configured");
@@ -114,7 +114,8 @@ authRouter.get("/discord", async (_request, response) => {
     }
 
     const state = randomBytes(32).toString("hex");
-    const stored = await getCache().set(`oauth-state:${state}`, "1", {
+    const returnTo = request.query.next === "/ops" ? "/ops" : "1";
+    const stored = await getCache().set(`oauth-state:${state}`, returnTo, {
         EX: OAUTH_STATE_TTL_SECONDS,
         NX: true,
     });
@@ -166,7 +167,7 @@ export const discordOAuthCallback: RequestHandler = async (
     const cache = getCache();
     const stateKey = `oauth-state:${state}`;
     const storedState = await cache.getDel(stateKey);
-    if (storedState !== "1") {
+    if (storedState !== "1" && storedState !== "/ops") {
         response.redirect("/?authError=discord");
         return;
     }
@@ -235,7 +236,7 @@ export const discordOAuthCallback: RequestHandler = async (
         );
 
         setSessionCookie(response, sessionId);
-        response.redirect("/");
+        response.redirect(storedState === "/ops" ? "/ops" : "/");
     } catch (error) {
         console.error("Discord OAuth callback failed:", error);
         response.redirect("/?authError=discord");
@@ -295,6 +296,7 @@ export const requireDeveloper: RequestHandler = async (request, response, next) 
             response.status(403).send("Developer access required");
             return;
         }
+        response.locals.userId = user.id;
         next();
     } catch (error) {
         next(error);

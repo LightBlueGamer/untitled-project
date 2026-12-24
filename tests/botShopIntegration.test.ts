@@ -197,6 +197,21 @@ describe.skipIf(!databaseUrl)("Bot Shop PostgreSQL transactions", () => {
         expect((await shop.getBotShopHistory(0)).entries).toHaveLength(1);
     });
 
+    test("viewing a current shop does not wait for the shop lock", async () => {
+        const expected = await shop.getBotShop();
+        const { ADVISORY_LOCKS } = await import("../src/core/advisoryLocks.js");
+        const holder = await db.pool.connect();
+        try {
+            await holder.query("BEGIN");
+            await holder.query("SELECT pg_advisory_xact_lock($1)", [ADVISORY_LOCKS.botShop]);
+            const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("view waited for the shop lock")), 3000));
+            expect(await Promise.race([shop.getBotShop(), timeout])).toEqual(expected);
+        } finally {
+            await holder.query("ROLLBACK");
+            holder.release();
+        }
+    });
+
     test("restocks once when overdue and rejects stale prices after a developer refresh", async () => {
         const original = await shop.getBotShop();
         await db.pool.query("UPDATE bot_shop_state SET next_refresh_at=clock_timestamp()-interval '1 second'");
@@ -499,6 +514,36 @@ describe.skipIf(!databaseUrl)("Bot Shop PostgreSQL transactions", () => {
             await setSaleProtection(id, "rarity", "Uncommon", true);
             expect(await sellPlayerItem(id, "iron_ore", 1)).toEqual({ status: "protected" });
             expect(await sellPlayerItem(id, "amber_shard", 1)).toMatchObject({ status: "sold" });
+        } finally {
+            invalidate.mockRestore();
+        }
+    });
+
+    test("stacked consumable and lootbox boosts add their bonuses instead of multiplying", async () => {
+        const { consumePlayerItem } = await import("../src/game/items/itemStorage.js");
+        const { useLootboxBoost } = await import("../src/game/items/lootboxStorage.js");
+        const Player = (await import("../src/classes/Player.js")).default;
+        const invalidate = vi.spyOn(Player, "invalidate").mockResolvedValue();
+        const id = `boost-stack-${randomUUID()}`;
+        try {
+            await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$2::jsonb)", [id, JSON.stringify({ name: id, balance: 0, prestige: 0 })]);
+            await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,'moonleaf',2),($1,'potato',2)", [id]);
+            await db.pool.query(`INSERT INTO player_lootbox_boosts (player_id,bonus_type,multiplier,duration_minutes)
+                VALUES ($1,'lootboxRarity',1.2,30),($1,'lootboxRarity',1.2,30)`, [id]);
+            for (let i = 0; i < 2; i++) {
+                await consumePlayerItem(id, "moonleaf");
+                await consumePlayerItem(id, "potato");
+            }
+            const boosts = (await db.pool.query<{ id: string }>("SELECT id::text FROM player_lootbox_boosts WHERE player_id=$1", [id])).rows;
+            for (const boost of boosts) await useLootboxBoost(id, boost.id);
+            const active = new Map((await db.pool.query<{ bonus_type: string; multiplier: number; minutes: number }>(
+                `SELECT bonus_type,multiplier,round(extract(epoch FROM expires_at-now())/60)::int AS minutes
+                 FROM player_item_bonuses WHERE player_id=$1`, [id])).rows.map(row => [row.bonus_type, row]));
+            expect(active.get("scavengeRarity")?.multiplier).toBeCloseTo(1.4);
+            expect(active.get("scavengeRarity")?.minutes).toBe(60);
+            expect(active.get("extraFindChance")?.multiplier).toBeCloseTo(0.06);
+            expect(active.get("lootboxRarity")?.multiplier).toBeCloseTo(1.4);
+            expect(active.get("lootboxRarity")?.minutes).toBe(60);
         } finally {
             invalidate.mockRestore();
         }

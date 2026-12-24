@@ -186,7 +186,7 @@ describe("skill tree page", () => {
         expect(html.indexOf('id="skillTreeInstructions"')).toBeGreaterThan(viewport);
         expect(html.indexOf('id="skillTreeLegend"')).toBeGreaterThan(viewport);
         expect(html.indexOf('id="skillBalance"')).toBeGreaterThan(viewport);
-        const css = readFileSync("public/styles/main.css", "utf8");
+        const css = readFileSync("public/styles/skills.css", "utf8");
         expect(css).toContain("scrollbar-width: none");
         expect(css).toContain(".skill-tree-viewport::-webkit-scrollbar");
     });

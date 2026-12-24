@@ -186,7 +186,7 @@ export async function useLootboxBoost(playerId: string, id: string): Promise<Own
              VALUES ($1, $2, $3, now() + ($4 * interval '1 minute'))
              ON CONFLICT (player_id, bonus_type) DO UPDATE SET
                multiplier = CASE WHEN player_item_bonuses.expires_at > now()
-                   THEN player_item_bonuses.multiplier * EXCLUDED.multiplier ELSE EXCLUDED.multiplier END,
+                   THEN player_item_bonuses.multiplier + EXCLUDED.multiplier - 1 ELSE EXCLUDED.multiplier END,
                expires_at = GREATEST(player_item_bonuses.expires_at, now()) + ($4 * interval '1 minute')`,
             [playerId, boost.bonus_type, improved.multiplier, improved.durationMinutes],
         );

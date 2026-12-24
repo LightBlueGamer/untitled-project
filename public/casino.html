@@ -7,6 +7,7 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
     <script src="/scripts/theme.js"></script>
     <link rel="stylesheet" href="/styles/main.css">
+    <link rel="stylesheet" href="/styles/casino.css">
   </head>
   <body>
     <div class="wrap wide">
@@ -20,9 +21,9 @@
           <div class="balance-badge">
             <span class="balance-label">Your balance</span>
             <strong id="casinoBalance">…</strong>
-            <span class="balance-label">House-game payout boost</span>
+            <span class="balance-label">Casino cashback</span>
             <strong id="casinoPayoutBonus">…</strong>
-            <span id="casinoBonusNote" class="muted-note">Plinko, Blackjack, Pass the Bills and solo poker; Paniataro uses its own prize multiplier</span>
+            <span id="casinoBonusNote" class="muted-note">Part of each day's net losses in Plinko, Blackjack, Pass the Bills and solo poker comes back after 00:00 UTC, up to $1,000 a day.</span>
             <button id="soundToggle" class="nav-link" type="button" aria-pressed="true">🔊 Sound on</button>
           </div>
         </div>
@@ -97,9 +98,9 @@
               <li>Everyone at the table puts down 3 bills worth your bill value. Your total bet is 3 × the bill value.</li>
               <li>On your turn you roll one die per bill you hold (max 3). Faces: ⚪ circle = keep the bill, ⬅️ left = pass it to the left, ➡️ right = pass it to the right, ⭐ star = put it in the centre (out of play).</li>
               <li>Play goes around the circle until only one bill is left.</li>
-              <li>The holder of the last bill must roll a circle to win the whole pot. Left/right passes the bill on, a star is a re-roll.</li>
-              <li>If you win you get the pot times a multiplier that grows with the table size: 3 players 1×, 4 players 1.25×, 5 players 1.5×, 6 players 1.75×, 7 players 2×, 8 players 4×.</li>
-              <li>Your house-game payout boost increases only the profit on a winning round; it does not change the odds or affect losses and multiplayer games.</li>
+              <li>The holder of the last bill must roll a circle to win the pot. Left/right passes the bill on, a star is a re-roll.</li>
+              <li>If you win you get 95% of the pot at every table size; the house keeps 5%. Bigger tables pay more but you win less often.</li>
+              <li>Losses count toward your daily casino cashback; multiplayer lobbies do not.</li>
               <li>If anyone else wins, you lose your bet. Tick "Auto roll" to roll your dice automatically.</li>
             </ul>
           </details>
@@ -119,7 +120,7 @@
               <label for="billsPlayers" class="eyebrow">Players: <span id="billsPlayersValue">6</span></label>
               <input id="billsPlayers" type="range" min="3" max="8" step="1" value="6">
               <div class="total-bet">Total bet <strong id="billsTotal">$30</strong></div>
-              <div class="total-bet">Multiplier <strong id="billsMultiplier">1.75×</strong> · Possible win <strong id="billsPossible">$0</strong></div>
+              <div class="total-bet">Pot share <strong id="billsMultiplier">95%</strong> · Possible win <strong id="billsPossible">$0</strong></div>
               <label class="eyebrow"><input id="billsAuto" type="checkbox"> Auto roll</label>
               <button id="billsRoll" class="btn hidden" type="button">Roll dice</button>
               <div class="bet-shortcuts">
@@ -149,7 +150,7 @@
                 <li>Single-player Texas Hold'em against bots. Your buy-in becomes your chips; the bots play with free chips.</li>
                 <li>Bots have different playing styles and react to the current hand, but do not learn your play between hands.</li>
                 <li>Blinds are 5% and 10% of the buy-in. Everyone gets two private cards, then bet over the flop, turn and river to make the best 5-card hand.</li>
-                <li>Hands keep going until you leave, when your chips are paid back to your balance. Your house-game payout boost applies to profits on cash-out. You have 45 seconds to act before an automatic check or fold.</li>
+                <li>Hands keep going until you leave, when your chips are paid back to your balance. Losses count toward your daily casino cashback. You have 45 seconds to act before an automatic check or fold.</li>
               </ul>
             </details>
             <div class="blackjack-controls">
@@ -223,11 +224,11 @@
               <li>Select 1–5 cards and play the single highest poker hand they make. Card values are A 11, 2–10 as shown, J 10, Q 11 and K 12. In A-2-3-4-5 straights, the Ace is worth 1; A-K-Q-J-10 is worth the normal values.</li>
               <li>Your score is added to the round total, then played cards are replaced. Clear the quota to advance; checkpoints arrive after rounds 3, 6, 9 and every third round afterward.</li>
               <li>At each checkpoint, cash out the bet multiplied by the current prize multiplier, or continue. Failing to reach a quota loses the entire bet.</li>
-              <li>Every third round is a boss round: the quota is 20% higher and you choose 1 of 2 random boss rules. Defeating an easy, medium, or hard boss adds 0.05×, 0.10×, or 0.15× respectively to the prize multiplier.</li>
+              <li>Every third round is a boss round: the quota is 20% higher and you choose 1 of 2 random boss rules. Defeating an easy, medium, or hard boss adds 0.02×, 0.10×, or 0.20× respectively to the prize multiplier.</li>
               <li>At each checkpoint, choose one of three power cards before continuing. Prices are a percentage of the current pot, rounded up, and reduce your cash-out for the rest of the run. With five cards, replace one without a refund or skip the shop.</li>
               <li>From Round 30 onward, skin one companion per run for 50% of your current cash-out pot, rounded up. Its card leaves your power set, while the pelt keeps a copy of its bonus.</li>
               <li>Flip a power card to read its ability and activate it if needed. Cards that add playing cards add them to your deck for the rest of the run, even if replaced.</li>
-              <li>Paniataro uses the prize multiplier shown in the table, not the house-game payout boost.</li>
+              <li>Paniataro uses the prize multiplier shown in the table and does not count toward casino cashback.</li>
             </ul>
           </details>
           <div class="painiataro-table">
@@ -364,13 +365,13 @@
               <li>Number cards count their value, J/Q/K count 10, and an Ace counts 11 or 1, whichever is better.</li>
               <li>Hit to take another card, Stand to keep your hand, or Double down to double your bet, take exactly one more card and stand.</li>
               <li>The dealer draws until reaching 17 or more and stands on all 17s.</li>
-              <li>Win pays 1:1, a natural blackjack (21 with two cards) pays 3:2, and a tie returns your bet. Your house-game payout boost increases only the profit on winning hands; it does not affect losses, ties, or player games. Going over 21 loses. There is no splitting.</li>
+              <li>Win pays 1:1, a natural blackjack (21 with two cards) pays 3:2, and a tie returns your bet. Losses count toward your daily casino cashback. Going over 21 loses. There is no splitting.</li>
             </ul>
           </details>
           <div class="blackjack-table">
             <div class="bj-table-top">
               <span class="bj-chip">Bet <strong id="bjBetShown">$0</strong></span>
-              <span id="bjHouseBonus" class="muted-note">House-game payout boost applies to winning profit.</span>
+              <span id="bjHouseBonus" class="muted-note">Losses count toward your daily cashback.</span>
             </div>
             <div class="bj-hand">
               <div class="bj-label">Dealer <span id="bjDealerTotal" class="bj-total"></span></div>
@@ -454,7 +455,7 @@
               </div>
 
               <div class="total-bet">Total bet <strong id="plinkoTotal">$10</strong></div>
-              <p id="plinkoHouseBonus" class="muted-note">Displayed winning multipliers include your house-game payout boost; losing slots are unchanged.</p>
+              <p id="plinkoHouseBonus" class="muted-note">Losses count toward your daily cashback.</p>
               <div class="control-group">
                 <label for="plinkoSpeed" class="eyebrow">Auto drop speed: <span id="plinkoSpeedValue">10</span>/sec</label>
                 <input id="plinkoSpeed" type="range" min="1" max="20" step="1" value="10">

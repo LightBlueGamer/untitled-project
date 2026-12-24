@@ -31,7 +31,6 @@ vi.mock("../src/game/players/betaTesters.js", () => ({
 vi.mock("node:crypto", () => ({ randomInt: vi.fn(() => 0) }));
 
 import casinoRouter from "../src/api/casino.js";
-import { applyHousePayoutBonus } from "../src/api/casino/shared.js";
 import { plinkoMultipliers } from "../src/api/casino/plinko.js";
 
 let server: Server;
@@ -59,73 +58,83 @@ beforeEach(() => {
     mocks.cache.set.mockReset();
     mocks.cache.del.mockReset();
     mocks.findById.mockReset().mockResolvedValue({
+        id: "player-1",
         balance: 1000,
-        casinoPayoutMultiplier: 1.1,
+        casinoCashbackRate: 0.1,
     });
 });
 
-describe("house casino payout bonuses", () => {
-    test("only boost Plinko multipliers above 1x and preserve base odds", () => {
-        const base = plinkoMultipliers(8, "low");
-        const boosted = plinkoMultipliers(8, "low", 1.1);
-        expect(boosted[0]).toBeGreaterThan(base[0]);
-        expect(boosted[4]).toBe(base[4]);
-        expect(boosted).toHaveLength(base.length);
+function mockCasinoQueries(cashbackRows: object[] = []) {
+    mocks.query.mockImplementation(async (sql: string) => {
+        if (sql.includes("FROM casino_cashback")) return { rows: cashbackRows };
+        if (sql.includes("UPDATE players")) return { rowCount: 1, rows: [{ balance: "1000" }] };
+        return { rowCount: 1, rows: [] };
+    });
+}
+
+function cashbackCalls() {
+    return mocks.query.mock.calls.filter(([sql]) => String(sql).includes("INSERT INTO casino_cashback"));
+}
+
+function binomial(rows: number, slot: number): number {
+    let result = 1;
+    for (let i = 1; i <= slot; i++) result = result * (rows - slot + i) / i;
+    return result;
+}
+
+describe("house casino cashback", () => {
+    test("every Plinko setting returns less than the bet on average", () => {
+        for (const risk of ["low", "medium", "high"] as const) {
+            for (let rows = 8; rows <= 16; rows++) {
+                const expected = plinkoMultipliers(rows, risk)
+                    .reduce((sum, multiplier, slot) => sum + multiplier * binomial(rows, slot) / 2 ** rows, 0);
+                expect(expected).toBeLessThan(1);
+            }
+        }
     });
 
-    test("only boost winnings above the original stake", () => {
-        expect(applyHousePayoutBonus(0, 100, 1.2)).toBe(0);
-        expect(applyHousePayoutBonus(100, 100, 1.2)).toBe(100);
-        expect(applyHousePayoutBonus(150, 100, 1.2)).toBe(160);
-    });
-
-    test("returns the active boost and shows adjusted Plinko multipliers", async () => {
-        const [balanceResponse, plinkoResponse] = await Promise.all([
-            fetch(`${baseUrl}/balance`),
-            fetch(`${baseUrl}/plinko?rows=8&risk=low`),
+    test("returns the cashback rate and today's status", async () => {
+        mockCasinoQueries([
+            { day: "2026-12-24", net_loss: "500", rate: 0.1, paid_amount: null, is_today: true },
+            { day: "2026-12-23", net_loss: "400", rate: 0.1, paid_amount: "40", is_today: false },
         ]);
-        expect(await balanceResponse.json()).toEqual({
+        const response = await fetch(`${baseUrl}/balance`);
+        expect(await response.json()).toEqual({
             balance: 1000,
-            casinoPayoutMultiplier: 1.1,
+            casinoCashbackRate: 0.1,
+            cashback: { rate: 0.1, cap: 1000, todayNetLoss: 500, todayCashback: 50, lastPaid: { day: "2026-12-23", amount: 40 } },
         });
-        const plinko = await plinkoResponse.json();
-        expect(plinko.casinoPayoutMultiplier).toBe(1.1);
-        expect(plinko.multipliers).toEqual(plinkoMultipliers(8, "low", 1.1));
     });
 
-    test("uses the active boost for Plinko settlement and returned multipliers", async () => {
-        mocks.query.mockResolvedValueOnce({
-            rowCount: 1,
-            rows: [{ balance: "1000" }],
-        }).mockResolvedValueOnce({ rowCount: 1 });
+    test("Plinko pays unboosted multipliers and records the net loss for cashback", async () => {
+        mockCasinoQueries();
         const response = await fetch(`${baseUrl}/plinko`, {
             method: "POST",
-            headers: { "Content-Type": "application/json", "X-Beta-Mode": "1" },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ bet: 10, balls: 1, rows: 8, risk: "low" }),
         });
         expect(response.status).toBe(200);
         const result = await response.json();
-        expect(result.casinoPayoutMultiplier).toBe(1.1);
-        expect(result.multipliers).toEqual(plinkoMultipliers(8, "low", 1.1));
-        expect(result.drops[0].payout).toBe(
-            Math.floor(10 * result.multipliers[result.drops[0].slot]),
-        );
+        expect(result.casinoCashbackRate).toBe(0.1);
+        expect(result.multipliers).toEqual(plinkoMultipliers(8, "low"));
+        expect(result.drops[0].payout).toBe(Math.floor(10 * result.multipliers[result.drops[0].slot]));
+        expect(cashbackCalls()).toHaveLength(1);
+        expect(cashbackCalls()[0][1]).toEqual(["player-1", 10 - result.drops[0].payout, 0.1]);
     });
 
-    test("applies the boost to solo Pass the Bills wins only", async () => {
-        mocks.query.mockResolvedValueOnce({ rows: [] })
-            .mockResolvedValueOnce({ rowCount: 1, rows: [{ balance: "1000" }] })
-            .mockResolvedValueOnce({ rowCount: 1 });
+    test.each([3, 5, 8])("pays a Pass the Bills winner 95%% of the pot at %i players", async players => {
+        mockCasinoQueries();
         const response = await fetch(`${baseUrl}/bills`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ bet: 10, players: 3 }),
+            body: JSON.stringify({ bet: 10, players }),
         });
-        expect(response.status).toBe(200);
         const result = await response.json();
+        expect(result.multiplier).toBe(0.95);
+        expect(result.pot).toBe(30 * players);
         expect(result.winner).toBe(0);
-        expect(result.casinoPayoutMultiplier).toBe(1.1);
-        expect(result.payout).toBe(result.stake + Math.floor((result.pot * result.multiplier - result.stake) * 1.1));
+        expect(result.payout).toBe(Math.floor(30 * players * 0.95));
+        expect(cashbackCalls()[0][1]).toEqual(["player-1", 30 - result.payout, 0.1]);
     });
 });
 
@@ -231,7 +240,7 @@ describe("Painiataro runs", () => {
         const offers = await fetch(`${baseUrl}/painiataro`, { headers });
         expect((await offers.json()).bossOffers).toMatchObject([
             { kind: "short-hands", difficulty: "Medium", reward: 0.1 },
-            { kind: "face-tax", difficulty: "Easy", reward: 0.05 },
+            { kind: "face-tax", difficulty: "Easy", reward: 0.02 },
         ]);
         const invalid = await fetch(`${baseUrl}/painiataro/boss`, {
             method: "POST", headers, body: JSON.stringify({ kind: "not-offered" }),
@@ -242,9 +251,9 @@ describe("Painiataro runs", () => {
         });
         expect(selected.status).toBe(200);
         expect(await selected.json()).toMatchObject({
-            status: "playing", boss: { kind: "face-tax", difficulty: "Easy", reward: 0.05 }, bossOffers: [],
+            status: "playing", boss: { kind: "face-tax", difficulty: "Easy", reward: 0.02 }, bossOffers: [],
         });
-        expect(JSON.parse(cached).boss.reward).toBe(0.05);
+        expect(JSON.parse(cached).boss.reward).toBe(0.02);
     });
 
     test("skins a companion after round 30 for half the pot without resolving the shop", async () => {
@@ -321,7 +330,7 @@ describe("Painiataro runs", () => {
             status: "playing",
             bet: 20,
             round: 1,
-            quota: 150,
+            quota: 325,
             handsRemaining: 3,
             discardsRemaining: 3,
             balance: 980,

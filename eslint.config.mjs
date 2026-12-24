@@ -42,7 +42,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['public/notification-worker.js'],
+    files: ['public/notification-worker.js', 'public/ops-worker.js'],
     languageOptions: {
       globals: { clients: 'readonly', self: 'readonly', URL: 'readonly' },
     },

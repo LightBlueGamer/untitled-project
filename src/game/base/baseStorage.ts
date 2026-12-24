@@ -428,7 +428,10 @@ export async function transferBase(user: string, input: Transfer): Promise<void>
             else await client.query(`UPDATE ${source} SET quantity=quantity-$3 WHERE player_id=$1 AND item_key=$2`, [user, key, quantity]);
             await client.query(`INSERT INTO ${destination} (player_id,item_key,quantity) VALUES ($1,$2,$3)
                 ON CONFLICT (player_id,item_key) DO UPDATE SET quantity=${destination}.quantity+EXCLUDED.quantity`, [user, key, quantity]);
-            if (deposit) await client.query("UPDATE player_scavenge_state SET equipped_tools=array_remove(equipped_tools,$2) WHERE player_id=$1", [user, key]);
+            if (deposit && row.rows[0].quantity === quantity) {
+                await client.query("UPDATE player_scavenge_state SET equipped_tools=array_remove(equipped_tools,$2) WHERE player_id=$1", [user, key]);
+            }
+
         } else {
             const owner = deposit ? "player_id" : "base_player_id";
             const row = await client.query<InstanceRow>(`SELECT ${companionInstanceColumns} FROM companion_instances WHERE ${owner}=$1 AND id::text=$2 FOR UPDATE`, [user, key]);

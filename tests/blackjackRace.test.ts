@@ -50,7 +50,7 @@ vi.mock("../src/core/database.js", () => ({
 }));
 vi.mock("../src/classes/Player.js", () => ({
     default: {
-        findById: vi.fn(async () => ({ balance: shared.balance, casinoPayoutMultiplier: 1 })),
+        findById: vi.fn(async () => ({ balance: shared.balance, casinoCashbackRate: 0 })),
         invalidate: vi.fn(async () => {}),
         exists: vi.fn(async () => true),
     },
@@ -104,7 +104,7 @@ const winningHand = () => shared.cache.set(KEY, JSON.stringify({
     bet: 100,
     player: [{ rank: "10", suit: "♠" }, { rank: "9", suit: "♥" }],
     dealer: [{ rank: "10", suit: "♦" }, { rank: "7", suit: "♣" }],
-    casinoPayoutMultiplier: 1,
+    casinoCashbackRate: 0,
 }));
 
 let instance: Instance;

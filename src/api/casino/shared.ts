@@ -3,10 +3,7 @@ import type { PoolClient } from "pg";
 import { getPool } from "../../core/database.js";
 import Player from "../../classes/Player.js";
 import { debugLog } from "../../web/debugSettings.js";
-
-export function applyHousePayoutBonus(payout: number, bet: number, multiplier: number): number {
-    return payout > bet ? bet + Math.floor((payout - bet) * multiplier) : payout;
-}
+import { recordCashbackResult } from "../../game/casino/cashback.js";
 
 // Stats must never break a game, so failures are only logged.
 export async function recordBets(
@@ -14,6 +11,7 @@ export async function recordBets(
     game: "plinko" | "blackjack" | "bills" | "poker" | "painiataro",
     rounds: { bet: number; payout: number }[],
     username?: string,
+    cashbackRate?: number,
 ): Promise<void> {
     debugLog("gambling", "global", `Player ${userId}, ${game}: ${rounds.length} round(s), wager ${rounds.reduce((sum, round) => sum + round.bet, 0)}, payout ${rounds.reduce((sum, round) => sum + round.payout, 0)}`,
         { userId, username, guild: "Website", channel: "Casino" });
@@ -26,6 +24,12 @@ export async function recordBets(
         );
     } catch (error) {
         console.error("Failed to record casino bets:", error);
+    }
+    if (cashbackRate === undefined) return;
+    try {
+        await recordCashbackResult(userId, rounds.reduce((sum, round) => sum + round.bet - round.payout, 0), cashbackRate);
+    } catch (error) {
+        console.error("Failed to record casino cashback:", error);
     }
 }
 

@@ -3,7 +3,6 @@ import { randomInt } from "node:crypto";
 import { getPool } from "../core/database.js";
 import Player from "../classes/Player.js";
 import { isCasinoViewEnabled } from "../web/debugSettings.js";
-import { applyHousePayoutBonus } from "./casino/shared.js";
 import { POKER_BOT_STYLES } from "../game/casino/pokerBot.js";
 import {
     addBot,
@@ -141,10 +140,8 @@ lobbiesRouter.post("/", async (request, response) => {
             response.status(404).json({ error: "Player not found" });
             return;
         }
-        const casinoPayoutMultiplier = player?.casinoPayoutMultiplier ?? 1;
-        if (botCount > 0 && !Number.isSafeInteger(
-            applyHousePayoutBonus(cost * maxPlayers, cost, casinoPayoutMultiplier),
-        )) {
+        const casinoCashbackRate = player?.casinoCashbackRate ?? 0;
+        if (botCount > 0 && !Number.isSafeInteger(cost * maxPlayers)) {
             response.status(400).json({ error: "Potential payout is too large" });
             return;
         }
@@ -184,7 +181,7 @@ lobbiesRouter.post("/", async (request, response) => {
         userLobby.set(userId, lobby.id);
         if (botCount > 0) {
             lobby.solo = true;
-            lobby.casinoPayoutMultiplier = casinoPayoutMultiplier;
+            lobby.casinoCashbackRate = casinoCashbackRate;
             startHand(lobby);
         }
         await persist();

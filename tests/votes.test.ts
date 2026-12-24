@@ -46,7 +46,8 @@ describe("vote progression", () => {
 
     test.each([
         [23 * 60 * 60 * 1000, 5, 6, 10, 2, 1.08, 185],
-        [24 * 60 * 60 * 1000, 5, 1, 10, 2, 1.03, 180],
+        [35 * 60 * 60 * 1000, 5, 6, 10, 2, 1.08, 185],
+        [36 * 60 * 60 * 1000, 5, 1, 10, 2, 1.03, 180],
         [23 * 60 * 60 * 1000, 9, 10, 9, 1, 1.1, 80],
     ])("records vote with elapsed %i ms atomically", async (elapsed, oldStreak, newStreak, total, crates, multiplier, minutes) => {
         const now = new Date("2026-01-02T00:00:00Z");
@@ -64,6 +65,22 @@ describe("vote progression", () => {
         expect(update?.[1]).toEqual(["2", total, newStreak, now, multiplier, minutes]);
         const insert = query.mock.calls.find(call => call[0].includes("INSERT INTO player_vote_crates"));
         expect(insert?.[1]).toEqual(["2", newStreak, crates]);
+        expect(query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
+    });
+
+    test("a late older vote still grants its crates without changing the newer streak or boost", async () => {
+        const now = new Date("2026-01-02T00:00:00Z");
+        const query = vi.fn(async (sql: string) => {
+            if (sql.includes("INSERT INTO vote_events")) return { rowCount: 1, rows: [{ id: "1" }] };
+            if (sql.includes("SELECT * FROM player_votes")) return { rows: [{
+                total_votes: 9, streak: 4, last_vote_at: new Date(now.getTime() + 60_000), boost_multiplier: 1.04,
+            }] };
+            return { rowCount: 1, rows: [] };
+        });
+        db.connect.mockResolvedValue({ query, release: vi.fn() });
+        expect(await recordVote({ id: "1", playerId: "2", createdAt: now })).toEqual({ crateCount: 2, multiplier: 1.04, durationMinutes: 0 });
+        expect(query.mock.calls.find(call => call[0].includes("UPDATE player_votes"))?.[1]).toEqual(["2", 10]);
+        expect(query.mock.calls.find(call => call[0].includes("INSERT INTO player_vote_crates"))?.[1]).toEqual(["2", 4, 2]);
         expect(query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
     });
 

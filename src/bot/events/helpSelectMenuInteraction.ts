@@ -1,5 +1,6 @@
 import { MessageFlags, type StringSelectMenuInteraction } from "discord.js";
 import { handleHelpTopic } from "../commands/help.js";
+import { reportBotError } from "../errorReporting.js";
 
 export default {
     name: "helpSelectMenuInteraction",
@@ -8,7 +9,7 @@ export default {
         try {
             await handleHelpTopic(interaction);
         } catch (error) {
-            console.error("Failed to load help topic:", error);
+            reportBotError("Help menu", error);
             const message = {
                 content: "Could not load that help section. Run `/help` to try again.",
                 flags: MessageFlags.Ephemeral,

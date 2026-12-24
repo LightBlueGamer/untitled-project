@@ -86,14 +86,13 @@ interface AdviceInput {
     nextCard: BlackjackCard;
     bet: number;
     balance: number;
-    payoutMultiplier: number;
 }
 
 export function blackjackAdvice(input: AdviceInput) {
     const afterHit = [...input.player, input.nextCard];
     const describe = (distribution: Distribution, bet: number, blackjack = false) => {
         const payout = blackjack ? Math.floor(bet * 2.5) : bet * 2;
-        const profit = Math.floor((payout - bet) * input.payoutMultiplier);
+        const profit = payout - bet;
         return {
             win: distribution.win * 100,
             push: distribution.push * 100,
@@ -105,7 +104,7 @@ export function blackjackAdvice(input: AdviceInput) {
     const stand = describe(probabilities(input.player, input.dealer, input.nextCard), input.bet, natural);
     const hit = describe(probabilities(afterHit, input.dealer), input.bet);
     const canDouble = input.player.length === 2 && input.balance >= input.bet &&
-        Number.isSafeInteger(Math.floor(input.bet * 2 * 2.5 * input.payoutMultiplier));
+        Number.isSafeInteger(Math.floor(input.bet * 2 * 2.5));
     const double = canDouble ? describe(probabilities(afterHit, input.dealer), input.bet * 2) : null;
     const candidates = [
         { action: "stand", expectedNet: stand.expectedNet },

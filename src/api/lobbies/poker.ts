@@ -1,4 +1,4 @@
-import { applyHousePayoutBonus, recordBets } from "../casino/shared.js";
+import { recordBets } from "../casino/shared.js";
 import { bestHand, compareScores, HAND_NAMES } from "../../game/casino/pokerHands.js";
 import type { Observation } from "../../game/casino/houseLearnsLearning.js";
 import {
@@ -54,19 +54,13 @@ export function cleanupSeats(lobby: Lobby): void {
         if (member.chips > 0 && !member.leaving) {
             return true;
         }
-        const payout = lobby.solo && !isBot(member.id)
-            ? applyHousePayoutBonus(
-                member.chips,
-                Math.max(1, member.invested),
-                lobby.casinoPayoutMultiplier ?? 1,
-            )
-            : member.chips;
+        const payout = member.chips;
         credit(member.id, payout);
         if (!isBot(member.id)) {
             background(
                 recordBets(member.id, "poker", [
                     { bet: Math.max(1, member.invested), payout },
-                ], member.username ?? member.name),
+                ], member.username ?? member.name, lobby.solo ? lobby.casinoCashbackRate ?? 0 : undefined),
             );
         }
         if (userLobby.get(member.id) === lobby.id) {

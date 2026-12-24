@@ -5,10 +5,13 @@ import type { Server } from "node:http";
 const database = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../src/core/database.js", () => ({ getPool: () => ({ query: database.query }), getCache: vi.fn() }));
 vi.mock("../src/game/players/voteStorage.js", () => ({ getVoteStatus: vi.fn().mockResolvedValue(null) }));
+vi.mock("../src/game/players/rankings.js", () => ({
+    getTopRanks: vi.fn(async () => ({ moneyRank: null, xpRank: null })),
+}));
 import Player from "../src/classes/Player.js";
 import router from "../src/api/routes/player.js";
 import { getVoteStatus } from "../src/game/players/voteStorage.js";
-import { getProfileBadges } from "../src/game/players/profileBadges.js";
+import { getTopRanks } from "../src/game/players/rankings.js";
 
 let server: Server;
 let url: string;
@@ -65,22 +68,16 @@ describe("player leaderboard badges", () => {
         ]);
     });
 
-    test("uses independent top-three ranks, breaking ties by player ID", async () => {
+    test("combines role badges with database ranks", async () => {
         vi.stubEnv("DEVELOPER_ID", "b");
         vi.stubEnv("ARTIST_ID", "b");
-        const players = [
-            new Player("A", "a", { balance: 100, experience: 5 }),
-            new Player("B", "b", { balance: 100, experience: 20 }),
-            new Player("C", "c", { balance: 50, experience: 15 }),
-            new Player("D", "d", { balance: 0, experience: 10 }),
-        ];
-        vi.mocked(Player.findAll).mockResolvedValue(players);
-        vi.spyOn(Player, "findById").mockResolvedValue(players[1]);
-        expect(await getProfileBadges("b")).toEqual({ developer: true, artist: true, moneyRank: 2, xpRank: 1 });
-        expect(await getProfileBadges("a")).toMatchObject({ moneyRank: 1, xpRank: null });
-        expect(await getProfileBadges("d")).toMatchObject({ moneyRank: null, xpRank: 3 });
+        vi.mocked(getTopRanks).mockResolvedValueOnce({ moneyRank: 2, xpRank: 1 });
+        vi.spyOn(Player, "findById").mockResolvedValue(new Player("B", "b"));
+        vi.mocked(Player.findAll).mockClear();
         expect((await (await fetch(`${url}/b`)).json()).badges)
             .toEqual({ developer: true, artist: true, moneyRank: 2, xpRank: 1 });
+        expect(getTopRanks).toHaveBeenLastCalledWith("b");
+        expect(Player.findAll).not.toHaveBeenCalled();
     });
 });
 
@@ -99,7 +96,7 @@ describe("player profile XP", () => {
         expect(profileBonuses.messageRewards.experience.flat).toBeCloseTo(23.5);
         expect(profileBonuses.messageRewards.balance.multiplier).toBeCloseTo(1.44375);
         expect(profileBonuses.messageRewards.balance.flat).toBeCloseTo(50.53125);
-        expect(profileBonuses.prestige.map((bonus: { name: string }) => bonus.name)).toEqual(expect.arrayContaining(["Prestige XP", "Prestige income", "Casino payouts", "Companion slot"]));
+        expect(profileBonuses.prestige.map((bonus: { name: string }) => bonus.name)).toEqual(expect.arrayContaining(["Prestige XP", "Prestige income", "Casino cashback", "Companion slot"]));
         expect(profileBonuses.skills.map((bonus: { name: string }) => bonus.name)).toContain("Experience Gain I");
         expect(profileBonuses.companions.map((bonus: { name: string }) => bonus.name)).toEqual(["Sparkit", "Coinling"]);
         const result = player.assignRandomExperienceAndBalance(() => 0);

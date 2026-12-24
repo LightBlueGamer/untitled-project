@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { REST, Routes } from "discord.js";
 import express, { Router } from "express";
 import { recordVote, type VoteEvent, type VoteReward } from "../game/players/voteStorage.js";
+import { recordOpsEvent } from "../core/opsEvents.js";
 
 export function verifyVoteSignature(body: Buffer, header: string, secret: string, now = Date.now()): boolean {
     const parts = header.split(",");
@@ -25,8 +26,11 @@ async function thankVoter(vote: VoteEvent, reward: VoteReward, clientId: string)
     }
     const crates = reward.crateCount === 1 ? "a Vote Crate" : `${reward.crateCount} Vote Crates`;
     const percent = Math.round((reward.multiplier - 1) * 100);
+    const boost = reward.durationMinutes > 0
+        ? ` and **+${percent}% XP** from rewarded chat messages, scavenging, and XP items, plus **+${percent}% cash** from rewarded chat messages for **${reward.durationMinutes} minutes**`
+        : "";
     await discord.post(Routes.channelMessages(channel.id), { body: {
-        content: `Thanks for voting on Top.gg! You earned **${crates}** and **+${percent}% XP** from rewarded chat messages, scavenging, and XP items, plus **+${percent}% cash** from rewarded chat messages for **${reward.durationMinutes} minutes**.\n`
+        content: `Thanks for voting on Top.gg! You earned **${crates}**${boost}.\n`
             + `Use \`/lootbox open\` to open ${reward.crateCount === 1 ? "it" : "them"}. Vote again tomorrow for more rewards: <https://top.gg/bot/${clientId}/vote>`,
         nonce: vote.id,
         enforce_nonce: true,
@@ -92,6 +96,7 @@ router.post("/", express.raw({ type: "application/json", limit: "64kb" }), async
     }
     response.sendStatus(204);
     if (reward === "duplicate") return;
+    void recordOpsEvent({ source: "api", kind: "vote", title: "New vote on Top.gg", body: `User ${vote.playerId} voted and got ${reward.crateCount} Vote Crate${reward.crateCount === 1 ? "" : "s"}.` });
     try {
         await thankVoter(vote, reward, clientId);
     } catch (error) {
