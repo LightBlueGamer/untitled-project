@@ -1229,6 +1229,7 @@ autoButton.addEventListener('click', toggleAuto);
 // Bets are whole numbers only: block decimal characters and strip any pasted ones.
 ['#plinkoBet', '#bjBet', '#billsBet', '#painiataroBet'].forEach(selector => {
   const input = $(selector);
+  if (!input) return;
   input.addEventListener('keydown', event => {
     if (['.', ',', 'e', 'E', '+', '-'].includes(event.key)) {
       event.preventDefault();
