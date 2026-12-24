@@ -651,26 +651,6 @@ export default class Player {
         };
     }
 
-    public static async findAll(): Promise<Player[]> {
-        const pool = getPool();
-        const dbClient = await pool.connect();
-
-        try {
-            const result = await dbClient.query<{
-                id: string;
-                data: StoredPlayerData;
-                companions: OwnedCompanion[];
-            }>(`SELECT p.id, p.data, ${companionInventoryQuery} AS companions FROM players p ORDER BY p.id`);
-
-            return result.rows.map(({ id, data, companions }) => {
-                const { name, ...playerData } = data;
-                return new Player(name ?? id, id, playerData, companions);
-            });
-        } finally {
-            dbClient.release();
-        }
-    }
-
     public static async findById(id: string, transactionClient?: PoolClient): Promise<Player | null> {
         const dbClient = transactionClient ?? await getPool().connect();
 

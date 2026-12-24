@@ -172,7 +172,6 @@ integration("companion storage with PostgreSQL", () => {
         const loaded = await Player.findById("player-c");
         if (!loaded) throw new Error("Missing test player");
         expect(loaded.companions).toEqual(player.companions);
-        expect((await Player.findAll()).find(item => item.id === "player-c")?.companions).toEqual(player.companions);
         loaded.prestige();
         await loaded.save();
         expect((await Player.findById("player-c"))?.companions).toEqual(player.companions);

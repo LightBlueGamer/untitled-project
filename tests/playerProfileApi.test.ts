@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 
@@ -16,9 +16,6 @@ import { getTopRanks } from "../src/game/players/rankings.js";
 let server: Server;
 let url: string;
 
-beforeEach(() => {
-    vi.spyOn(Player, "findAll").mockResolvedValue([]);
-});
 beforeAll(async () => {
     const app = express();
     app.use("/api/players", router);
@@ -36,36 +33,26 @@ afterAll(async () => {
 });
 
 describe("player leaderboard badges", () => {
-    test("serves lightweight leaderboard data without loading inventories", async () => {
+    test.each(["?view=leaderboard", ""])("lists only leaderboard data for every player (%s)", async query => {
+        database.query.mockClear();
         database.query.mockResolvedValue({ rows: [
             { id: "1", name: null, prestige: 0, level: 1, experience: 0, balance: 0 },
             { id: "2", name: "Player", prestige: 2, level: 4, experience: 10, balance: 100 },
         ] });
-        const response = await fetch(`${url}?view=leaderboard`);
+        const response = await fetch(`${url}${query}`);
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(await response.json()).toEqual([
             { id: "1", name: "1", prestige: 0, level: 1, experience: 0, balance: 0 },
             { id: "2", name: "Player", prestige: 2, level: 4, experience: 10, balance: 100 },
         ]);
         expect(database.query).toHaveBeenCalledOnce();
-        expect(Player.findAll).not.toHaveBeenCalled();
     });
-    test("marks configured developer and artist without returning their IDs as configuration", async () => {
-        vi.stubEnv("DEVELOPER_ID", "developer-id");
-        vi.stubEnv("ARTIST_ID", "artist-id");
-        vi.spyOn(Player, "findAll").mockResolvedValue([
-            new Player("Developer", "developer-id"),
-            new Player("Artist", "artist-id"),
-            new Player("Adventurer", "other-id"),
-        ]);
-
-        const response = await fetch(url);
-        expect(response.status).toBe(200);
-        expect(await response.json()).toMatchObject([
-            { id: "developer-id", badges: { developer: true, artist: false } },
-            { id: "artist-id", badges: { developer: false, artist: true } },
-            { id: "other-id", badges: { developer: false, artist: false } },
-        ]);
+    test.each([["b", "other"], ["other", "b"]])("shows only the role a player has (%s, %s)", async (developer, artist) => {
+        vi.stubEnv("DEVELOPER_ID", developer);
+        vi.stubEnv("ARTIST_ID", artist);
+        vi.spyOn(Player, "findById").mockResolvedValue(new Player("B", "b"));
+        expect((await (await fetch(`${url}/b`)).json()).badges)
+            .toMatchObject({ developer: developer === "b", artist: artist === "b" });
     });
 
     test("combines role badges with database ranks", async () => {
@@ -73,11 +60,9 @@ describe("player leaderboard badges", () => {
         vi.stubEnv("ARTIST_ID", "b");
         vi.mocked(getTopRanks).mockResolvedValueOnce({ moneyRank: 2, xpRank: 1 });
         vi.spyOn(Player, "findById").mockResolvedValue(new Player("B", "b"));
-        vi.mocked(Player.findAll).mockClear();
         expect((await (await fetch(`${url}/b`)).json()).badges)
             .toEqual({ developer: true, artist: true, moneyRank: 2, xpRank: 1 });
         expect(getTopRanks).toHaveBeenLastCalledWith("b");
-        expect(Player.findAll).not.toHaveBeenCalled();
     });
 });
 

@@ -7,7 +7,7 @@ export interface ProfileBadges {
     xpRank: number | null;
 }
 
-export function profileRoleBadges(userId: string): Pick<ProfileBadges, "developer" | "artist"> {
+function profileRoleBadges(userId: string): Pick<ProfileBadges, "developer" | "artist"> {
     const developerId = process.env.DEVELOPER_ID?.trim();
     const artistId = process.env.ARTIST_ID?.trim();
     return {
