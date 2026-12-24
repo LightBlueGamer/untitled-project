@@ -11,6 +11,7 @@ vi.mock("../src/core/database.js", () => ({
     getCache: () => ({ del: async () => 1 }),
 }));
 
+import accountDeletionSql from "../src/migrations/0007_account_deletion.js";
 import Player, { PlayerConflictError } from "../src/classes/Player.js";
 import { catchCompanionEncounter, createCompanionEncounter, equipCompanion, getCompanionCirculation, initializeCompanionStorage, obtainCompanion, setEncounterMessage } from "../src/game/companions/companionStorage.js";
 import { initializeItemStorage } from "../src/game/items/itemStorage.js";
@@ -39,6 +40,7 @@ integration("companion variants with PostgreSQL", () => {
         await initializeItemStorage();
         await initializeAuctionStorage();
         await initializeCompanionInstances();
+        await mocks.pool.query(accountDeletionSql);
         await initializeTradeStorage();
         await mocks.pool.query(`INSERT INTO players (id, data) VALUES
             ('owner', '{"name":"Owner","balance":1000}'), ('buyer', '{"name":"Buyer","balance":1000}'),

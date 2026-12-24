@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { companions } from "../../resources/companions.js";
 import { companionImage, companionImageUrl, companionThumbnailUrl } from "../../resources/companionImages.js";
 import { getDiscordProfile } from "../../web/discordProfile.js";
+import { anonymousNames } from "../../web/anonymousPlayers.js";
 
 const router = Router();
 const badgeDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../../src/resources/badges/web");
@@ -45,10 +46,12 @@ router.get("/", async (_request, response) => {
             { role: "Developer", id: (process.env.DEVELOPER_ID ?? "").trim() },
             { role: "Artist", id: (process.env.ARTIST_ID ?? "").trim() },
         ];
+        const hidden = await anonymousNames(roles.map(({ id }) => id).filter(Boolean));
         const people = await Promise.all(roles.map(async ({ role, id }) => ({
             role,
             configured: Boolean(id),
-            profile: id ? await getDiscordProfile(id) : null,
+            profile: hidden.has(id) ? { username: null, displayName: hidden.get(id), avatarUrl: null }
+                : id ? await getDiscordProfile(id) : null,
             profileUrl: /^\d{15,20}$/.test(id) ? `/profile?id=${encodeURIComponent(id)}` : null,
         })));
         response.setHeader("Cache-Control", "no-store");

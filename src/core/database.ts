@@ -21,6 +21,7 @@ import { initializeCompanionCatalog } from "../game/companions/companionCatalog.
 import { initializeBetaTesters } from "../game/players/betaTesters.js";
 import { runMigrations } from "./migrations.js";
 import { ADVISORY_LOCKS } from "./advisoryLocks.js";
+import { notDeletedPlayer } from "../game/players/deletedPlayers.js";
 
 const databaseUrl = process.env.POSTGRES_URL;
 const redisUrl = process.env.REDIS_URL;
@@ -265,7 +266,7 @@ export async function getTopPlayers(
         const result = await dbClient.query(
             `
             SELECT id, data
-            FROM players
+            FROM players WHERE ${notDeletedPlayer()}
             ORDER BY ${orderByClause}
             LIMIT $1 OFFSET $2
             `,
@@ -273,7 +274,7 @@ export async function getTopPlayers(
         );
 
         const totalResult = await dbClient.query<{ total: string }>(
-            "SELECT COUNT(*) AS total FROM players"
+            `SELECT COUNT(*) AS total FROM players WHERE ${notDeletedPlayer()}`
         );
 
         return {

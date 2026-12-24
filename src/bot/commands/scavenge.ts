@@ -50,10 +50,10 @@ export default {
                     : find.autoSale?.status === "protection-unavailable" ? " · Auto-sell skipped: pinned recipe unavailable" : "";
                 return `${find.pinnedIngredient ? "⭐ " : ""}[${find.item.name}](${itemUrl}) ×${find.quantity} (${find.item.rarity} ${find.item.category}) · $${value.toLocaleString()} each · 1/${Math.round(find.odds).toLocaleString()} per roll${sale}`;
             });
-            const description = `${playerMention(result.progression.player.name, String(interaction.user))} found:\n${lines.join("\n")}${result.finds.some(find => find.pinnedIngredient) ? "\n⭐ Needed for a pinned recipe." : ""}`;
+            const description = `${playerMention(result.progression.player.name, String(interaction.user), result.progression.player.anonymous)} found:\n${lines.join("\n")}${result.finds.some(find => find.pinnedIngredient) ? "\n⭐ Needed for a pinned recipe." : ""}`;
             const embed = new EmbedBuilder()
                 .setTitle("Scavenging results")
-                .setDescription(description.length <= 4096 ? description : `${playerMention(result.progression.player.name, String(interaction.user))} found ${result.finds.reduce((sum, find) => sum + find.quantity, 0)} items. See the attached results.`)
+                .setDescription(description.length <= 4096 ? description : `${playerMention(result.progression.player.name, String(interaction.user), result.progression.player.anonymous)} found ${result.finds.reduce((sum, find) => sum + find.quantity, 0)} items. See the attached results.`)
                 .addFields(
                     { name: "Experience earned", value: `${result.experienceAwarded.toLocaleString()} XP`, inline: true },
                 );

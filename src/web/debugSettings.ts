@@ -1,4 +1,5 @@
 import { getCache, getPool } from "../core/database.js";
+import { anonymousNames } from "./anonymousPlayers.js";
 
 export type DebugTopic = "chance" | "rewards" | "gambling" | "lootboxes" | "reward_dm";
 export const debugTopics: readonly DebugTopic[] = ["chance", "rewards", "gambling", "lootboxes", "reward_dm"];
@@ -55,10 +56,18 @@ export async function getDebugLogs(): Promise<unknown[]> {
     return entries.map(entry => JSON.parse(entry) as unknown);
 }
 
+export async function forgetDebugLogs(userId: string): Promise<void> {
+    const cache = getCache();
+    for (const entry of await cache.lRange(logKey, 0, -1)) {
+        if (entry.includes(userId)) await cache.lRem(logKey, 0, entry);
+    }
+}
+
 export function debugLog(topic: DebugTopic, _scope: string, message: string, context: DebugContext = {}): void {
     void (async () => {
         if (!await isDebugEnabled(topic)) return;
         const entry = { timestamp: new Date().toISOString(), topic, message, ...context };
+        if (entry.userId && entry.username && (await anonymousNames([entry.userId])).has(entry.userId)) delete entry.username;
         console.log(`[debug:${topic}] ${JSON.stringify(entry)}`);
         await getCache().multi().lPush(logKey, JSON.stringify(entry)).lTrim(logKey, 0, maxLogs - 1).exec();
     })().catch(error => console.error("Failed to record debug log:", topic, error));

@@ -14,6 +14,7 @@ import tradesRouter from './routes/trades.js'
 import baseRouter from './routes/base.js'
 import creditsRouter from './routes/credits.js'
 import notificationsRouter from './routes/notifications.js'
+import accountDeletionRouter from './routes/accountDeletion.js'
 
 const router = Router()
 
@@ -36,5 +37,6 @@ router.use('/trades', tradesRouter)
 router.use('/base', baseRouter)
 router.use('/credits', creditsRouter)
 router.use('/notifications', notificationsRouter)
+router.use('/account-deletion', accountDeletionRouter)
 
 export default router

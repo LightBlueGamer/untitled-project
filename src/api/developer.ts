@@ -14,6 +14,8 @@ import { companionImageUrl } from "../resources/companionImages.js";
 import { getCompanionCatalogEditTimes, saveCompanionDefinition } from "../game/companions/companionCatalog.js";
 import { imageSize } from "image-size";
 import { addBetaTester, listBetaTesters, removeBetaTester } from "../game/players/betaTesters.js";
+import { AccountDeletionError, listDeletionRequests, reviewDeletion } from "../game/players/accountDeletion.js";
+import { notDeletedPlayer } from "../game/players/deletedPlayers.js";
 
 const router = Router();
 
@@ -193,7 +195,7 @@ router.get("/house-learns/players", async (request, response) => {
             `SELECT p.id, COALESCE(NULLIF(p.data->>'name',''), p.id) AS name,
                     (h.id IS NOT NULL) AS learned
              FROM players p LEFT JOIN house_learns_profiles h ON h.id='player:' || p.id
-             WHERE p.id > $2 AND (strpos(lower(p.id), lower($1)) > 0
+             WHERE p.id > $2 AND ${notDeletedPlayer("p.id")} AND (strpos(lower(p.id), lower($1)) > 0
                 OR strpos(lower(COALESCE(p.data->>'name','')), lower($1)) > 0)
              ORDER BY p.id LIMIT 21`,
             [search?.trim() ?? "", after ?? ""],
@@ -214,7 +216,7 @@ router.get("/house-learns/players/:id", async (request, response) => {
              FROM players p
              LEFT JOIN house_learns_profiles personal ON personal.id='player:' || p.id
              LEFT JOIN house_learns_profiles shared ON shared.id='global'
-             WHERE p.id=$1`,
+             WHERE p.id=$1 AND ${notDeletedPlayer("p.id")}`,
             [request.params.id],
         );
         const row = result.rows[0];
@@ -303,6 +305,37 @@ router.delete("/beta-testers/:userId", async (request, response) => {
     } catch (error) {
         console.error("Failed to remove beta tester:", error);
         response.status(500).json({ error: "Could not remove beta tester." });
+    }
+});
+
+router.get("/deletion-requests", async (_request, response) => {
+    try {
+        response.setHeader("Cache-Control", "no-store");
+        response.json({ requests: await listDeletionRequests() });
+    } catch (error) {
+        console.error("Failed to load deletion requests:", error);
+        response.status(500).json({ error: "Could not load deletion requests." });
+    }
+});
+
+router.post("/deletion-requests/:id", async (request, response) => {
+    const { action, message }: Record<string, unknown> = request.body ?? {};
+    if (!request.is("application/json") || request.get("X-Requested-With") !== "XMLHttpRequest" ||
+        !/^[1-9]\d{0,18}$/.test(request.params.id) || (action !== "approve" && action !== "decline") ||
+        (message !== undefined && (typeof message !== "string" || Array.from(message).length > 500))) {
+        response.status(400).json({ error: "Invalid review." });
+        return;
+    }
+    try {
+        await reviewDeletion(request.params.id, response.locals.userId, action, typeof message === "string" ? message.trim() || null : null);
+        response.json({ ok: true });
+    } catch (error) {
+        if (error instanceof AccountDeletionError) {
+            response.status(error.status).json({ error: error.message });
+            return;
+        }
+        console.error("Failed to review deletion request:", error);
+        response.status(500).json({ error: "Could not save the review." });
     }
 });
 

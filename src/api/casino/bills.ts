@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { Router } from "express";
 import { getPool } from "../../core/database.js";
 import Player from "../../classes/Player.js";
+import { notDeletedPlayer } from "../../game/players/deletedPlayers.js";
 import { recordBets } from "./shared.js";
 
 const router = Router();
@@ -114,7 +115,7 @@ router.post("/bills", async (request, response) => {
     const nameRows = await getPool().query<{ name: string }>(
         `SELECT data->>'name' AS name
          FROM players
-         WHERE id <> $1 AND COALESCE(data->>'name', '') <> ''
+         WHERE id <> $1 AND ${notDeletedPlayer()} AND COALESCE(data->>'name', '') <> ''
          ORDER BY random()
          LIMIT $2`,
         [userId, players - 1],

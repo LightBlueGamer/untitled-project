@@ -2,6 +2,7 @@ import { Router } from "express";
 import { randomInt } from "node:crypto";
 import { getPool } from "../core/database.js";
 import Player from "../classes/Player.js";
+import { notDeletedPlayer } from "../game/players/deletedPlayers.js";
 import { isCasinoViewEnabled } from "../web/debugSettings.js";
 import { POKER_BOT_STYLES } from "../game/casino/pokerBot.js";
 import {
@@ -151,7 +152,7 @@ lobbiesRouter.post("/", async (request, response) => {
                 `SELECT name FROM (
                      SELECT DISTINCT ON (lower(btrim(data->>'name'))) btrim(data->>'name') AS name
                      FROM players
-                     WHERE id <> $1 AND btrim(COALESCE(data->>'name', '')) <> ''
+                     WHERE id <> $1 AND ${notDeletedPlayer()} AND btrim(COALESCE(data->>'name', '')) <> ''
                        AND lower(btrim(data->>'name')) <> lower(btrim($3::text))
                      ORDER BY lower(btrim(data->>'name')), btrim(data->>'name')
                  ) names

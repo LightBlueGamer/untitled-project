@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Delete your account | Prestigious</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
+    <script src="/scripts/theme.js"></script>
+    <link rel="stylesheet" href="/styles/main.css">
+  </head>
+  <body>
+    <div class="wrap">
+      <header id="siteHeader"></header>
+      <main class="deletion-page">
+        <div class="hero">
+          <div>
+            <div class="eyebrow">Account</div>
+            <h1>Delete your account</h1>
+            <p id="deletionAccount">Ask for your Prestigious data to be deleted.</p>
+          </div>
+        </div>
+        <section id="deletionCurrent" class="panel deletion-panel hidden" aria-live="polite">
+          <h2 id="deletionCurrentTitle"></h2>
+          <p id="deletionCurrentText"></p>
+          <div class="deletion-actions"><button id="deletionCurrentAction" class="btn secondary-btn" type="button"></button></div>
+        </section>
+        <section class="panel deletion-panel">
+          <h2>What happens</h2>
+          <ol>
+            <li>You send this form.</li>
+            <li>A developer reviews it.</li>
+            <li>Your data is deleted 7 days after approval. Until then you can change your mind.</li>
+          </ol>
+          <dl class="deletion-summary">
+            <div><dt>Deleted</dt><dd>Your profile, money, base, eggs, lootboxes, boosts, votes, artwork and settings</dd></div>
+            <div><dt>Sold in The Mall</dt><dd>Your items and companions. You do not get the money.</dd></div>
+            <div><dt>Kept, shown as “Deleted Player”</dt><dd>Past trades, auctions, duels, bets, shop history and companion family trees</dd></div>
+            <div><dt>Backups</dt><dd>Older copies are removed after about 8 weeks at most. See the <a href="/privacy#backups">Privacy page</a>.</dd></div>
+          </dl>
+          <p>If you use Prestigious in Discord again after the deletion, you start over with a new, empty profile.</p>
+        </section>
+        <section id="deletionChecks" class="panel deletion-panel hidden">
+          <div class="deletion-heading"><h2>Finish these first</h2><button id="deletionRecheck" class="btn secondary-btn" type="button">Check again</button></div>
+          <ul id="deletionChecklist" class="deletion-checklist"></ul>
+        </section>
+        <form id="deletionForm" class="panel deletion-panel deletion-form hidden">
+          <h2>Your request</h2>
+          <label for="deletionReason">Reason (optional)</label>
+          <select id="deletionReason" class="search">
+            <option value="">Choose a reason</option>
+            <option value="not_playing">No longer playing</option>
+            <option value="privacy">Privacy</option>
+            <option value="starting_over">Starting over</option>
+            <option value="other">Other</option>
+          </select>
+          <label for="deletionNote">Anything we should know? (optional)</label>
+          <textarea id="deletionNote" class="search" rows="3" maxlength="500" aria-describedby="deletionNoteCount"></textarea>
+          <span id="deletionNoteCount" class="deletion-count">0/500</span>
+          <label class="deletion-understood"><input id="deletionUnderstood" type="checkbox"> <span>I understand this cannot be undone after the 7 days</span></label>
+          <label for="deletionConfirmation">Type DELETE to confirm</label>
+          <input id="deletionConfirmation" class="search" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20">
+          <div class="deletion-actions"><button id="deletionSubmit" class="btn deletion-submit" type="submit" disabled>Send deletion request</button></div>
+        </form>
+        <p id="deletionStatus" class="status" role="status" aria-live="polite">Loading…</p>
+      </main>
+    </div>
+    <script src="/scripts/nav.js"></script>
+    <script src="/scripts/deleteAccount.js"></script>
+  </body>
+</html>

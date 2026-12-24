@@ -34,6 +34,7 @@ integration("status monitor on PostgreSQL", () => {
         admin = new pg.Pool({ connectionString: databaseUrl });
         await admin.query(`CREATE SCHEMA ${schema}`);
         mocks.pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
+        await mocks.pool.query("CREATE TABLE companion_instances (id BIGINT PRIMARY KEY)");
         await runMigrations(mocks.pool, migrations);
     });
 

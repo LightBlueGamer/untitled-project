@@ -156,6 +156,23 @@ describe("developer dashboard authorization", () => {
         expect((await refresh()).status).toBe(200);
         expect(mocks.refreshShop).toHaveBeenCalledOnce();
     });
+
+    test("only developers can read and review deletion requests", async () => {
+        const path = `${url}/api/developer/deletion-requests`;
+        const headers = { cookie, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" };
+        const review = (requestHeaders = headers) => fetch(`${path}/1`, {
+            method: "POST", headers: requestHeaders, body: JSON.stringify({ action: "approve" }),
+        });
+        expect((await fetch(path)).status).toBe(401);
+        expect((await review()).status).toBe(401);
+        login("other");
+        expect((await fetch(path, { headers: { cookie } })).status).toBe(403);
+        expect((await review()).status).toBe(403);
+        login("developer");
+        expect((await review({ ...headers, "X-Requested-With": "" })).status).toBe(400);
+        expect(mocks.query).not.toHaveBeenCalled();
+    });
+
     test("rejects anonymous and other accounts for both page and API", async () => {
         expect((await fetch(`${url}/developer`)).status).toBe(401);
         expect((await fetch(`${url}/api/developer`)).status).toBe(401);

@@ -5652,3 +5652,39 @@ a.family-person:hover .family-person-name, a.family-person:focus-visible .family
 .asset-highlight-player { display: flex; align-items: center; gap: 10px; color: inherit; font-weight: bold; overflow-wrap: anywhere; }
 .asset-highlight-avatar { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border: 2px solid var(--gold); border-radius: 50%; }
 .asset-highlight .status { margin: 8px 0 0; }
+
+.deletion-panel { margin-bottom: 16px; padding: clamp(18px, 3vw, 28px); }
+.deletion-panel h2 { margin: 0 0 12px; color: var(--gold2); }
+.deletion-panel ol { margin: 0 0 16px; padding-left: 22px; }
+.deletion-summary { display: grid; gap: 10px; margin: 0 0 16px; }
+.deletion-summary div { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 4px 16px; }
+.deletion-summary dt { font-weight: 700; }
+.deletion-summary dd { margin: 0; color: var(--muted); }
+.deletion-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.deletion-heading h2 { margin: 0; }
+.deletion-checklist { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.deletion-checklist li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+.deletion-checklist strong { min-width: 76px; }
+.deletion-checklist li > a { margin-left: auto; }
+.deletion-checklist li.open { border-color: var(--red); }
+.deletion-mark { font-weight: 700; color: var(--green); }
+.deletion-checklist li.open .deletion-mark, .deletion-warning { color: var(--red); }
+.deletion-form:not(.hidden) { display: grid; gap: 8px; }
+.deletion-form .search { width: 100%; }
+.deletion-form textarea { resize: vertical; }
+.deletion-count { justify-self: end; color: var(--muted); font-size: 12px; }
+.deletion-understood { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.deletion-understood input { flex: none; width: 20px; height: 20px; }
+.deletion-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.deletion-requests { display: grid; gap: 12px; }
+.deletion-request { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); overflow-wrap: anywhere; }
+.deletion-request h3 { margin: 0 0 8px; }
+.deletion-request p { margin: 4px 0; }
+.deletion-request label { display: grid; gap: 5px; margin-top: 12px; color: var(--muted); }
+.mall-views { display: flex; gap: 8px; margin-bottom: 12px; }
+.mall-views button[aria-pressed="true"] { color: var(--gold2); border-color: var(--gold); }
+
+@media (max-width: 600px) {
+    .deletion-summary div { grid-template-columns: 1fr; }
+    .deletion-actions .btn { flex: 1 1 100%; }
+}

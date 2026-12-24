@@ -70,6 +70,7 @@ siteHeader.innerHTML = `
         <a id="changelogTab" class="nav-link" href="/changelog">Changelog</a>
         <a id="creditsTab" class="nav-link" href="/credits">Credits</a>
         <a id="statusTab" class="nav-link" href="/status">Status</a>
+        <a id="privacyTab" class="nav-link" href="/privacy">Privacy</a>
       </div>
     </details>
   </nav>
@@ -135,6 +136,7 @@ const navLinks = {
   changelog: siteHeader.querySelector('#changelogTab'),
   credits: siteHeader.querySelector('#creditsTab'),
   status: siteHeader.querySelector('#statusTab'),
+  privacy: siteHeader.querySelector('#privacyTab'),
   admin: siteHeader.querySelector('#adminTab'),
   developer: siteHeader.querySelector('#developerTab'),
   beta: siteHeader.querySelector('#betaTab')
@@ -174,7 +176,7 @@ function setNavCurrent(name) {
   const menu = name === 'casino' || name === 'battle' || name === 'trade' ? 'play'
     : name === 'compendium' || name === 'items' ? 'compendium'
       : name === 'store' || name === 'auction' ? 'marketplace'
-        : name === 'wiki' || name === 'changelog' || name === 'credits' || name === 'status' ? 'guide' : null;
+        : name === 'wiki' || name === 'changelog' || name === 'credits' || name === 'status' || name === 'privacy' ? 'guide' : null;
   Object.entries(primaryMenus).forEach(([key, [details, summary]]) => {
     details.classList.toggle('current', key === menu);
     if (key === menu) summary.setAttribute('aria-current', 'page');
@@ -209,6 +211,8 @@ if (location.pathname === '/') {
   setNavCurrent('credits');
 } else if (location.pathname === '/status') {
   setNavCurrent('status');
+} else if (location.pathname === '/privacy') {
+  setNavCurrent('privacy');
 } else if (location.pathname.startsWith('/developer')) {
   setNavCurrent('developer');
 } else if (location.pathname === '/beta/casino') {

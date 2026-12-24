@@ -58,13 +58,23 @@ For instructions and gameplay details, see the [feature guide](README.md).
 
 ### Website
 
+- Add anonymous mode to profile Settings: it hides your Discord username and
+  avatar, and shows your display name or "Anonymous" instead.
+- Add account deletion: send a request from profile Settings, and once a
+  developer approves it your data is deleted after 7 days. Records shared with
+  other players show "Deleted Player".
+- Sell the items and companions of deleted accounts in The Mall, which has a new
+  Companions section.
+- Add a Privacy page explaining what is stored, who can see it, and how long
+  backups are kept.
 - Add a public Status page showing website and bot uptime for each day.
 - Limit how often API endpoints and sign-in can be requested.
 
 ### Maintenance
 
 - Run database schema changes as versioned migrations at startup.
-- Copy nightly database backups off-site, encrypted.
+- Copy nightly database backups off-site, encrypted, and remove those copies
+  after 8 weeks.
 - Alert developers on their phones about errors, outages, missed backups,
   votes, and new servers.
 - Alert developers when a website page crashes in a player's browser. Repeats of

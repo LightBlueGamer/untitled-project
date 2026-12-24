@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import * as webPush from "web-push";
 import { getPool } from "../../core/database.js";
 import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
+import { notDeletedPlayer } from "./deletedPlayers.js";
 
 export const notificationTypes = [
     "shop_restock", "auction_bid", "auction_host_end", "auction_participant_end", "auction_outbid",
@@ -73,7 +74,7 @@ export async function initializeNotifications(client: Pick<PoolClient, "query"> 
     `);
     await client.query("INSERT INTO notification_default_types (type) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING", [notificationTypes]);
     await client.query(`INSERT INTO notification_preference_users (user_id)
-        SELECT id FROM players UNION SELECT user_id FROM notification_preferences ON CONFLICT DO NOTHING`);
+        SELECT id FROM players WHERE ${notDeletedPlayer()} UNION SELECT user_id FROM notification_preferences ON CONFLICT DO NOTHING`);
     await client.query(`INSERT INTO notification_preferences (user_id,type,mode)
         SELECT users.user_id,types.type,'inbox' FROM notification_preference_users users
         CROSS JOIN notification_default_types types ON CONFLICT DO NOTHING`);

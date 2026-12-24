@@ -53,6 +53,14 @@ describe("debug logging", () => {
         expect(await getDebugLogs()).toEqual([entry]);
     });
 
+    test("leaves out an anonymous player's username", async () => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        mocks.query.mockResolvedValueOnce({ rowCount: 1 }).mockResolvedValueOnce({ rows: [{ id: "player", name: "Anonymous" }] });
+        debugLog("chance", "channel", "one", { userId: "player", username: "Alice" });
+        await vi.waitFor(() => expect(mocks.exec).toHaveBeenCalledOnce());
+        expect(JSON.parse(mocks.lPush.mock.calls[0][1])).not.toHaveProperty("username");
+    });
+
     test("reports storage and settings failures explicitly", async () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
         vi.spyOn(console, "log").mockImplementation(() => {});
@@ -66,7 +74,7 @@ describe("debug logging", () => {
     test("logs settled gambling totals independently of recording failures", async () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
         vi.spyOn(console, "log").mockImplementation(() => {});
-        mocks.query.mockResolvedValueOnce({ rowCount: 1 }).mockRejectedValueOnce(new Error("write failed"));
+        mocks.query.mockResolvedValueOnce({ rowCount: 1 }).mockRejectedValueOnce(new Error("write failed")).mockResolvedValueOnce({ rows: [] });
         await recordBets("player", "plinko", [{ bet: 10, payout: 15 }, { bet: 10, payout: 0 }], "Alice");
         await vi.waitFor(() => expect(mocks.exec).toHaveBeenCalledOnce());
         expect(JSON.parse(mocks.lPush.mock.calls[0][1])).toMatchObject({

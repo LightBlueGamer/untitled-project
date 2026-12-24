@@ -110,10 +110,12 @@ integration("database migrations on PostgreSQL", () => {
     test("registered migrations apply to a fresh database and to one that already has their tables", async () => {
         vi.spyOn(console, "log").mockImplementation(() => {});
         const fresh = poolFor(await freshSchema());
+        await fresh.query("CREATE TABLE companion_instances (id BIGINT PRIMARY KEY)");
         expect(await runMigrations(fresh)).toEqual(registered.map(migration => migration.version));
         expect(await tables(fresh)).toContain("casino_lobby_escrow");
 
         const existing = poolFor(await freshSchema());
+        await existing.query("CREATE TABLE companion_instances (id BIGINT PRIMARY KEY)");
         await existing.query("CREATE TABLE casino_lobby_escrow (lobby_id TEXT NOT NULL, user_id TEXT NOT NULL, amount NUMERIC NOT NULL CHECK (amount > 0), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (lobby_id, user_id))");
         expect(await runMigrations(existing)).toEqual(registered.map(migration => migration.version));
         expect(await runMigrations(existing)).toEqual([]);

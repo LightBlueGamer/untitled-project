@@ -6,6 +6,7 @@ import { EffectOperation, getSkill, repeatableMultiplier, skillRank, type Messag
 import { loseCompanion, obtainCompanion, type OwnedCompanion } from "../game/companions/companionStorage.js";
 import { applyCompanionBonuses, companionIdentity, getCompanion, type Companion } from "../resources/companions.js";
 import { globalLevelXp } from "../core/levelCurve.js";
+import { isDeletedPlayer } from "../game/players/deletedPlayers.js";
 
 const equipmentSQL = `CASE WHEN jsonb_typeof(players.data->'equippedCompanions') = 'array'
     THEN players.data->'equippedCompanions'
@@ -55,6 +56,7 @@ export default class Player {
     private requireSkillSnapshot = false;
     private resettingSkills = false;
     private missingStoredName = false;
+    private stored = false;
     private companionInventory: OwnedCompanion[];
     private companionOperation: Promise<void> = Promise.resolve();
 
@@ -84,6 +86,10 @@ export default class Player {
         this.savedPrestige = this.data.prestige;
         this.savedTotalExperience = savedTotalExperience;
         this.savedEquippedCompanions = this.equippedCompanions;
+    }
+
+    public get anonymous(): boolean {
+        return this.data.anonymous === true;
     }
 
     public get balance(): number {
@@ -652,6 +658,7 @@ export default class Player {
     }
 
     public static async findById(id: string, transactionClient?: PoolClient): Promise<Player | null> {
+        if (isDeletedPlayer(id)) return null;
         const dbClient = transactionClient ?? await getPool().connect();
 
         try {
@@ -666,6 +673,7 @@ export default class Player {
             const { name, ...data } = storedData;
             const player = new Player(name ?? id, id, data, result.rows[0].companions);
             player.missingStoredName = !name;
+            player.stored = true;
             return player;
         } finally {
             if (!transactionClient) dbClient.release();
@@ -747,6 +755,7 @@ export default class Player {
             insertClient.release();
         }
 
+        newPlayer.stored = true;
         await Player.cachePlayer(cacheKey, newPlayer);
         return newPlayer;
     }
@@ -761,8 +770,9 @@ export default class Player {
             const balanceChanged = this.data.balance !== this.savedBalance;
             const variantPointsChanged = this.data.variantSkillPointHundredths !== this.savedVariantSkillPointHundredths;
             const result = await dbClient.query<{ data: StoredPlayerData }>(
-                `INSERT INTO players (id, data)
-                 VALUES ($1, $2)
+                `WITH existing AS MATERIALIZED (SELECT 1 FROM players WHERE id = $1 FOR UPDATE)
+                 INSERT INTO players (id, data)
+                 SELECT $1, $2::jsonb WHERE NOT $17::boolean OR EXISTS (SELECT 1 FROM existing)
                  ON CONFLICT (id) DO UPDATE SET data =
                      EXCLUDED.data ||
                      CASE WHEN $3::boolean THEN '{}'::jsonb
@@ -779,6 +789,8 @@ export default class Player {
                               COALESCE((players.data->>'totalExperience')::numeric,
                                        (players.data->>'experience')::numeric, 0)) END
                      || jsonb_build_object('name', COALESCE(players.data->'name', EXCLUDED.data->'name'))
+                     || CASE WHEN players.data ? 'anonymous' THEN jsonb_build_object('anonymous', players.data->'anonymous')
+                          ELSE '{}'::jsonb END
                      || jsonb_build_object('equippedCompanionInstances', COALESCE(players.data->'equippedCompanionInstances','{}'::jsonb))
                      || CASE WHEN $13::boolean THEN '{}'::jsonb
                           ELSE jsonb_build_object('balance', COALESCE(players.data->'balance', '0'::jsonb)) END
@@ -812,6 +824,7 @@ export default class Player {
                     this.savedBalance,
                     variantPointsChanged,
                     this.savedVariantSkillPointHundredths,
+                    this.stored,
                 ],
             );
             if (!result.rows[0]) {
@@ -822,6 +835,7 @@ export default class Player {
                 }
                 throw new PlayerConflictError();
             }
+            this.stored = true;
             const { name, ...data } = result.rows[0].data;
             this.name = name ?? this.name;
             this.data = { ...defaultPlayerData, ...data };
@@ -902,6 +916,7 @@ export interface Data {
     prestigeBreedingChance: number;
     prestigeHatchDurationMultiplier: number;
     hasSeenFirstSessionFlow: boolean;
+    anonymous?: boolean;
     skills: string[];
     skillPoints: number;
     variantSkillPointHundredths: number;

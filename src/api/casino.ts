@@ -2,11 +2,13 @@ import { Router, type RequestHandler } from "express";
 import { isDeveloper, loadSession } from "../web/auth.js";
 import { getPool } from "../core/database.js";
 import Player from "../classes/Player.js";
+import { notDeletedPlayer } from "../game/players/deletedPlayers.js";
 import lobbiesRouter from "./lobbies.js";
 import houseLearnsRouter from "./houseLearns.js";
 import plinkoRouter from "./casino/plinko.js";
 import billsRouter from "./casino/bills.js";
 import blackjackRouter from "./casino/blackjack.js";
+import { deletionBlockers, dealProblem } from "../game/players/accountDeletion.js";
 import { getCashbackStatus } from "../game/casino/cashback.js";
 import painiataroRouter from "./casino/painiataro.js";
 
@@ -29,7 +31,25 @@ const requireSession: RequestHandler = async (request, response, next) => {
     }
 };
 
+const requireOpenAccount: RequestHandler = async (request, response, next) => {
+    try {
+        if (["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+            next();
+            return;
+        }
+        const problem = await dealProblem(getPool(), response.locals.userId);
+        if (problem && (await deletionBlockers(response.locals.userId)).clear) {
+            response.status(409).json({ error: problem });
+            return;
+        }
+        next();
+    } catch (error) {
+        next(error);
+    }
+};
+
 casinoRouter.use(requireSession);
+casinoRouter.use(requireOpenAccount);
 casinoRouter.use("/lobbies", lobbiesRouter);
 casinoRouter.use("/house-learns", houseLearnsRouter);
 
@@ -52,6 +72,7 @@ casinoRouter.get("/stats", async (request, response) => {
                     COUNT(*) AS rounds
              FROM casino_bets b
              LEFT JOIN players p ON p.id = b.user_id
+             WHERE ${notDeletedPlayer("b.user_id")}
              GROUP BY b.user_id, p.data->>'name'
              ORDER BY ${sort === "wagered" ? "wagered" : "net"} DESC
              LIMIT 10`,
@@ -63,7 +84,7 @@ casinoRouter.get("/stats", async (request, response) => {
                         b.game, b.bet, b.payout, b.created_at
                  FROM casino_bets b
                  LEFT JOIN players p ON p.id = b.user_id
-                 WHERE b.payout > b.bet
+                 WHERE b.payout > b.bet AND ${notDeletedPlayer("b.user_id")}
                  ORDER BY b.user_id, b.payout - b.bet DESC, b.payout::numeric / b.bet DESC
              ) best
              ORDER BY payout - bet DESC, payout::numeric / bet DESC

@@ -282,7 +282,7 @@ Promise<AutoSellSetting | "missing" | "locked"> {
     }
 }
 
-async function addResaleStock(client: PoolClient, playerId: string, key: string, quantity: number): Promise<void> {
+export async function addResaleStock(client: PoolClient, playerId: string, key: string, quantity: number): Promise<void> {
     await client.query(`INSERT INTO bot_shop_resale_stock (item_key,quantity) VALUES ($1,$2)
         ON CONFLICT (item_key) DO UPDATE SET quantity=bot_shop_resale_stock.quantity+EXCLUDED.quantity`,
         [key, quantity]);

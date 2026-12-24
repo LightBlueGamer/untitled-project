@@ -11,6 +11,7 @@ vi.mock("../src/core/database.js", () => ({
     getCache: () => ({ del: async () => 1 }),
 }));
 
+import accountDeletionSql from "../src/migrations/0007_account_deletion.js";
 import { initializeCompanionStorage, obtainCompanion, loseCompanion, equipCompanion, unequipCompanion, createCompanionEncounter, setEncounterMessage, catchCompanionEncounter } from "../src/game/companions/companionStorage.js";
 import { getCompanionCollectionGroups, getCompanionInstances, getProfileCompanionInstances, initializeCompanionInstances, markCompanionInstancesSeen, renameCompanionInstance } from "../src/game/companions/companionInstances.js";
 import { initializeTradeStorage } from "../src/game/economy/tradeStorage.js";
@@ -73,6 +74,7 @@ describe.skipIf(!databaseUrl)("individual companion migration", () => {
 
     test("migrates inventory, distinct team slots and escrow once, even on concurrent initialization", async () => {
         await Promise.all([initializeCompanionInstances(), initializeCompanionInstances()]);
+        await mocks.pool!.query(accountDeletionSql);
         const inventory = await getCompanionInstances("owner");
         expect((await mocks.pool!.query("SELECT count(*)::int AS count FROM companion_instances WHERE is_new")).rows[0].count).toBe(0);
         expect(inventory).toHaveLength(5);

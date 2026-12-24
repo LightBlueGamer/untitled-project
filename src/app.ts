@@ -39,7 +39,7 @@ app.use(refreshSession)
 // page polling (lobbies poll every second per tab) never competes with a player's own actions.
 const authLimit = rateLimit({ name: 'auth', limit: 10, windowSeconds: 60, by: 'ip', methods: 'all' })
 app.use('/api/casino', rateLimit({ name: 'casino', limit: 20, windowSeconds: 10, by: 'user', methods: 'writes' }))
-app.use(['/api/trades', '/api/auctions', '/api/bot-shop', '/api/base', '/api/items'],
+app.use(['/api/trades', '/api/auctions', '/api/bot-shop', '/api/base', '/api/items', '/api/account-deletion'],
     rateLimit({ name: 'economy', limit: 30, windowSeconds: 10, by: 'user', methods: 'writes' }))
 app.use('/api', rateLimit({ name: 'api-writes', limit: 120, windowSeconds: 60, by: 'user', methods: 'writes' }))
 app.use('/api', rateLimit({ name: 'api-reads', limit: 600, windowSeconds: 60, by: 'user', methods: 'reads' }))
@@ -164,6 +164,8 @@ registerPages([
     { paths: ['/auction'], file: 'auction.html' },
     { paths: ['/trade'], file: 'trade.html', guard: requireLogin },
     { paths: ['/notifications', '/notifications.html'], file: 'notifications.html', guard: requireLogin },
+    { paths: ['/delete-account'], file: 'delete-account.html', guard: requireLogin, legacy: '/delete-account' },
+    { paths: ['/privacy'], file: 'privacy.html', legacy: '/privacy' },
 ])
 app.get(['/base.html', '/base'], (_request, response) => {
     response.redirect(302, '/profile?view=profile&tab=base')

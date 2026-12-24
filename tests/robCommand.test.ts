@@ -2,6 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { ChatInputCommandInteraction } from "discord.js";
 
 vi.mock("../src/core/database.js", () => ({ getPool: vi.fn(), getCache: vi.fn() }));
+const identity = vi.hoisted(() => ({ names: vi.fn(async () => new Map<string, string>()) }));
+vi.mock("../src/web/anonymousPlayers.js", () => ({ anonymousName: "Anonymous", anonymousNames: identity.names }));
 vi.mock("../src/game/economy/robStorage.js", () => ({ robPlayer: vi.fn() }));
 
 import command from "../src/bot/commands/rob.js";
@@ -21,9 +23,11 @@ test("registers the target and reports success without pinging players", async (
     expect(command.data.name).toBe("rob");
     expect(command.data.options).toEqual(expect.arrayContaining([expect.objectContaining({ name: "user", required: true })]));
     vi.mocked(robPlayer).mockResolvedValue({ status: "success", amount: 100 });
+    identity.names.mockResolvedValue(new Map([["2", "Shadow_Fox"]]));
     const request = interaction();
     await command.execute(request as unknown as ChatInputCommandInteraction);
     expect(robPlayer).toHaveBeenCalledWith("1", "2");
+    expect(request.editReply.mock.calls[0][0].content).toBe("<@1> robbed $100 from **Shadow\\_Fox**'s wallet.");
     expect(request.editReply).toHaveBeenCalledWith(expect.objectContaining({
         content: expect.stringContaining("$100"), allowedMentions: { parse: [] },
     }));

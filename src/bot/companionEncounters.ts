@@ -14,6 +14,7 @@ import { companionSelectionWeights, getCompanion, rollCompanionVariant, type Com
 import { debugLog } from "../web/debugSettings.js";
 import { companionSkillMultiplier, SkillEffect } from "../resources/skills.js";
 import { playerMention } from "./playerName.js";
+import { anonymousName } from "../web/anonymousPlayers.js";
 import { getCompanionAura, recordCompanionActivity } from "./companionAura.js";
 import { companionImageFiles } from "./companionImages.js";
 import { reportBotError } from "./errorReporting.js";
@@ -191,14 +192,17 @@ export async function handleCatchButton(interaction: ButtonInteraction): Promise
             return;
         }
         const name = getCompanion(key)?.name ?? key;
-        let playerName = interaction.user.username;
+        let playerName = anonymousName;
+        let anonymous = true;
         try {
-            playerName = (await Player.findById(interaction.user.id))?.name ?? playerName;
+            const player = await Player.findById(interaction.user.id);
+            playerName = player?.name ?? interaction.user.username;
+            anonymous = player?.anonymous ?? false;
         } catch (error) {
             console.error("Failed to load catcher name:", error);
         }
         try {
-            await interaction.message.edit({ content: `${playerMention(playerName, `<@${interaction.user.id}>`)} caught **${name}**!`, components: [] });
+            await interaction.message.edit({ content: `${playerMention(playerName, `<@${interaction.user.id}>`, anonymous)} caught **${name}**!`, components: [] });
             scheduleTemporaryMessageDeletion(interaction.message);
         } catch (error) {
             console.error("Failed to update caught companion message:", error);

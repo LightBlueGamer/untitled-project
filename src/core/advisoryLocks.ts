@@ -34,5 +34,6 @@ export const ADVISORY_LOCKS = {
     robSetup: 1097823955,
     migrations: 1097823956,
     statusMonitor: 1097823957,
+    accountDeletion: 1097823958,
     companionDuels: 1937042131,
 } as const;

@@ -112,7 +112,7 @@ export default {
             if (lootbox) {
                 try {
                     const announcement = await (message.channel as GuildTextBasedChannel).send({
-                        content: `${playerMention(result.player.name, String(member))} found a **${lootbox} lootbox**! Use \`/lootbox list\` to view it and \`/lootbox open\` to open it.`,
+                        content: `${playerMention(result.player.name, String(member), result.player.anonymous)} found a **${lootbox} lootbox**! Use \`/lootbox list\` to view it and \`/lootbox open\` to open it.`,
                     });
                     const timeout = setTimeout(() => {
                         void announcement.delete().catch(error => console.error("Failed to delete temporary lootbox announcement:", error));
@@ -129,7 +129,7 @@ export default {
                     reward.skillPoints ? `${reward.skillPoints.toLocaleString()} skill point${reward.skillPoints === 1 ? "" : "s"}` : null,
                 ].filter((item): item is string => item !== null);
                 await (message.channel as GuildTextBasedChannel).send({
-                    content: `${playerMention(result.player.name, String(member))}, ${reward.name}! You found ${rewards.join(" and ")}!`,
+                    content: `${playerMention(result.player.name, String(member), result.player.anonymous)}, ${reward.name}! You found ${rewards.join(" and ")}!`,
                 });
             }
 
@@ -145,7 +145,7 @@ export default {
             }
             if (showFirstSessionFlow) {
                 const guide = {
-                    content: `${playerMention(result.player.name, String(member))}, welcome! You leveled up to level ${result.currentLevel}! This first-session guide stays here, and you can run \`/start\` any time to restart it.`,
+                    content: `${playerMention(result.player.name, String(member), result.player.anonymous)}, welcome! You leveled up to level ${result.currentLevel}! This first-session guide stays here, and you can run \`/start\` any time to restart it.`,
                     embeds: [createStartFlowEmbed()],
                     components: createStartFlowComponents(member.id),
                     allowedMentions: { users: [member.id] },

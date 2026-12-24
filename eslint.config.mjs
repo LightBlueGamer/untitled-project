@@ -53,6 +53,8 @@ export default defineConfig(
       globals: {
         AbortController: 'readonly',
         atob: 'readonly',
+        escapeMarket: 'readonly',
+        marketMoney: 'readonly',
         document: 'readonly',
         fetch: 'readonly',
         getComputedStyle: 'readonly',

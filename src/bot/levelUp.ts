@@ -17,7 +17,7 @@ export function levelUpMessage(mention: string, result: ExperienceResult) {
         )]
         : [];
     return {
-        content: `${playerMention(player.name, mention)}, congratulations! You've leveled up to level ${currentLevel} and earned ${skillPointsGained} skill point${skillPointsGained === 1 ? "" : "s"}! 🎉${prestigeNotice}`,
+        content: `${playerMention(player.name, mention, player.anonymous)}, congratulations! You've leveled up to level ${currentLevel} and earned ${skillPointsGained} skill point${skillPointsGained === 1 ? "" : "s"}! 🎉${prestigeNotice}`,
         components,
     };
 }

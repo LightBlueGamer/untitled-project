@@ -4,6 +4,8 @@ import {
     TradeError, acceptTrade, addTradeAsset, cancelTrade, claimTradeAsset, confirmTrade, createTrade,
     activeTradeId, getTrade, listTrades, removeTradeAsset, setTradeReady, trackDiscordTradeMessage, tradeInventory,
 } from "../../game/economy/tradeStorage.js";
+import { anonymousNames } from "../../web/anonymousPlayers.js";
+import { mentionsHiding, publicMentions } from "../playerName.js";
 import { websiteUrl } from "../website.js";
 
 const kinds = ["item", "companion", "lootbox", "boost", "money"] as const;
@@ -30,6 +32,8 @@ function describeAsset(asset: Awaited<ReturnType<typeof getTrade>>["assets"][num
 
 export async function tradeView(user: string, id: string, page = 0, shared = false) {
     const trade = await getTrade(user, id);
+    const names = await anonymousNames([trade.inviter, trade.invitee]);
+    const mention = mentionsHiding(names);
     const first = shared ? trade.inviter : user;
     const mine = trade.assets.filter(asset => asset.owner_id === first);
     const theirs = trade.assets.filter(asset => asset.owner_id !== first);
@@ -37,14 +41,14 @@ export async function tradeView(user: string, id: string, page = 0, shared = fal
     page = Math.max(0, Math.min(page, pages - 1));
     const display = (assets: typeof mine) => assets.slice(page * 4, (page + 1) * 4).map(asset => describeAsset(asset)).join("\n") || "Nothing on this page.";
     const embed = new EmbedBuilder().setTitle("Player trade").setDescription(
-        `Players: <@${trade.inviter}> and <@${trade.invitee}>\nStatus: ${trade.status}\n` +
+        `Players: ${mention(trade.inviter)} and ${mention(trade.invitee)}\nStatus: ${trade.status}\n` +
         `Ready: ${trade.ready_a ? "yes" : "no"} / ${trade.ready_b ? "yes" : "no"}\n` +
         `Confirmed: ${trade.confirm_a ? "yes" : "no"} / ${trade.confirm_b ? "yes" : "no"}\n` +
         `Expires: <t:${Math.floor(new Date(trade.expires_at).getTime() / 1000)}:R>\n` +
         `Changes reset both players' ready and confirmation states. Page ${page + 1}/${pages}.`,
     ).addFields(
-        { name: shared ? `${trade.inviter}'s offer` : "Your offer", value: display(mine) },
-        { name: shared ? `${trade.invitee}'s offer` : "Their offer", value: display(theirs) },
+        { name: shared ? `${names.get(trade.inviter) ?? trade.inviter}'s offer` : "Your offer", value: display(mine) },
+        { name: shared ? `${names.get(trade.invitee) ?? trade.invitee}'s offer` : "Their offer", value: display(theirs) },
     );
     const action = (name: string, label: string, style: ButtonStyle, disabled = false) =>
         new ButtonBuilder().setCustomId(`trade:${id}:${trade.revision}:${name}:${page}`).setLabel(label).setStyle(style).setDisabled(disabled);
@@ -147,10 +151,11 @@ export default {
                 const target = interaction.options.getUser("player", true);
                 if (target.bot) throw new TradeError("You cannot trade with a bot.");
                 const id = await createTrade(user, target.id);
+                const mention = await publicMentions([user]);
                 const accept = new ButtonBuilder().setCustomId(`trade:${id}:0:accept:0`)
                     .setLabel("Accept invitation").setStyle(ButtonStyle.Success);
                 await interaction.editReply({
-                    content: `<@${target.id}>, <@${user}> invited you to trade. This invitation is pending until you accept.`,
+                    content: `<@${target.id}>, ${mention(user)} invited you to trade. This invitation is pending until you accept.`,
                     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(accept)], allowedMentions: { users: [target.id] },
                 });
                 if (!await trackReply(interaction, id)) await interaction.followUp({
@@ -159,16 +164,19 @@ export default {
                 });
             } else if (command === "list") {
                 const { trades, claims } = await listTrades(user);
+                const others = trades.map(trade => trade.inviter === user ? trade.invitee : trade.inviter);
+                const names = await anonymousNames(others);
+                const mention = mentionsHiding(names);
                 const lines = trades.slice(0, 6).map(trade => {
                     const discord = trade.guild_id && trade.channel_id && trade.message_id
                         ? ` · [Discord](https://discord.com/channels/${trade.guild_id}/${trade.channel_id}/${trade.message_id})` : "";
-                    return `${trade.status} · <@${trade.inviter === user ? trade.invitee : trade.inviter}> · [Website](${websiteUrl(`/trade?id=${trade.id}`)})${discord}`;
+                    return `${trade.status} · ${mention(trade.inviter === user ? trade.invitee : trade.inviter)} · [Website](${websiteUrl(`/trade?id=${trade.id}`)})${discord}`;
                 });
                 const claimLines = claims.map(asset => describeAsset(asset, "claim"));
                 const incoming = trades.filter(trade => trade.status === "invited" && trade.invitee === user).slice(0, 5);
                 const components = incoming.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(incoming.map(trade =>
                     new ButtonBuilder().setCustomId(`trade:${trade.id}:${trade.revision}:accept:0`)
-                        .setLabel(`Accept ${trade.inviter}`.slice(0, 80)).setStyle(ButtonStyle.Success)))] : [];
+                        .setLabel(`Accept ${names.get(trade.inviter) ?? trade.inviter}`.slice(0, 80)).setStyle(ButtonStyle.Success)))] : [];
                 await interaction.editReply({ content: `Trades:\n${lines.join("\n") || "None"}\n\nClaims:\n${(claimLines.slice(0, 5).join("\n") || "None").slice(0, 500)}\n\nVisit the website to see more.`, components, allowedMentions: { parse: [] } });
             } else if (command === "claim") {
                 await claimTradeAsset(user, interaction.options.getString("claim", true));

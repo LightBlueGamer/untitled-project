@@ -1,11 +1,19 @@
 import { json, Router, type ErrorRequestHandler } from "express";
 import { loadSession } from "../../web/auth.js";
+import { ownAccountUpdate } from "../../web/ownAccount.js";
 import { BotShopError, botShopAlert, buyBotShopItem, buyResaleItem, getBotShop, getBotShopContributions, getBotShopHistory, readBotShopAlert } from "../../game/economy/botShop.js";
+import { buyMallCompanion, listMallCompanions } from "../../game/economy/mallCompanions.js";
 
 const router = Router();
 router.use((_request, response, next) => { response.setHeader("Cache-Control", "no-store"); next(); });
 router.get("/", async (_request, response) => { response.json(await getBotShop()); });
 router.get("/contributions", async (_request, response) => { response.json(await getBotShopContributions()); });
+router.get("/companions", async (request, response) => {
+    const { page = "0", search = "", rarity = "" } = request.query;
+    if (typeof page !== "string" || !/^(0|[1-9]\d{0,6})$/.test(page) || typeof search !== "string" || search.length > 100 ||
+        typeof rarity !== "string" || rarity.length > 20) throw new BotShopError("Invalid companion search.");
+    response.json(await listMallCompanions(Number(page), search, rarity));
+});
 router.get("/history", async (request, response) => {
     const page = request.query.page ?? "0";
     if (typeof page !== "string" || !/^(0|[1-9]\d{0,6})$/.test(page)) throw new BotShopError("Invalid history page.");
@@ -45,6 +53,14 @@ router.post(["/buy", "/buy-resale"], json({ limit: "4kb" }), async (request, res
         if (typeof generation !== "string" || !/^[1-9]\d{0,18}$/.test(generation)) throw new BotShopError("Invalid purchase.");
         await buyBotShopItem(user.id, key, quantity, generation, price);
     }
+    response.json({ ok: true });
+});
+router.post("/buy-companion", ownAccountUpdate, json({ limit: "4kb" }), async (request, response) => {
+    const { id, price } = request.body ?? {};
+    if (typeof id !== "string" || !/^[1-9]\d{0,18}$/.test(id) || !Number.isSafeInteger(price) || price < 1) {
+        throw new BotShopError("Invalid purchase.");
+    }
+    await buyMallCompanion(response.locals.userId, id, price);
     response.json({ ok: true });
 });
 const handleError: ErrorRequestHandler = (error: unknown, _request, response, _next) => {

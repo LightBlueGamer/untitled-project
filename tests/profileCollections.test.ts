@@ -1643,6 +1643,43 @@ describe("profile collections", () => {
         expect(runInContext("allPlayers[0].name", context)).toBe("New name");
     });
 
+    test("turns on anonymous mode and shows the name other players see", async () => {
+        let anonymous = false;
+        let fail = false;
+        const fetch = vi.fn(async (url: string, options?: { method?: string; body?: string }) => {
+            if (url === "/api/players?view=leaderboard") return response([{ id: "me", name: "discorduser" }]);
+            if (url === "/api/players/me/anonymous" && options?.method === "PUT") {
+                if (fail) return response({ error: "offline" }, false, 500);
+                anonymous = JSON.parse(options.body!).anonymous;
+                return response({ anonymous, name: "Anonymous" });
+            }
+            if (url === "/api/players/me") return response({
+                id: "me", name: anonymous ? "Anonymous" : "discorduser", anonymous,
+                discord: anonymous ? null : { username: "discorduser", avatarUrl: "/avatar.png" },
+            });
+            if (url === "/api/companions/player/me") return response({ companions: [] });
+            if (url === "/api/items/player/me") return response({
+                items: [], backpack: { name: "Pouch", used: 0, capacity: 10 },
+                lootboxes: { boxes: 0, boosts: 0 }, equippedTools: [], bonuses: [], toolSlots: 1,
+            });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { context, getNode } = createPage(fetch, { id: "me", username: "discorduser" });
+        await runInContext('loadProfile("me")', context);
+        expect(getNode("#anonymousMode").checked).toBe(false);
+        getNode("#anonymousMode").checked = true;
+        await runInContext("saveAnonymousMode()", context);
+        expect(getNode("#profileUsername").textContent).toBe("Discord username hidden");
+        expect(getNode("#profileName").textContent).toBe("Anonymous");
+        expect(getNode("#anonymousModeStatus").textContent).toContain("“Anonymous”");
+        fail = true;
+        getNode("#anonymousMode").checked = false;
+        await runInContext("saveAnonymousMode()", context);
+        expect(getNode("#anonymousMode").checked).toBe(true);
+        expect(getNode("#anonymousModeStatus").textContent).toContain("offline");
+        expect(getNode("#anonymousMode").disabled).toBe(false);
+    });
+
     test("preserves every overview value in its appropriate group", async () => {
         const fetch = vi.fn(async (url: string) => {
             if (url === "/api/players?view=leaderboard") return response([]);

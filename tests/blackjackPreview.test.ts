@@ -38,6 +38,7 @@ vi.mock("../src/classes/Player.js", () => ({
     default: { findById: mocks.findById, invalidate: mocks.invalidate, exists: vi.fn() },
 }));
 vi.mock("../src/api/lobbies.js", () => ({ default: vi.fn() }));
+vi.mock("../src/game/players/accountDeletion.js", () => ({ dealProblem: vi.fn(async () => null), deletionBlockers: vi.fn() }));
 vi.mock("node:crypto", async importOriginal => {
     const actual = await importOriginal<typeof import("node:crypto")>();
     return { ...actual, randomInt: mocks.random };

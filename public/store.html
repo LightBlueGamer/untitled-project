@@ -57,13 +57,29 @@
     </section>
     <section id="mallPanel" class="panel market-section hidden" role="tabpanel" aria-labelledby="mallTab">
       <div class="hero"><div><div class="eyebrow">The merchant's collection</div><h2>The Mall</h2></div><button id="mallContributionsButton" class="btn secondary-btn" type="button">Contribution insights</button></div>
+      <div class="mall-views" role="group" aria-label="The Mall sections">
+        <button id="mallItemsButton" class="btn secondary-btn" type="button" aria-pressed="true">Items</button>
+        <button id="mallCompanionsButton" class="btn secondary-btn" type="button" aria-pressed="false">Companions</button>
+      </div>
       <p id="mallStatus" class="status" role="status" aria-live="polite">Loading shop…</p>
+      <div id="mallItems">
       <div class="market-form shop-filters" aria-label="Filter The Mall items">
         <label>Search items <input id="mallSearch" class="search" type="search" placeholder="Search by name"></label>
         <label>Rarity <select id="mallRarity" class="search"><option value="">All rarities</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Epic</option><option>Legendary</option><option>Mythic</option><option>Eternal</option></select></label>
         <label>Item type <select id="mallType" class="search"><option value="">All types</option><option>Material</option><option>Component</option><option>Consumable</option><option>Treasure</option><option>Tool</option></select></label>
       </div>
       <div id="botShopResaleListings" class="market-grid"></div>
+      </div>
+      <div id="mallCompanions" class="hidden">
+      <p>Companions from deleted accounts, sold at their net worth value. Each one keeps its variant, Potential, gender and family.</p>
+      <form id="mallCompanionFilters" class="market-form shop-filters" aria-label="Filter The Mall companions">
+        <label>Search companions <input id="mallCompanionSearch" class="search" type="search" maxlength="100" placeholder="Search by name"></label>
+        <label>Rarity <select id="mallCompanionRarity" class="search"><option value="">All rarities</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Epic</option><option>Legendary</option><option>Mythic</option><option>Eternal</option></select></label>
+      </form>
+      <p id="mallCompanionStatus" class="status" role="status" aria-live="polite"></p>
+      <div id="mallCompanionListings" class="market-grid"></div>
+      <div class="market-pagination"><button id="mallCompanionPrevious" class="btn secondary-btn" type="button" disabled>Previous</button><span id="mallCompanionPage">Page 1</span><button id="mallCompanionNext" class="btn secondary-btn" type="button" disabled>Next</button></div>
+      </div>
     </section>
     <dialog id="mallContributionsDialog" class="mall-contributions-dialog" aria-labelledby="mallContributionsTitle">
       <div class="mall-contributions-heading"><div><div class="eyebrow">The community collection</div><h2 id="mallContributionsTitle">Mall contributions</h2></div><button id="mallContributionsClose" class="icon-btn" type="button" aria-label="Close contribution insights">&times;</button></div>
@@ -71,5 +87,5 @@
       <p id="mallContributionsStatus" class="status" role="status" aria-live="polite">Loading contributions…</p>
       <div id="mallContributionsContent"></div>
     </dialog>
-  </main></div><script src="/scripts/nav.js"></script><script src="/scripts/store.js"></script></body>
+  </main></div><script src="/scripts/nav.js"></script><script src="/scripts/store.js"></script><script src="/scripts/mallCompanions.js"></script></body>
 </html>

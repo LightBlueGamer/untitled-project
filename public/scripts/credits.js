@@ -47,7 +47,7 @@
       name.textContent = entry.role === 'Artist' ? 'Lexi'
         : entry.profile?.displayName || (entry.configured ? 'Profile unavailable' : 'Not configured');
       const username = document.createElement('p');
-      username.textContent = entry.profile ? `@${entry.profile.username}`
+      username.textContent = entry.profile ? entry.profile.username ? `@${entry.profile.username}` : 'Discord username hidden'
         : entry.configured ? 'Discord profile could not be loaded.' : `${entry.role} credit is not configured.`;
       details.append(name, username);
       identity.append(avatar, details);

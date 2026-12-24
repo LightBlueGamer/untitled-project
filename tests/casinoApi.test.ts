@@ -25,6 +25,7 @@ vi.mock("../src/classes/Player.js", () => ({
     },
 }));
 vi.mock("../src/api/lobbies.js", () => ({ default: vi.fn() }));
+vi.mock("../src/game/players/accountDeletion.js", () => ({ dealProblem: vi.fn(async () => null), deletionBlockers: vi.fn() }));
 vi.mock("../src/game/players/betaTesters.js", () => ({
     isBetaTester: vi.fn(async () => true),
 }));
