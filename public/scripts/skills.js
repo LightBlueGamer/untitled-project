@@ -33,7 +33,9 @@ if (readOnlyTree) {
   skillTreeInstructions.textContent = 'This skill tree is read-only. Select a skill to see its effect and prerequisites.';
   skillTreeLegend.textContent = 'Glowing nodes are unlocked; grey nodes have not been unlocked.';
 }
-const minTreeZoom = 0.15;
+const minTreeZoom = 0.1;
+const narrowTreeWidth = 600;
+const readableTreeZoom = 0.85;
 const maxTreeZoom = 2;
 const treeZoomStep = 0.2;
 let treeZoom = 1;
@@ -43,7 +45,9 @@ let selectedSkill = null;
 let purchasingSkill = false;
 let hoveredSkill = null;
 let focusedSkill = null;
+let treeLayout = null;
 let treePositionInitialized = false;
+let treeInteracted = false;
 let drag = null;
 let suppressDragClick = false;
 
@@ -258,6 +262,56 @@ async function loadSkillTree() {
   renderSkillTree();
 }
 
+function treeFocusPoint(positions) {
+  const states = treeData.skills.map(skill => ({ skill, state: skillState(skill) }));
+  const open = states.filter(({ state }) => !state.owned && !state.locked);
+  const choices = [
+    readOnlyTree ? [] : open.filter(({ skill, state }) => state.affordable && skill.prerequisites.length),
+    open.filter(({ skill }) => skill.prerequisites.length),
+    states.filter(({ state }) => state.owned),
+    states.filter(({ skill }) => !skill.prerequisites.length),
+    states
+  ];
+  const points = choices.find(group => group.length).map(({ skill }) => positions.get(skill.key));
+  const x = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+  const y = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+  return points.reduce((best, point) =>
+    Math.hypot(point.x - x, point.y - y) < Math.hypot(best.x - x, best.y - y) ? point : best);
+}
+
+function initialTreeView({ positions, bounds, center }) {
+  const fit = Math.min(
+    1,
+    (skillViewport.clientWidth - 40) / (bounds.right - bounds.left),
+    (skillViewport.clientHeight - 40) / (bounds.bottom - bounds.top)
+  );
+  if (skillViewport.clientWidth < narrowTreeWidth && fit < readableTreeZoom) {
+    return { zoom: readableTreeZoom, center: treeFocusPoint(positions) };
+  }
+  return { zoom: Math.max(minTreeZoom, Math.floor(fit * 100) / 100), center };
+}
+
+function centerTree(center) {
+  skillViewport.scrollLeft = Math.max(0, center.x * treeZoom + 26 - skillViewport.clientWidth / 2);
+  skillViewport.scrollTop = Math.max(0, center.y * treeZoom + 38 - skillViewport.clientHeight / 2);
+}
+
+function applyTreeZoom() {
+  const frame = skillTree.querySelector('.skill-tree-zoom-frame');
+  frame.style.width = `${treeGraphSize.width * treeZoom}px`;
+  frame.style.height = `${treeGraphSize.height * treeZoom}px`;
+  skillTree.querySelector('.skill-tree-graph').style.transform = `scale(${treeZoom})`;
+  updateZoomControls();
+}
+
+function repositionTree() {
+  if (treeInteracted || !treeLayout || skillViewport.clientWidth === 0) return;
+  const view = initialTreeView(treeLayout);
+  treeZoom = view.zoom;
+  applyTreeZoom();
+  centerTree(view.center);
+}
+
 function renderSkillTree() {
   const previousLeft = skillViewport.scrollLeft;
   const previousTop = skillViewport.scrollTop;
@@ -278,14 +332,9 @@ function renderSkillTree() {
   const center = bounds
     ? { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 }
     : { x: graphWidth / 2, y: height / 2 };
-  if (!treePositionInitialized && clear && bounds) {
-    const fit = Math.min(
-      1,
-      (skillViewport.clientWidth - 40) / (bounds.right - bounds.left),
-      (skillViewport.clientHeight - 40) / (bounds.bottom - bounds.top)
-    );
-    treeZoom = Math.max(minTreeZoom, Math.floor(fit * 100) / 100);
-  }
+  treeLayout = clear && bounds ? { positions, bounds, center } : null;
+  const view = !treePositionInitialized && treeLayout ? initialTreeView(treeLayout) : null;
+  if (view) treeZoom = view.zoom;
   const connections = edges.map(([key, target]) => {
     const from = positions.get(key), to = positions.get(target);
     const effect = skillsByKey.get(key).effect;
@@ -343,10 +392,11 @@ function renderSkillTree() {
       hideSkillTooltip();
     });
   });
-  skillViewport.scrollLeft = treePositionInitialized ? previousLeft : clear
-    ? Math.max(0, center.x * treeZoom + 26 - skillViewport.clientWidth / 2) : 0;
-  skillViewport.scrollTop = treePositionInitialized ? previousTop : clear
-    ? Math.max(0, center.y * treeZoom + 38 - skillViewport.clientHeight / 2) : 0;
+  if (view) centerTree(view.center);
+  else {
+    skillViewport.scrollLeft = treePositionInitialized ? previousLeft : 0;
+    skillViewport.scrollTop = treePositionInitialized ? previousTop : 0;
+  }
   treePositionInitialized = true;
   updateSkillHighlights();
   renderSkillDetails();
@@ -364,18 +414,15 @@ function setTreeZoom(value, anchorX, anchorY) {
   const nextZoom = Math.max(minTreeZoom, Math.min(maxTreeZoom, Math.round(value * 100) / 100));
   if (nextZoom === treeZoom) return;
   const frame = skillTree.querySelector('.skill-tree-zoom-frame');
-  const graph = skillTree.querySelector('.skill-tree-graph');
   const before = frame.getBoundingClientRect();
   const ratio = nextZoom / treeZoom;
+  treeInteracted = true;
   treeZoom = nextZoom;
-  frame.style.width = `${treeGraphSize.width * treeZoom}px`;
-  frame.style.height = `${treeGraphSize.height * treeZoom}px`;
-  graph.style.transform = `scale(${treeZoom})`;
+  applyTreeZoom();
   const after = frame.getBoundingClientRect();
   skillViewport.scrollLeft += after.left + (anchorX - before.left) * ratio - anchorX;
   skillViewport.scrollTop += after.top + (anchorY - before.top) * ratio - anchorY;
   hideSkillTooltip();
-  updateZoomControls();
 }
 
 function zoomFromCenter(value) {
@@ -463,6 +510,7 @@ skillViewport.addEventListener('pointermove', event => {
   const dy = event.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) >= 5) {
     drag.moved = true;
+    treeInteracted = true;
     skillViewport.setPointerCapture(event.pointerId);
     skillViewport.classList.add('dragging');
     hoveredSkill = null;
@@ -486,7 +534,9 @@ function endTreeDrag(event) {
 
 skillViewport.addEventListener('pointerup', endTreeDrag);
 skillViewport.addEventListener('pointercancel', endTreeDrag);
-skillViewport.addEventListener('lostpointercapture', endTreeDrag);
+skillViewport.addEventListener('lostpointercapture', event => {
+  if (event.target === skillViewport) endTreeDrag(event);
+});
 skillViewport.addEventListener('click', event => {
   if (suppressDragClick) {
     event.preventDefault();
@@ -502,6 +552,7 @@ skillViewport.addEventListener('keydown', event => {
   };
   const direction = directions[event.key];
   if (!direction) return;
+  treeInteracted = true;
   event.preventDefault();
   skillViewport.scrollLeft += direction[0];
   skillViewport.scrollTop += direction[1];
@@ -510,6 +561,7 @@ skillViewport.addEventListener('keydown', event => {
 skillViewport.addEventListener('scroll', hideSkillTooltip);
 
 function selectSkill(key) {
+  treeInteracted = true;
   selectedSkill = key;
   skillTree.querySelectorAll('[data-skill]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.skill === key));
@@ -598,5 +650,6 @@ async function purchaseSkill(key) {
   }
 }
 
+if (typeof window.ResizeObserver !== 'undefined') new window.ResizeObserver(repositionTree).observe(skillViewport);
 retrySkillTree.addEventListener('click', refreshSkillTree);
 void refreshSkillTree();
