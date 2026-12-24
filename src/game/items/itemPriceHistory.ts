@@ -3,6 +3,7 @@ import { baselineScavengeProbabilities, getItemCirculation, getRecentScavengeSco
 import { itemPrices } from "./itemPricing.js";
 import { ItemCategory, items } from "../../resources/items.js";
 import { ADVISORY_LOCKS } from "../../core/advisoryLocks.js";
+import { isDatabaseDamage, loadPackedProbabilities, probabilityBlockTables } from "./itemProbabilityBlocks.js";
 
 const ranges = {
     "1h": { durationMs: 60 * 60_000, bucketSeconds: 60 },
@@ -101,6 +102,37 @@ export async function sampleItemPrices(): Promise<void> {
     }
 }
 
+interface PackedSql {
+    firstAt: string;
+    join: (alias: string) => string;
+    hasMinute: (alias: string) => string;
+}
+
+function packedSql(tables: readonly string[]): PackedSql {
+    return {
+        firstAt: `LEAST(${tables.map(table => `(SELECT first_at FROM ${table} ORDER BY hour LIMIT 1)`).join(", ")})`,
+        join: alias => tables.map((table, index) =>
+            `LEFT JOIN ${table} k${index} ON k${index}.hour = date_bin('1 hour', ${alias}.sampled_at, 'epoch'::timestamptz)`).join("\n             "),
+        hasMinute: alias => `COALESCE((COALESCE(${tables.map((_, index) => `k${index}.minutes`).join(", ")})
+                     >> date_part('minute', ${alias}.sampled_at AT TIME ZONE 'UTC')::int) & 1 = 1, false)`,
+    };
+}
+
+const packedSources = [probabilityBlockTables, ...probabilityBlockTables.map(table => [table])].map(packedSql);
+
+async function withPackedSource<T>(query: (source: PackedSql) => Promise<T>): Promise<T> {
+    let damage: unknown;
+    for (const source of packedSources) {
+        try {
+            return await query(source);
+        } catch (error) {
+            if (!isDatabaseDamage(error)) throw error;
+            damage = error;
+        }
+    }
+    throw damage;
+}
+
 export async function getItemPriceHistory(key: string, range: PriceHistoryRange) {
     const pool = getPool();
     const first = await pool.query<{ started_at: Date | null }>(
@@ -112,19 +144,22 @@ export async function getItemPriceHistory(key: string, range: PriceHistoryRange)
     const now = Date.now();
     const start = config.durationMs === null ? startedAt : new Date(Math.max(startedAt.getTime(), now - config.durationMs));
     const bucketSeconds = config.bucketSeconds ?? Math.max(60, Math.ceil((now - start.getTime()) / 1000 / 240));
-    const result = await pool.query<{
+    const result = await withPackedSource(source => pool.query<{
         sampled_at: Date; price: string; gap_before: boolean;
         circulation: string | null; circulation_estimated: boolean | null; circulation_gap_before: boolean;
-        probability: number | null; probability_gap_before: boolean; first_probability: Date | null;
+        probability: number | null; probability_packed: boolean; probability_gap_before: boolean; first_probability: Date | null;
     }>(
-        `WITH runs AS (
+        `WITH first_probability AS (
+             SELECT LEAST((SELECT MIN(sampled_at) FROM item_scavenge_probability_samples), ${source.firstAt}) AS at
+         ), runs AS (
              SELECT s.sampled_at, LAG(s.sampled_at) OVER (ORDER BY s.sampled_at) AS previous,
                  c.sampled_at IS NOT NULL AS has_count,
-                 p.sampled_at IS NOT NULL AS has_probability,
+                 p.sampled_at IS NOT NULL OR ${source.hasMinute("s")} AS has_probability,
                  (SELECT MIN(sampled_at) FROM item_circulation_samples) AS first_count,
-                 (SELECT MIN(sampled_at) FROM item_scavenge_probability_samples) AS first_probability
+                 (SELECT at FROM first_probability) AS first_probability
              FROM item_price_samples s LEFT JOIN item_circulation_samples c USING (sampled_at)
              LEFT JOIN item_scavenge_probability_samples p USING (sampled_at)
+             ${source.join("s")}
              WHERE s.sampled_at >= $2 AND s.sampled_at <= now()
          ), buckets AS (
              SELECT MIN(sampled_at) AS first_at, MAX(sampled_at) AS sampled_at,
@@ -145,19 +180,23 @@ export async function getItemPriceHistory(key: string, range: PriceHistoryRange)
              CASE WHEN c.estimated OR cs.sampled_at IS NOT NULL THEN c.quantity::text END AS circulation,
              CASE WHEN c.estimated OR cs.sampled_at IS NOT NULL THEN c.estimated END AS circulation_estimated,
              (ps.probabilities ->> $1)::double precision AS probability, b.probability_gap_before,
-             (SELECT MIN(sampled_at) FROM item_scavenge_probability_samples) AS first_probability
+             ps.sampled_at IS NULL AND ${source.hasMinute("b")} AS probability_packed,
+             (SELECT at FROM first_probability) AS first_probability
          FROM points b JOIN LATERAL (
              SELECT price FROM item_price_history
              WHERE item_key = $1 AND sampled_at <= b.sampled_at ORDER BY sampled_at DESC LIMIT 1
          ) h ON true
          LEFT JOIN item_circulation_samples cs ON cs.sampled_at = b.sampled_at
          LEFT JOIN item_scavenge_probability_samples ps ON ps.sampled_at = b.sampled_at
+         ${source.join("b")}
          LEFT JOIN LATERAL (
              SELECT quantity, estimated FROM item_circulation_history
              WHERE item_key = $1 AND sampled_at <= b.sampled_at ORDER BY sampled_at DESC LIMIT 1
          ) c ON true ORDER BY b.sampled_at`,
         [key, start, bucketSeconds],
-    );
+    ));
+    const packedTimes = result.rows.filter(row => row.probability_packed).map(row => row.sampled_at);
+    const packed = packedTimes.length ? await loadPackedProbabilities(key, packedTimes) : new Map<number, number>();
     const historical = items[key]?.canScavenge ? result.rows.filter(row =>
         row.circulation !== null && (!row.first_probability || row.sampled_at < row.first_probability)) : [];
     const estimates = new Map<number, number>();
@@ -198,7 +237,7 @@ export async function getItemPriceHistory(key: string, range: PriceHistoryRange)
             at: row.sampled_at.toISOString(), price: Number(row.price), gapBefore: row.gap_before,
             circulation: row.circulation, circulationEstimated: row.circulation_estimated,
             circulationGapBefore: row.circulation_gap_before,
-            probability: row.probability ?? estimates.get(row.sampled_at.getTime()) ?? null,
+            probability: row.probability ?? packed.get(row.sampled_at.getTime()) ?? estimates.get(row.sampled_at.getTime()) ?? null,
             probabilityGapBefore: row.probability_gap_before
                 || (estimates.has(row.sampled_at.getTime()) && row.circulation_gap_before),
         })),
