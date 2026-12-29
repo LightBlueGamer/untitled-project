@@ -3,7 +3,7 @@
 Notable changes to Prestigious are recorded here, newest release first.
 For instructions and gameplay details, see the [feature guide](README.md).
 
-## Unreleased
+## [1.3.0] - 2026-12-30
 
 ### Base
 
@@ -42,7 +42,7 @@ For instructions and gameplay details, see the [feature guide](README.md).
 - Pay the solo Pass the Bills winner 95% of the pot at every table size instead
   of the pot times up to 4×, which returned more than was bet at 4 or more
   players.
-- Rebalance Painiataro, which still returned more than was bet: round 1 now
+- Rebalance Paniataro, which still returned more than was bet: round 1 now
   needs 325 points instead of 150, and Easy, Medium, and Hard bosses add
   0.02×, 0.10×, and 0.20× to the prize instead of 0.05×, 0.10×, and 0.15×.
 - Prevent Blackjack hands from paying out twice when the connection drops or
