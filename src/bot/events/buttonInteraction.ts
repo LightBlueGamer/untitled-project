@@ -10,6 +10,7 @@ import { rollLootboxRarity } from "../../resources/lootboxes.js";
 import { type Rarity } from "../../resources/rarities.js";
 import { debugLog } from "../../web/debugSettings.js";
 import { handleSkillButton } from "../commands/skills.js";
+import { handleAuctionButton } from "../commands/auction.js";
 import { handleLeaderboardButton } from "../commands/leaderboard.js";
 import { handleEquipmentReplacement } from "../equipmentInteractions.js";
 import { handleDuelButton, handlePracticeButton } from "../companionDuels.js";
@@ -71,6 +72,18 @@ export default {
                 reportBotError("Leaderboard button", error);
                 if (interaction.deferred) await interaction.editReply({ content: "Could not load the leaderboard. Please try again." });
                 else if (!interaction.replied) await interaction.reply({ content: "Could not load the leaderboard. Please try again.", flags: [MessageFlags.Ephemeral] });
+            }
+            return;
+        }
+
+        if (interaction.customId.startsWith("auction:")) {
+            try {
+                await handleAuctionButton(interaction);
+            } catch (error) {
+                reportBotError("Auction button", error);
+                const message = { content: "Could not load the auctions. Please try again.", flags: MessageFlags.Ephemeral } as const;
+                if (interaction.deferred) await interaction.followUp(message);
+                else if (!interaction.replied) await interaction.reply(message);
             }
             return;
         }

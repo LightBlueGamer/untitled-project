@@ -83,6 +83,28 @@ const topics: HelpTopic[] = [
         ],
     },
     {
+        value: "auctions",
+        label: "Auctions",
+        optionDescription: "Browse listings and follow your bids",
+        title: "Auctions",
+        description: "Buy and sell items, companions, lootboxes, and boosts in the Auction House.",
+        fields: [
+            { name: "Useful commands", value: "`/auction browse` · `/auction mine`" },
+            { name: "Bidding and selling", value: "Open a listing on the website to bid, or visit the Store to sell and claim." },
+        ],
+    },
+    {
+        value: "base",
+        label: "Base",
+        optionDescription: "Check eggs, crops, and buildings",
+        title: "Base",
+        description: "Store money, items, and companions, breed companions, and grow feed.",
+        fields: [
+            { name: "Command", value: "`/base` shows your timers and storage. Only you can see the reply." },
+            { name: "Managing your base", value: "Build, breed, plant, and move things in the Base tab of your profile on the website." },
+        ],
+    },
+    {
         value: "robbery",
         label: "Robbery",
         optionDescription: "Learn how `/rob` works",

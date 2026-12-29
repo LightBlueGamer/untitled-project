@@ -58,7 +58,7 @@ describe("help command", () => {
     });
 
     test("builds a help embed for each available category", () => {
-        for (const topic of ["overview", "progression", "companions", "items", "lootboxes", "trading", "robbery", "voting"]) {
+        for (const topic of ["overview", "progression", "companions", "items", "lootboxes", "trading", "auctions", "base", "robbery", "voting"]) {
             expect(createHelpEmbed(topic).data.title).toBeTruthy();
         }
     });

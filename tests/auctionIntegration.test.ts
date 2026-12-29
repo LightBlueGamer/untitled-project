@@ -237,4 +237,32 @@ describe.skipIf(!databaseUrl)("auction transactions on PostgreSQL", () => {
         expect(second.length).toBeGreaterThan(0);
         expect(first.slice(0, 50).some(entry => entry.id === second[0].id)).toBe(false);
     });
+
+    test("pages listings by size and separates a player's bids, listings and claims", async () => {
+        const [seller, bidder, rival] = ["mine-seller", "mine-bidder", "mine-rival"].map(role => `${prefix}-${role}`);
+        for (const id of [seller, bidder, rival]) {
+            await db.pool.query("INSERT INTO players (id,data) VALUES ($1,$2::jsonb)", [id, JSON.stringify({ balance: 10000 })]);
+        }
+        await db.pool.query("INSERT INTO player_items (player_id,item_key,quantity) VALUES ($1,'wild_berries',3)", [seller]);
+        const create = (title: string) => auctions.createAuction(seller, {
+            kind: "item", key: "wild_berries", quantity: 1, title, description: "", price: 100, hours: 2,
+        });
+        const [open, unsold, won] = [await create("Open"), await create("Unsold"), await create("Won")];
+        await auctions.bidAuction(open.id, bidder, 100);
+        await auctions.bidAuction(open.id, rival, 105);
+        await auctions.bidAuction(open.id, bidder, 111);
+        await auctions.bidAuction(won.id, bidder, 100);
+        await auctions.endAuction(won.id, seller);
+
+        const buyerView = await auctions.playerAuctions(bidder);
+        expect(buyerView.bids.map(auction => [auction.id, auction.high_bidder, auction.high_bid])).toEqual([[open.id, bidder, "111"]]);
+        expect(buyerView).toMatchObject({ listings: [], claims: 1 });
+        const sellerView = await auctions.playerAuctions(seller);
+        expect(sellerView.listings.map(auction => auction.id)).toEqual([open.id, unsold.id]);
+        expect(sellerView).toMatchObject({ bids: [], claims: 0 });
+
+        const all = await auctions.listAuctions(0);
+        expect((await auctions.listAuctions(0, 5)).map(auction => auction.id)).toEqual(all.slice(0, 6).map(auction => auction.id));
+        expect((await auctions.listAuctions(1, 5)).map(auction => auction.id)).toEqual(all.slice(5, 11).map(auction => auction.id));
+    });
 });
