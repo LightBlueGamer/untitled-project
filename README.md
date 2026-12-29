@@ -719,15 +719,18 @@ locally; select **Disconnect / edit connection** before changing hosts.
 The Compose API service mounts `public/`, `private/`, and `CHANGELOG.md`
 read-only from the project directory. After applying this Compose change once,
 updates to those files do not require rebuilding the image. Existing open tabs
-automatically reload after changes to `public/` or `private/`. Hidden tabs pause
-update checks and check immediately when visible again; refresh manually to see
-changelog-only edits.
+automatically reload when their own page, or a script or stylesheet it links to,
+changes in `public/` or `private/`. Hidden tabs pause update checks and check
+immediately when visible again; refresh manually to see changelog-only edits.
+A tab in the middle of a casino game or battle reloads after the game ends. A new
+game registers itself by adding a function to `window.siteReloadGuards` that
+returns `true` while it is being played.
 Update checks reuse per-file hashes while file metadata is unchanged, and
-recalculate changed files. Deploying this optimization changes the version
-format, so existing tabs reload once.
+recalculate changed files.
 
 Website pages include versioned script and stylesheet URLs with long-lived browser
-caching. Unversioned assets are revalidated on each request; keep the version
+caching. Each file has its own version, so browsers only download the files that
+changed. Unversioned assets are revalidated on each request; keep the version
 injected by the API when changing page asset links.
 The Cloudflare cache rule `Prestigious static assets respect origin cache` scopes
 this policy to the Prestigious hostname and its static paths, with Browser TTL
@@ -763,6 +766,10 @@ Animated variants, GIF, WebP and animated PNG sources retain their original
 format. Full-size artwork remains available on companion detail pages. Docker
 builds precompute thumbnails for bundled artwork; other artwork is generated
 with FFmpeg on first request. Changed artwork invalidates the cached thumbnail.
+Picture addresses carry a version based on the artwork's contents, so browsers
+keep each picture for up to 30 days and download it again only when it changes.
+Raise `artworkRenderVersion` in `src/resources/companionImages.ts` when
+thumbnails or variants are drawn differently.
 Unchanged catalog refreshes retain cached variant animations; changing artwork
 invalidates cached images only for that species.
 To precompute bundled thumbnails locally after building, run
@@ -867,9 +874,11 @@ your Discord activity-sharing settings.
 | `/lootbox list`, `/lootbox open`, `/lootbox boost` | Manage lootboxes, Vote Crates, and boosts. |
 | `/trade invite`, `/trade list`, `/trade view` | Start or find a player trade. |
 | `/trade add`, `/trade remove`, `/trade claim` | Manage offers and collect overflow claims. |
+| `/auction browse`, `/auction mine` | Browse auctions, or check your bids, listings, and claims. |
+| `/base` | Privately check your base's timers and storage. |
 | `/rob` | Attempt to rob another player's wallet. |
 | `/vote` | View your voting streak and reward links. |
 | `/server-level profile`, `/server-level leaderboard` | View server-specific progression. |
 
-Base construction, breeding, egg acceleration, auctions, the Bot Shop, and
-casino games are available through the website.
+Managing your base, breeding, egg acceleration, bidding and selling at auction,
+the Bot Shop, and casino games are available through the website.

@@ -52,6 +52,9 @@ For instructions and gameplay details, see the [feature guide](README.md).
 
 ### Discord
 
+- Add `/auction browse` to page through auctions, and `/auction mine` to check
+  your bids, listings, and unclaimed assets.
+- Add `/base` to privately check your eggs, crops, buildings, and storage.
 - Skip companion encounters in channels where the bot cannot post, and report
   failed commands, buttons, and menus to the developers instead of failing
   silently.
@@ -69,6 +72,14 @@ For instructions and gameplay details, see the [feature guide](README.md).
   backups are kept.
 - Add a public Status page showing website and bot uptime for each day.
 - Limit how often API endpoints and sign-in can be requested.
+- Hide the Developer and Beta menu links, the Settings tab on other players'
+  profiles, and the Blackjack buttons when they are not available to you.
+- Reload open pages after an update only when that page changed, download only
+  the changed files, and wait until your casino game or battle is over.
+- Reload a page once when one of its scripts does not load, and show a message
+  if it fails again.
+- Keep companion pictures in your browser between visits, so collections, teams
+  and The Mall load faster.
 
 ### Maintenance
 
@@ -78,7 +89,8 @@ For instructions and gameplay details, see the [feature guide](README.md).
 - Alert developers on their phones about errors, outages, missed backups,
   votes, and new servers.
 - Alert developers when a website page crashes in a player's browser. Repeats of
-  the same error are grouped, and the number of alerts per hour is limited.
+  the same error are grouped, and the number of alerts per hour is limited. When
+  a script does not load, the alert names that script.
 - Run builds, linting, and tests automatically for every change.
 - Send login cookies only over HTTPS on the live website.
 - Add website security headers that block outside scripts and framing by other
