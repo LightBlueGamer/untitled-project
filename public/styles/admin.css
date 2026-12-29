@@ -1,0 +1,303 @@
+.admin-servers {
+    padding: 20px;
+}
+
+.admin-server-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.admin-server-icon {
+    display: grid;
+    place-items: center;
+    width: 80px;
+    height: 80px;
+    border: 2px solid var(--line);
+    border-radius: 50%;
+    background: var(--panel2);
+    color: var(--gold2);
+    font: bold 28px Arial, sans-serif;
+    text-decoration: none;
+    overflow: hidden;
+}
+
+.admin-server-icon:hover,
+.admin-server-icon:focus-visible {
+    border-color: var(--gold);
+    outline: 2px solid var(--gold);
+    outline-offset: 3px;
+}
+
+.admin-server-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.guild-settings {
+    display: grid;
+    gap: 10px;
+    max-width: 720px;
+    margin-top: 20px;
+}
+
+.guild-settings h2 {
+    margin: 0;
+    color: var(--gold2);
+}
+
+.guild-settings p {
+    margin: 0 0 8px;
+    color: var(--muted);
+}
+
+.guild-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+    cursor: pointer;
+}
+
+.guild-checkbox input {
+    position: absolute;
+    width: 44px;
+    height: 26px;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.guild-switch-track {
+    flex: 0 0 44px;
+    height: 26px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--panel2);
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.guild-switch-track span {
+    display: block;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 0.2s, background 0.2s;
+}
+
+.guild-checkbox input:checked + .guild-switch-track {
+    background: var(--gold);
+    border-color: var(--gold2);
+}
+
+.guild-checkbox input:checked + .guild-switch-track span {
+    transform: translateX(18px);
+    background: var(--bg);
+}
+
+.guild-checkbox input:focus-visible + .guild-switch-track {
+    outline: 2px solid var(--gold2);
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .guild-switch-track,
+    .guild-switch-track span {
+        transition: none;
+    }
+}
+
+.guild-formula-input {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.guild-formula-input input[type="text"] {
+    flex: 1 1 280px;
+    width: auto;
+}
+
+.guild-formula-input button {
+    flex: 0 0 auto;
+}
+
+.guild-management {
+    margin-top: 30px;
+}
+
+.guild-management fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.guild-management fieldset:disabled {
+    opacity: 0.6;
+}
+
+.guild-management h2 {
+    color: var(--gold2);
+    margin: 24px 0 8px;
+}
+
+.guild-management p {
+    color: var(--muted);
+}
+
+.guild-reward-list {
+    padding: 0;
+    list-style: none;
+}
+
+.guild-reward-list li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.guild-reward-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: end;
+}
+
+.guild-reward-form label {
+    display: grid;
+    gap: 6px;
+}
+
+.guild-management input,
+.guild-management select {
+    width: 100%;
+    min-width: 90px;
+    padding: 8px;
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+.guild-player-pages,
+.guild-player-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.guild-settings input[type="text"],
+.guild-settings select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel2);
+    color: var(--text);
+}
+
+.guild-settings button {
+    justify-self: start;
+}
+
+.admin-compendium-dialog {
+    width: min(1120px, calc(100% - 24px));
+    height: min(900px, calc(100vh - 24px));
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: var(--shadow);
+}
+
+.admin-compendium-dialog::backdrop { background: #000b; }
+.admin-compendium-heading { display: flex; align-items: start; justify-content: space-between; gap: 20px; }
+.admin-companion-images img {
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #0003;
+}
+.admin-compendium-form { height: calc(100% - 58px); min-height: 0; overflow-y: auto; padding-right: 6px; }
+.admin-compendium-table .admin-companion-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--gold2);
+    font: inherit;
+    font-weight: bold;
+    text-align: left;
+    cursor: pointer;
+}
+.admin-companion-name > span { display: grid; gap: 3px; }
+.admin-companion-name small { color: var(--muted); font-weight: normal; }
+.admin-compendium-table th:last-child, .admin-compendium-table td:last-child { text-align: right; }
+.admin-compendium-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.admin-compendium-form label { display: grid; align-content: start; gap: 5px; color: var(--muted); }
+.admin-compendium-form .wide { grid-column: 1 / -1; }
+.admin-compendium-form input, .admin-compendium-form select, .admin-compendium-form textarea {
+    width: 100%;
+    padding: 9px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel2);
+    color: var(--text);
+    font: inherit;
+}
+.admin-compendium-form textarea { resize: vertical; }
+.admin-compendium-form fieldset { margin: 16px 0; border: 1px solid var(--line); border-radius: 10px; }
+.admin-compendium-form legend { color: var(--gold2); }
+.admin-companion-stats, .admin-companion-images { display: grid; grid-template-columns: repeat(5, minmax(75px, 1fr)); gap: 10px; }
+.admin-companion-images { grid-template-columns: repeat(3, minmax(120px, 1fr)); }
+.admin-companion-images img { width: 100%; height: 150px; }
+.admin-companion-image-target {
+    padding: 8px;
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+    cursor: copy;
+    transition: border-color .15s ease, background .15s ease;
+}
+.admin-companion-image-target:focus,
+.admin-companion-image-target.has-paste {
+    border-color: var(--gold);
+    outline: none;
+    background: #d7b5740d;
+}
+.admin-companion-image-hint {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+}
+.admin-companion-image-removals { display: grid; gap: 7px; margin-top: 12px; }
+.admin-companion-image-removals label { display: flex; align-items: center; gap: 7px; }
+.admin-companion-image-removals input { width: auto; }
+.admin-companion-elements > div { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.admin-companion-elements label { display: flex; align-items: center; gap: 6px; }
+.admin-companion-elements input { width: auto; }
+
+@media (max-width: 760px) {
+    .admin-compendium-form-grid, .admin-companion-images { grid-template-columns: 1fr; }
+    .admin-companion-stats { grid-template-columns: repeat(2, minmax(75px, 1fr)); }
+}

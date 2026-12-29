@@ -92,6 +92,16 @@ describe("page routes", () => {
         expect((await get("/items")).headers.get("strict-transport-security")).toBeNull();
     });
 
+    test("the version check answers for the page that asks", async () => {
+        const html = await (await get("/items")).text();
+        const [, version, page] = html.match(/data-website-version="([a-f0-9]{64})" data-website-page="([^"]+)"/)!;
+        expect(page).toBe("public/items.html");
+        const check = async (query: string) => (await (await get(`/api/site-version${query}`)).json() as { version: string }).version;
+        expect(await check(`?page=${encodeURIComponent(page)}`)).toBe(version);
+        expect(await check("")).not.toBe(version);
+        expect(await check("?page=a&page=b")).toBe(await check(""));
+    });
+
     test("every page has a head tag for the shared scripts", () => {
         for (const directory of ["public", "private"]) {
             for (const name of readdirSync(directory).filter(file => file.endsWith(".html"))) {

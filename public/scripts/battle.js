@@ -912,6 +912,7 @@
     }
   });
   refresh.addEventListener('click', load);
+  (window.siteReloadGuards ??= []).push(() => busy || Boolean(match));
   if (window.setInterval) {
     window.setInterval(() => {
       const idle = !queued && challenges.length === 0 && match?.mode !== 'pvp';

@@ -9,6 +9,8 @@ vi.mock("../src/game/companions/companionStorage.js", () => ({ getCompanionCircu
 vi.mock("../src/game/companions/companionInstances.js", () => ({ getProfileCompanionInstances: vi.fn(), renameCompanionInstance: vi.fn() }));
 vi.mock("../src/resources/companionImages.js", () => ({
     companionThumbnailSizes: [104, 288, 720],
+    companionImageVersion: (key: string, gender?: string, pregnant?: boolean) => key.startsWith("sootsqueak")
+        ? `${pregnant ? "pregnant" : gender ?? "default"}-version` : undefined,
     companionThumbnailData: (key: string, _gender?: string, _pregnant?: boolean, size?: number) => key === "sootsqueak"
         ? { data: Buffer.from(size === 104 ? "thumbnail" : `thumbnail ${size}`), extension: "webp" } : undefined,
     companionPortraitUrl: (key: string, gender?: string, pregnant?: boolean) => key.startsWith("sootsqueak")
@@ -115,6 +117,19 @@ describe("companion image API", () => {
             .toBe("pregnant variant image");
         expect((await fetch(`${url}/image/sootsqueak?gender=M&appearance=pregnant`)).status).toBe(400);
         expect((await fetch(`${url}/image/sootsqueak?appearance=pregnant`)).status).toBe(400);
+    });
+
+    test("browsers keep a picture only when the address carries its current version", async () => {
+        const kept = "private, max-age=2592000, immutable";
+        const cacheControl = async (path: string) => (await fetch(`${url}/${path}`)).headers.get("cache-control");
+        for (const path of ["thumbnail/sootsqueak", "image/sootsqueak", "image/sootsqueak~silver"]) {
+            expect(await cacheControl(`${path}?v=default-version`), path).toBe(kept);
+            expect(await cacheControl(`${path}?gender=M&v=M-version`), path).toBe(kept);
+            expect(await cacheControl(`${path}?gender=M&v=default-version`), path).toBe("no-cache");
+            expect(await cacheControl(`${path}?v=old`), path).toBe("no-cache");
+            expect(await cacheControl(path), path).toBe("no-cache");
+        }
+        expect(await cacheControl("thumbnail/missing?v=default-version")).toBeNull();
     });
 
     test("serves only the supported thumbnail sizes", async () => {

@@ -18,6 +18,9 @@ export interface StoredCompanionImage {
     extension: string;
 }
 const storedImages = new Map<string, StoredCompanionImage>();
+const artworkRenderVersion = 1;
+const storedImageVersions = new WeakMap<Buffer, string>();
+const fileImageVersions = new Map<string, { signature: string; version: string }>();
 export const companionThumbnailSizes = [104, 288, 720] as const;
 export type ThumbnailSize = typeof companionThumbnailSizes[number];
 const thumbnailCache = new Map<string, { key: string; signature: string; data: Promise<StoredCompanionImage> }>();
@@ -162,21 +165,56 @@ export function companionImage(key: string, gender?: CompanionGender, pregnant =
     return undefined;
 }
 
-export function companionImageUrl(key: string, gender?: CompanionGender, pregnant = false): string | undefined {
-    const query = pregnant ? "?gender=F&appearance=pregnant" : gender === "M" ? "?gender=M" : "";
-    return companionImage(key, gender, pregnant) ? `/api/companions/image/${encodeURIComponent(key)}${query}` : undefined;
+function artworkVersion(source: Buffer): string {
+    return createHash("sha256").update(`${artworkRenderVersion}\0`).update(source).digest("hex").slice(0, 16);
 }
 
-export function companionThumbnailUrl(key: string, gender?: CompanionGender, pregnant = false, size: ThumbnailSize = 104): string | undefined {
-    if (companionIdentity(key)?.variant || !companionImage(key, gender, pregnant)) return undefined;
+export function companionImageVersion(key: string, gender?: CompanionGender, pregnant = false): string | undefined {
+    const image = companionImage(key, gender, pregnant);
+    if (!image) return undefined;
+    if (image.data) {
+        let version = storedImageVersions.get(image.data);
+        if (!version) {
+            version = artworkVersion(image.data);
+            storedImageVersions.set(image.data, version);
+        }
+        return version;
+    }
+    const stat = statSync(image.path);
+    const signature = `${stat.size}:${stat.mtimeMs}`;
+    let cached = fileImageVersions.get(image.path);
+    if (cached?.signature !== signature) {
+        cached = { signature, version: artworkVersion(readFileSync(image.path)) };
+        fileImageVersions.set(image.path, cached);
+    }
+    return cached.version;
+}
+
+function appearanceQuery(gender: CompanionGender | undefined, pregnant: boolean): URLSearchParams {
     const query = new URLSearchParams();
     if (pregnant) {
         query.set("gender", "F");
         query.set("appearance", "pregnant");
     } else if (gender === "M") query.set("gender", "M");
+    return query;
+}
+
+export function companionImageUrl(key: string, gender?: CompanionGender, pregnant = false): string | undefined {
+    const version = companionImageVersion(key, gender, pregnant);
+    if (!version) return undefined;
+    const query = appearanceQuery(gender, pregnant);
+    query.set("v", version);
+    return `/api/companions/image/${encodeURIComponent(key)}?${query.toString()}`;
+}
+
+export function companionThumbnailUrl(key: string, gender?: CompanionGender, pregnant = false, size: ThumbnailSize = 104): string | undefined {
+    if (companionIdentity(key)?.variant) return undefined;
+    const version = companionImageVersion(key, gender, pregnant);
+    if (!version) return undefined;
+    const query = appearanceQuery(gender, pregnant);
     if (size !== 104) query.set("size", String(size));
-    const suffix = query.toString();
-    return `/api/companions/thumbnail/${encodeURIComponent(key)}${suffix ? `?${suffix}` : ""}`;
+    query.set("v", version);
+    return `/api/companions/thumbnail/${encodeURIComponent(key)}?${query.toString()}`;
 }
 
 export function companionPortraitUrl(key: string, gender?: CompanionGender, pregnant = false): string | undefined {

@@ -20,6 +20,7 @@ vi.mock("../src/game/economy/tradeStorage.js", () => {
 
 import router from "../src/api/routes/trades.js";
 import { addTradeAsset, confirmTrade, getTrade } from "../src/game/economy/tradeStorage.js";
+import { versionedPicture } from "./pictureUrl.js";
 
 const id = "52e5e2e8-47d1-445a-8c34-d6422595e675";
 let server: Server;
@@ -55,8 +56,8 @@ describe("trade API", () => {
         const inventory = (await (await fetch(`${base}/inventory`, { headers })).json()).assets;
         const offers = (await (await fetch(`${base}/${id}`, { headers })).json()).trade.assets;
         for (const assets of [inventory, offers]) {
-            expect(assets[0]).toMatchObject({ imageUrl: "/api/companions/image/sootsqueak?gender=M",
-                thumbnailUrl: "/api/companions/thumbnail/sootsqueak?gender=M" });
+            expect(assets[0]).toMatchObject({ imageUrl: expect.stringMatching(versionedPicture("/api/companions/image/sootsqueak?gender=M")),
+                thumbnailUrl: expect.stringMatching(versionedPicture("/api/companions/thumbnail/sootsqueak?gender=M")) });
             expect(assets[1].imageUrl).toContain("~gold");
             expect(assets[1]).not.toHaveProperty("thumbnailUrl");
             expect(assets[2]).not.toHaveProperty("thumbnailUrl");

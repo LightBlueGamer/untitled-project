@@ -581,6 +581,7 @@
     if (!busy) poll();
   });
   window.setInterval(updateTimer, 500);
+  (window.siteReloadGuards ??= []).push(() => current?.status === 'playing');
 
   $('#lobbyCreate').addEventListener('click', create);
   setMode('multi');

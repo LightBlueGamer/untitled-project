@@ -22,6 +22,7 @@ import { companionPotentialStats, getCompanion } from "../src/resources/companio
 import teamRouter from "../src/api/routes/teams.js";
 import { createCompanionInstance, initializeCompanionInstances } from "../src/game/companions/companionInstances.js";
 import { initializeAssetHighlights } from "../src/game/players/assetHighlights.js";
+import { versionedPicture } from "./pictureUrl.js";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const integration = databaseUrl ? describe : describe.skip;
@@ -92,9 +93,9 @@ integration("companion teams with PostgreSQL", () => {
         ] });
         for (const member of team.members.slice(0, 2)) {
             expect(member.imageUrl).toContain("/api/companions/image/mossprout");
-            expect(member.thumbnailUrl).toBe(member.gender === "M"
+            expect(member.thumbnailUrl).toMatch(versionedPicture(member.gender === "M"
                 ? "/api/companions/thumbnail/mossprout?gender=M&size=288"
-                : "/api/companions/thumbnail/mossprout?size=288");
+                : "/api/companions/thumbnail/mossprout?size=288"));
         }
         expect(team.members[2].imageUrl).toContain("mossprout~gold");
         expect(team.members[2]).not.toHaveProperty("thumbnailUrl");

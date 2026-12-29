@@ -37,6 +37,9 @@
   let skinOpen = false;
   let skinSelection = null;
 
+  (window.siteReloadGuards ??= []).push(() => busy
+    || (Boolean(game?.active) && !$('#game-painiataro').classList.contains('hidden')));
+
   function setMessage(text, kind = '') {
     resultElement.textContent = text;
     resultElement.className = `plinko-result ${kind}`;

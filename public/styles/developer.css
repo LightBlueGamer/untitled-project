@@ -1,0 +1,232 @@
+.developer-settings,
+.developer-logs {
+    padding: 20px;
+    margin-bottom: 16px;
+}
+
+.developer-settings h2,
+.developer-logs h2 {
+    color: var(--gold2);
+    margin: 0 0 12px;
+}
+
+.developer-setting-list {
+    display: grid;
+    gap: 8px;
+}
+
+.developer-house-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.developer-house-players {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.developer-house-details {
+    margin-top: 16px;
+}
+
+.house-live-odds,
+.house-live-hands {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.house-live-card-odds,
+.house-live-hand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.house-live-odds .bj-card,
+.house-live-hands .bj-card,
+.house-live-card-odds .bj-card {
+    width: 58px;
+    height: 82px;
+}
+
+.house-live-odds .bj-card .corner,
+.house-live-hands .bj-card .corner,
+.house-live-card-odds .bj-card .corner {
+    font-size: 13px;
+}
+
+.house-live-odds .bj-card .pip,
+.house-live-hands .bj-card .pip,
+.house-live-card-odds .bj-card .pip {
+    font-size: 28px;
+}
+
+.house-live-notes {
+    margin: 4px 0 8px;
+    padding-left: 20px;
+}
+
+.house-live-plan {
+    border-collapse: collapse;
+    margin: 8px 0;
+    font-size: 0.9em;
+}
+
+.house-live-plan tr.best td {
+    font-weight: 700;
+}
+
+.house-live-moves {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.house-live-anticipations {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.house-live-move-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.house-live-move-list span {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 0.9em;
+}
+
+.house-live-move-list span.unavailable {
+    opacity: 0.45;
+}
+
+.house-live-move-list span.top {
+    background: rgba(255, 215, 0, 0.25);
+    font-weight: 700;
+}
+
+.house-live-range {
+    columns: 2;
+    margin: 8px 0;
+}
+
+.developer-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel2);
+}
+
+.developer-setting button[aria-pressed="true"] {
+    color: var(--green);
+    border-color: var(--green);
+}
+
+.house-live-latest {
+    margin: 16px 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    max-height: 70vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+.house-live-latest h3 {
+    margin-top: 0;
+}
+
+.house-live-latest > strong {
+    color: var(--gold2);
+}
+
+.house-live-latest:empty {
+    display: none;
+}
+
+.house-live-runouts {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0;
+}
+
+.house-live-examples {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.house-live-example {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.house-live-example .bj-cards {
+    display: flex;
+    gap: 4px;
+    margin: 0;
+}
+
+.house-live-example .bj-card {
+    width: 36px;
+    height: 50px;
+}
+
+.house-live-example .bj-card .corner {
+    font-size: 11px;
+}
+
+.house-live-example .bj-card .pip {
+    font-size: 18px;
+}
+
+.developer-log-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 65vh;
+    overflow-y: auto;
+}
+
+.developer-log-list li {
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+.developer-log-list strong {
+    color: var(--gold2);
+}
+
+.developer-log-context {
+    color: var(--muted);
+    margin: 4px 0;
+    font: 14px Arial, sans-serif;
+}
+
+[data-theme="light"] .developer-setting {
+    color: var(--text);
+    border-color: var(--line);
+    background: var(--panel2);
+}

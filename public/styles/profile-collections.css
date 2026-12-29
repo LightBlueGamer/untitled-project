@@ -1,0 +1,529 @@
+.profile-companion-sort .sort-arrow {
+    min-width: 12px;
+    font-size: 12px;
+}
+
+.profile-collection-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.profile-collection-card {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    padding: 13px 15px;
+    border: 1px solid color-mix(in srgb, var(--rarity-color) 36%, var(--line));
+    border-left: 3px solid var(--rarity-color);
+    border-radius: 12px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--rarity-color) 9%, var(--panel2)), #17131f);
+}
+
+.profile-companion-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+
+.profile-companion-list .profile-collection-card {
+    gap: 5px;
+    padding: 10px 12px;
+}
+
+.profile-companion-list .profile-companion-summary.has-image {
+    position: relative;
+    padding-right: 70px;
+}
+
+.profile-companion-summary.has-image .companion-card-image {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    width: 48px;
+    height: calc(100% - 20px);
+}
+
+.profile-companion-summary.has-image > :not(.companion-card-image) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.profile-companion-open {
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+.profile-companion-open:hover {
+    color: var(--gold2);
+}
+
+.profile-companion-actions,
+.profile-companion-card-heading,
+.profile-companion-detail-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.profile-companion-card-heading .profile-collection-name {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.profile-companion-rename form {
+    display: grid;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.profile-companion-rename input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.profile-companion-detail-heading {
+    margin-bottom: 12px;
+}
+
+.profile-companion-list .profile-collection-card.companion-equipped {
+    background: linear-gradient(135deg, color-mix(in srgb, #f6c65c 25%, var(--panel)), var(--panel2));
+    outline: 3px solid #f6c65c;
+    outline-offset: -2px;
+    box-shadow: 0 0 18px #f6c65c40;
+}
+
+.profile-companion-list .profile-collection-card.companion-on-team {
+    background: linear-gradient(135deg, color-mix(in srgb, #74c9ff 25%, var(--panel)), var(--panel2));
+    border-color: #74c9ff;
+    border-left-width: 6px;
+}
+
+.profile-companion-list .profile-collection-card.companion-equipped.companion-on-team {
+    background: linear-gradient(135deg, color-mix(in srgb, #f6c65c 25%, var(--panel)), color-mix(in srgb, #74c9ff 25%, var(--panel2)));
+}
+
+.profile-companion-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.profile-companion-badges span {
+    padding: 4px 8px;
+    border-radius: 6px;
+    font: bold 12px Arial, sans-serif;
+}
+
+.companion-equipped-badge {
+    color: #271b08;
+    background: #f6c65c;
+}
+
+.companion-team-badge {
+    color: #102538;
+    background: #74c9ff;
+}
+
+.companion-new-badge,
+.companion-base-badge {
+    display: inline-block;
+    justify-self: start;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font: bold 12px Arial, sans-serif;
+}
+
+.companion-new-badge {
+    color: #102d21;
+    background: #85e7af;
+}
+
+.companion-base-badge {
+    color: var(--text);
+    background: var(--panel2);
+}
+
+.companion-tab-notification {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: #85e7af;
+    vertical-align: middle;
+}
+
+.profile-companion-list .profile-collection-card.companion-new {
+    outline: 2px solid #85e7af;
+    outline-offset: -2px;
+}
+
+.profile-companion-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.profile-collection-name {
+    overflow-wrap: anywhere;
+    color: var(--rarity-color);
+    font-size: 17px;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+a.profile-collection-name:hover {
+    color: var(--gold2);
+}
+
+.profile-collection-kind,
+.profile-collection-count {
+    color: var(--muted);
+    font: 12px Arial, sans-serif;
+}
+
+.profile-collection-effect {
+    margin: 0;
+    color: var(--text);
+    font: 13px/1.45 Arial, sans-serif;
+}
+
+.profile-collection-effect strong {
+    color: var(--gold2);
+}
+
+.profile-sell-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.profile-equipment-button,
+.profile-team-button {
+    justify-self: start;
+}
+
+.profile-bulk-sale {
+    position: sticky;
+    bottom: 10px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--gold);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+}
+
+.profile-team-add {
+    display: grid;
+    gap: 8px;
+    max-width: 420px;
+    margin-top: 20px;
+}
+
+.profile-team-add select {
+    min-width: 0;
+    min-height: 42px;
+    padding: 10px 13px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text);
+    background: var(--panel2);
+    font: 14px system-ui, sans-serif;
+}
+
+.profile-team-add p {
+    margin: 0;
+}
+
+.profile-team-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.profile-team-summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--gold) 6%, var(--panel));
+}
+
+.profile-team-summary span {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.profile-team-summary strong {
+    color: var(--gold2);
+    font: 700 18px Georgia, serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.profile-team-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.profile-team-slot {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    min-height: 135px;
+    padding: 14px;
+    border: 1px dashed var(--line);
+    border-radius: 12px;
+    color: var(--muted);
+    background: var(--panel);
+}
+
+.profile-team-slot-filled {
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--rarity-color) 45%, var(--line));
+}
+
+.profile-team-slot-number {
+    color: var(--gold);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.profile-team-slot > strong {
+    color: var(--text);
+}
+
+.profile-team-slot .profile-collection-card {
+    display: contents;
+}
+
+.profile-sale-card {
+    position: relative;
+}
+
+.profile-sale-card.is-selected {
+    box-shadow: 0 0 0 3px var(--gold2), inset 0 0 0 1px var(--gold2);
+}
+
+.profile-sale-select-button {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.profile-sale-select-button:focus-visible {
+    outline: 3px dashed var(--gold2);
+    outline-offset: -5px;
+}
+
+.profile-sale-card > :not(.profile-sale-select-button) {
+    position: relative;
+    pointer-events: none;
+}
+
+.profile-sale-card > .profile-collection-name,
+.profile-sale-card > .profile-use-button,
+.profile-sale-card > .profile-equipment-button,
+.profile-sale-card .profile-sell-form label,
+.profile-sale-card .profile-sell-form button {
+    pointer-events: auto;
+}
+
+.profile-equipment-confirm {
+    margin: 10px 0;
+    padding: 12px 15px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel2);
+}
+
+.profile-equipment-confirm p {
+    margin: 0 0 10px;
+}
+
+.profile-equipment-confirm button {
+    margin: 0 8px 8px 0;
+}
+
+.profile-sell-form input {
+    width: 5.5em;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel2);
+    color: var(--text);
+}
+
+.profile-collection-count {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+.profile-inventory-summary p {
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #100d1888;
+    color: var(--muted);
+    font: 13px Arial, sans-serif;
+    line-height: 1.5;
+}
+
+.profile-item-filters {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(150px, .45fr));
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel2);
+}
+
+.profile-item-filters label {
+    display: grid;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.profile-sell-form input {
+    min-height: 42px;
+    padding: 10px 13px;
+    border: 1px solid #4c5c6e;
+    border-radius: 10px;
+    color: var(--text);
+    background: #0b111a;
+    font: 14px system-ui, sans-serif;
+}
+
+.profile-inventory-summary p {
+    background: linear-gradient(145deg, #111925, #0b121c);
+    border-color: #364555;
+}
+
+.profile-collection-card {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--rarity-color) 9%, var(--panel2)), #0b121c);
+    box-shadow: inset 0 1px #ffffff0a;
+}
+
+@media (max-width: 900px) {
+
+    .profile-team-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .profile-item-filters {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 420px) {
+
+    .profile-team-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+[data-theme="light"] .profile-sell-form input {
+    color: var(--text);
+    background: #fbfcfe;
+    border-color: var(--line);
+}
+
+[data-theme="light"] .profile-inventory-summary p {
+    color: var(--text);
+    border-color: var(--line);
+    background: var(--panel2);
+}
+
+[data-theme="light"] .profile-inventory-summary p {
+    background: #e6eff8;
+}
+
+[data-theme="light"] .profile-collection-card {
+    background: linear-gradient(145deg, #fffdfa, #e5eef7);
+}
+:root[data-palette="legacy"][data-theme="dark"] .profile-inventory-summary p {
+    border-color: #806b8059;
+    background: linear-gradient(145deg, #302438, #1c1626);
+}
+:root[data-palette="legacy"][data-theme="dark"] .profile-collection-card:not(.companion-equipped):not(.companion-on-team) {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--rarity-color) 9%, var(--panel2)), #17131f);
+}
+:root[data-palette="legacy"][data-theme="dark"] .profile-sell-form input {
+    border-color: #79688080;
+    background: #120f1c;
+}
+:root[data-palette="legacy"][data-theme="light"] .profile-inventory-summary p { background: var(--panel2); }
+:root[data-palette="legacy"][data-theme="light"] .profile-collection-card:not(.companion-equipped):not(.companion-on-team) {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--rarity-color) 9%, var(--panel2)), #fffaf8);
+}
+:root[data-palette="legacy"][data-theme="light"] .profile-sell-form input { background: #fffdfb; }
+
+.companion-compare { margin-bottom: 18px; padding: 12px; border: 1px solid var(--gold); border-radius: 14px; background: var(--panel2); }
+.companion-compare-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.companion-compare-heading h4 { margin: 0; }
+.companion-compare-scroll { overflow-x: auto; }
+.companion-compare table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.companion-compare th, .companion-compare td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.companion-compare thead th { color: var(--gold2); }
+.companion-compare-best { color: var(--green); font-weight: bold; background: #8fd08f1f; }
+.companion-compare-tie { color: var(--muted); }
+.companion-compare-bar { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.companion-compare-bar span { display: block; height: 100%; background: var(--gold); }
+.companion-compare-best .companion-compare-bar span { background: var(--green); }
+.companion-compare-remove { margin-left: 6px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 1rem; }
+.profile-companion-list:has(> .profile-collection-card > .companion-card-tools) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+.profile-companion-list > .profile-collection-card:has(> .companion-card-tools) { display: grid; grid-template-columns: 64px 1fr; column-gap: 10px; row-gap: 4px; align-content: start; }
+.profile-companion-list > .profile-collection-card:has(> .companion-card-tools) > * { grid-column: 1 / -1; min-width: 0; margin-top: 0; margin-bottom: 0; }
+.profile-companion-list > .profile-collection-card:has(> .companion-card-tools) > .companion-card-image { grid-column: 1; grid-row: 1 / span 3; width: 64px; height: 72px; align-self: center; }
+.profile-companion-list > .profile-collection-card:has(> .companion-card-tools):has(> .companion-card-image) > :is(.profile-companion-card-heading, .profile-collection-kind, .profile-collection-effect) { grid-column: 2; }
+.profile-companion-list .profile-collection-effect { margin: 0; font-size: 13px; }
+.profile-companion-list details summary { font-size: 13px; }
+.companion-card-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+.companion-card-tools .btn { width: auto; padding: 4px 12px; font-size: 13px; }
+.profile-companion-list .profile-companion-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.profile-companion-list .profile-companion-actions .btn { width: auto; padding: 4px 10px; font-size: 13px; }
+.profile-companion-list [data-companion-open-base] { padding: 4px 10px; font-size: 13px; }
+.companion-compare-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; cursor: pointer; }
+
+.companion-pregnant-badge { padding: 2px 8px; border-radius: 999px; background: #e8b85c33; color: var(--gold2); font-size: 12px; }

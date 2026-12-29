@@ -1,0 +1,255 @@
+.item-wiki section {
+    margin-top: 24px;
+}
+
+.price-history {
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel2);
+}
+
+.price-history h3 {
+    margin-top: 0;
+}
+
+.price-history-ranges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.price-history-ranges button {
+    padding: 7px 12px;
+}
+
+.price-history-ranges button[aria-pressed="true"] {
+    color: var(--text);
+    border-color: var(--gold);
+    box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+.price-history-summary {
+    color: var(--text);
+}
+
+.price-history-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    color: var(--muted);
+    font-size: 0.85em;
+}
+
+.price-history-legend button {
+    padding: 3px 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.price-history-legend button[aria-pressed="false"],
+.price-history-legend button:disabled {
+    opacity: 0.5;
+    text-decoration: line-through;
+}
+
+.price-history-legend button:disabled {
+    cursor: not-allowed;
+}
+
+.price-history-legend button:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 3px;
+}
+
+.price-history-swatch {
+    display: inline-block;
+    width: 18px;
+    vertical-align: middle;
+    border-top: 3px solid var(--gold);
+}
+
+.price-history-swatch.circulation {
+    border-color: var(--green);
+}
+
+.price-history-swatch.probability {
+    border-color: #7abfff;
+}
+
+#priceHistoryStatus:empty {
+    display: none;
+}
+
+.price-history-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    shape-rendering: geometricPrecision;
+}
+
+.price-history-chart .price-grid {
+    stroke: var(--line);
+    stroke-width: 1;
+}
+
+.price-history-chart .price-label {
+    fill: var(--muted);
+    font-size: 12px;
+    text-anchor: end;
+}
+
+.price-history-chart .price-line {
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+    filter: drop-shadow(0 0 0.8px var(--gold));
+}
+
+.price-history-chart .circulation-line {
+    fill: none;
+    stroke: var(--green);
+    stroke-width: 5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    filter: drop-shadow(0 0 0.8px var(--green));
+}
+
+.price-history-chart .circulation-label {
+    fill: var(--green);
+    font-size: 12px;
+}
+
+.price-history-chart .probability-line {
+    fill: none;
+    stroke: #7abfff;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.price-history-chart .probability-label {
+    fill: #7abfff;
+    font-size: 12px;
+    text-anchor: end;
+}
+
+.price-history-chart .price-marker {
+    fill: var(--gold2);
+    stroke: var(--panel2);
+    stroke-width: 2;
+}
+
+.price-history-chart .circulation-marker {
+    fill: var(--green);
+    stroke: var(--panel2);
+    stroke-width: 2;
+}
+
+.price-history-chart .probability-marker {
+    fill: #7abfff;
+    stroke: var(--panel2);
+    stroke-width: 2;
+}
+
+.price-history-chart .price-marker,
+.price-history-chart .circulation-marker,
+.price-history-chart .probability-marker {
+    pointer-events: none;
+}
+
+.price-history-chart[data-show-price="false"] .price-line,
+.price-history-chart[data-show-price="false"] .price-label,
+.price-history-chart[data-show-price="false"] .price-marker,
+.price-history-chart[data-show-circulation="false"] .circulation-line,
+.price-history-chart[data-show-circulation="false"] .circulation-label,
+.price-history-chart[data-show-circulation="false"] .circulation-marker,
+.price-history-chart[data-show-probability="false"] .probability-line,
+.price-history-chart[data-show-probability="false"] .probability-label,
+.price-history-chart[data-show-probability="false"] .probability-marker {
+    display: none;
+}
+
+.price-history-chart:not([data-show-price])[data-visible="price"] .circulation-line,
+.price-history-chart:not([data-show-price])[data-visible="price"] .circulation-label,
+.price-history-chart:not([data-show-price])[data-visible="price"] .circulation-marker,
+.price-history-chart:not([data-show-price])[data-visible="circulation"] .price-line,
+.price-history-chart:not([data-show-price])[data-visible="circulation"] .price-label,
+.price-history-chart:not([data-show-price])[data-visible="circulation"] .price-marker,
+.price-history-chart:not([data-show-price])[data-visible="none"] .price-line,
+.price-history-chart:not([data-show-price])[data-visible="none"] .price-label,
+.price-history-chart:not([data-show-price])[data-visible="none"] .price-marker,
+.price-history-chart:not([data-show-price])[data-visible="none"] .circulation-line,
+.price-history-chart:not([data-show-price])[data-visible="none"] .circulation-label,
+.price-history-chart:not([data-show-price])[data-visible="none"] .circulation-marker {
+    display: none;
+}
+
+.price-history-chart[data-highlight="price"] .circulation-line,
+.price-history-chart[data-highlight="price"] .circulation-label,
+.price-history-chart[data-highlight="circulation"] .price-line,
+.price-history-chart[data-highlight="circulation"] .price-label {
+    filter: grayscale(1);
+    opacity: 0.3;
+}
+
+.price-history-tooltip-slot {
+    min-height: 2.5rem;
+    margin-top: 8px;
+}
+
+.price-history-tooltip {
+    width: fit-content;
+    max-width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--gold);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+.price-history-axis {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 0.85em;
+}
+
+.item-wiki ul {
+    color: var(--muted);
+    line-height: 1.7;
+}
+
+.item-wiki .item-recipe-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 185px), 1fr));
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    line-height: 1.3;
+}
+
+.item-recipe-quantity {
+    flex-shrink: 0;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel2);
+    color: var(--text);
+    font: 12px Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+}

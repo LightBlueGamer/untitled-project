@@ -53,8 +53,12 @@ function createPage(fetch: ReturnType<typeof vi.fn>, user: { id: string } | null
         fetch: (...args: [string, object?]) => args[0] === "/api/items/pins" ? pinFetch(...args)
             : args[0] === "/api/items/sale-protections" ? protectionFetch(...args) : fetch(...args), console,
     });
-    const script = readFileSync("public/scripts/main.js", "utf8");
-    runInContext(initialize ? script : script.replace("void initializePage();", "void initializeAuth().then(() => loadPlayers());"), context);
+    const scripts = [...readFileSync(`public/${page}.html`, "utf8").matchAll(/src="\/scripts\/((?:players|leaderboard|profile(?:-(?!card-art)[a-z]+)?)\.js)"/g)]
+        .map(match => match[1]);
+    for (const name of scripts) {
+        const script = readFileSync(`public/scripts/${name}`, "utf8");
+        runInContext(initialize ? script : script.replace("void initializePage();", "void initializeAuth().then(() => loadPlayers());"), context);
+    }
     return { context, getNode };
 }
 

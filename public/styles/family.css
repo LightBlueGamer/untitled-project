@@ -1,0 +1,18 @@
+.family-tree-scroll { overflow-x: auto; padding: 8px 0 16px; }
+.family-tree { display: flex; justify-content: center; min-width: max-content; margin: 0 auto; }
+.family-graph { position: relative; flex: none; }
+.family-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.family-edges path { fill: none; stroke-width: 2; }
+.family-edges path[data-role="father"] { stroke: #6cb4ff; }
+.family-edges path[data-role="mother"] { stroke: #ff8fc7; }
+.family-node { position: absolute; width: 104px; }
+.family-person { display: grid; grid-template-rows: var(--family-name-height) 72px; justify-items: center; gap: 6px; width: 104px; color: inherit; text-decoration: none; text-align: center; }
+.family-avatar { display: grid; place-items: center; width: 72px; height: 72px; overflow: hidden; border: 3px solid var(--line);
+  border-radius: 50%; background: var(--panel2); }
+.family-avatar img { width: 100%; height: 100%; object-fit: contain; }
+.family-male .family-avatar { border-color: #6cb4ff; }
+.family-female .family-avatar { border-color: #ff8fc7; }
+.family-root .family-avatar { box-shadow: 0 0 0 3px var(--gold); }
+.family-person-name { align-self: end; font-size: 12px; font-weight: bold; line-height: 14px; overflow-wrap: anywhere; }
+a.family-person:hover .family-person-name, a.family-person:focus-visible .family-person-name { color: var(--gold2); }
+.family-egg .family-avatar { font-size: 34px; border-style: dashed; }
