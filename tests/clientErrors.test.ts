@@ -56,6 +56,14 @@ describe("client error alerts", () => {
         expect(at(100, ALERT_WINDOW_MS)).not.toBeNull();
     });
 
+    test("says when a script did not load instead of giving a line", () => {
+        const failure = { ...report, page: "/profile/12345", message: "players.js failed to load", script: "players.js", line: 0, column: 0, stack: "" };
+        expect(createClientErrorAlerts()(failure, 0)).toMatchObject({
+            title: "players.js failed to load on /profile/:id", body: "players.js failed to load\nOn /profile/12345",
+        });
+        expect(createClientErrorAlerts()({ ...failure, message: "Script error." }, 0)?.title).toBe("players.js:0 crashed on /profile/:id");
+    });
+
     test("hides ids in the title", () => {
         expect(createClientErrorAlerts()({ ...report, page: "/profile/12345" }, 0)?.title).toBe("casino.js:120 crashed on /profile/:id");
     });
