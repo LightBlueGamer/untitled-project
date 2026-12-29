@@ -35,7 +35,7 @@ test("uses pregnant artwork only when available and keeps variant render caches 
     expect(companionImage("sootsqueak~gold", "F", true)?.path).toMatch(/\/Sootsqueak_Pregnant\.png$/);
     expect(companionImage("coinling", "F", true)).toBeUndefined();
     expect(companionImageUrl("sootsqueak~silver", "F", true))
-        .toBe("/api/companions/image/sootsqueak~silver?gender=F&appearance=pregnant");
+        .toMatch(versionedPicture("/api/companions/image/sootsqueak~silver?gender=F&appearance=pregnant"));
     const normal = companionImageData("sootsqueak~silver", "F")?.attachment;
     const pregnant = companionImageData("sootsqueak~silver", "F", true)?.attachment;
     expect(pregnant).toBeInstanceOf(Buffer);
@@ -47,9 +47,10 @@ test("uses pregnant artwork only when available and keeps variant render caches 
     expect((await companionAnimationData("sootsqueak~silver", "avif", "F", true))?.attachment).toBe(pregnantAvif);
 });
 
-import { companionAnimationData, companionImage, companionImageData, companionImageUrl, companionPortraitUrl, companionThumbnailData, renderCompanionVariant, setStoredCompanionImage } from "../src/resources/companionImages.js";
+import { companionAnimationData, companionImage, companionImageData, companionImageUrl, companionImageVersion, companionPortraitUrl, companionThumbnailData, renderCompanionVariant, setStoredCompanionImage } from "../src/resources/companionImages.js";
 import { companionImageEmbeds, companionImageFiles } from "../src/bot/companionImages.js";
 import { companionBattleView, newCompanionDuel } from "../src/game/companions/companionBattle.js";
+import { versionedPicture } from "./pictureUrl.js";
 
 function gifFrames(data: Buffer) {
     let offset = 13;
@@ -158,7 +159,7 @@ describe("companion images", () => {
         expect(companionImage("sootsqueak")?.path).toMatch(/\/Sootsqueak\.png$/);
         expect(companionImage("sootsqueak~gold")?.path).toMatch(/\/Gold Sootsqueak\.webp$/);
         expect(companionImage("sootsqueak~silver")?.path).toMatch(/\/Sootsqueak\.png$/);
-        expect(companionImageUrl("sootsqueak~silver")).toBe("/api/companions/image/sootsqueak~silver");
+        expect(companionImageUrl("sootsqueak~silver")).toMatch(versionedPicture("/api/companions/image/sootsqueak~silver"));
         expect(companionImage("mossprout")).toBeUndefined();
         expect(companionImage("../Sootsqueak")).toBeUndefined();
     });
@@ -171,8 +172,8 @@ describe("companion images", () => {
         expect(companionImage("mossprout", "M")?.path).toMatch(/\/Mossprout_Male\.png$/);
         expect(companionImage("mossprout", "F")).toBeUndefined();
         expect(companionImage("coinling", "M")?.path).toMatch(/\/Coinling\.png$/);
-        expect(companionImageUrl("sootsqueak~silver", "M")).toBe("/api/companions/image/sootsqueak~silver?gender=M");
-        expect(companionImageUrl("sootsqueak", "F")).toBe("/api/companions/image/sootsqueak");
+        expect(companionImageUrl("sootsqueak~silver", "M")).toMatch(versionedPicture("/api/companions/image/sootsqueak~silver?gender=M"));
+        expect(companionImageUrl("sootsqueak", "F")).toMatch(versionedPicture("/api/companions/image/sootsqueak"));
         const male = companionImageData("sootsqueak~silver", "M")?.attachment;
         const female = companionImageData("sootsqueak~silver", "F")?.attachment;
         expect(male).toBeInstanceOf(Buffer);
@@ -313,8 +314,8 @@ describe("companion images", () => {
     test("battle views expose artwork only for revealed companions", () => {
         const battle = newCompanionDuel(["sootsqueak"], ["mossprout", "sootsqueak"]);
         const view = companionBattleView(battle);
-        expect(view.player.team[0].imageUrl).toBe("/api/companions/image/sootsqueak");
-        expect(view.player.team[0].thumbnailUrl).toBe("/api/companions/thumbnail/sootsqueak?size=288");
+        expect(view.player.team[0].imageUrl).toMatch(versionedPicture("/api/companions/image/sootsqueak"));
+        expect(view.player.team[0].thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/sootsqueak?size=288"));
         expect(view.bot.team[1]).toBeNull();
     });
 
@@ -322,12 +323,12 @@ describe("companion images", () => {
         const male = { id: "1", key: "sootsqueak", gender: "M" as const, potential: { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 } };
         const female = { ...male, id: "2", gender: "F" as const };
         const view = companionBattleView(newCompanionDuel([male], [female]));
-        expect(view.player.team[0].imageUrl).toBe("/api/companions/image/sootsqueak?gender=M");
-        expect(view.player.team[0].thumbnailUrl).toBe("/api/companions/thumbnail/sootsqueak?gender=M&size=288");
-        expect(view.bot.team[0]?.imageUrl).toBe("/api/companions/image/sootsqueak");
-        expect(view.bot.team[0]?.thumbnailUrl).toBe("/api/companions/thumbnail/sootsqueak?size=288");
+        expect(view.player.team[0].imageUrl).toMatch(versionedPicture("/api/companions/image/sootsqueak?gender=M"));
+        expect(view.player.team[0].thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/sootsqueak?gender=M&size=288"));
+        expect(view.bot.team[0]?.imageUrl).toMatch(versionedPicture("/api/companions/image/sootsqueak"));
+        expect(view.bot.team[0]?.thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/sootsqueak?size=288"));
         const variant = companionBattleView(newCompanionDuel(["sootsqueak~silver"], ["coinling"]));
-        expect(variant.player.team[0].imageUrl).toBe("/api/companions/image/sootsqueak~silver");
+        expect(variant.player.team[0].imageUrl).toMatch(versionedPicture("/api/companions/image/sootsqueak~silver"));
         expect(variant.player.team[0]).not.toHaveProperty("thumbnailUrl");
         const missing = companionBattleView(newCompanionDuel(["mossprout"], ["coinling"]));
         expect(missing.player.team[0]).not.toHaveProperty("imageUrl");
@@ -388,10 +389,10 @@ describe("companion images", () => {
 });
 
 test("portraits use a screen-sized image, and animated variants keep their own", async () => {
-    expect(companionPortraitUrl("sootsqueak")).toBe("/api/companions/thumbnail/sootsqueak?size=720");
-    expect(companionPortraitUrl("sootsqueak", "M")).toBe("/api/companions/thumbnail/sootsqueak?gender=M&size=720");
-    expect(companionPortraitUrl("sootsqueak", "F", true)).toBe("/api/companions/thumbnail/sootsqueak?gender=F&appearance=pregnant&size=720");
-    expect(companionPortraitUrl("sootsqueak~gold", "M")).toBe("/api/companions/image/sootsqueak~gold?gender=M");
+    expect(companionPortraitUrl("sootsqueak")).toMatch(versionedPicture("/api/companions/thumbnail/sootsqueak?size=720"));
+    expect(companionPortraitUrl("sootsqueak", "M")).toMatch(versionedPicture("/api/companions/thumbnail/sootsqueak?gender=M&size=720"));
+    expect(companionPortraitUrl("sootsqueak", "F", true)).toMatch(versionedPicture("/api/companions/thumbnail/sootsqueak?gender=F&appearance=pregnant&size=720"));
+    expect(companionPortraitUrl("sootsqueak~gold", "M")).toMatch(versionedPicture("/api/companions/image/sootsqueak~gold?gender=M"));
     expect(companionPortraitUrl("missing")).toBeUndefined();
     const portrait = await companionThumbnailData("sootsqueak", undefined, false, 720);
     expect(portrait?.extension).toBe("webp");
@@ -399,3 +400,25 @@ test("portraits use a screen-sized image, and animated variants keep their own",
     expect(portrait!.data.length).toBeLessThan(150_000);
     expect(portrait!.data.readUInt32LE(4)).toBe(portrait!.data.length - 8);
 }, 30_000);
+
+test("a picture's version follows its contents and only changes for the replaced picture", () => {
+    const original = companionImageVersion("sootsqueak");
+    const male = companionImageVersion("sootsqueak", "M");
+    expect(original).toMatch(/^[0-9a-f]{16}$/);
+    expect(companionImageVersion("sootsqueak~gold")).toBe(original);
+    expect(companionImageVersion("missing")).toBeUndefined();
+    try {
+        setStoredCompanionImage("sootsqueak", "default", { data: Buffer.from("first"), extension: "png" });
+        const first = companionImageVersion("sootsqueak");
+        expect(first).not.toBe(original);
+        expect(companionImageUrl("sootsqueak")).toBe(`/api/companions/image/sootsqueak?v=${first}`);
+        setStoredCompanionImage("sootsqueak", "default", { data: Buffer.from("second"), extension: "png" });
+        expect(companionImageVersion("sootsqueak")).not.toBe(first);
+        setStoredCompanionImage("sootsqueak", "default", { data: Buffer.from("first"), extension: "png" });
+        expect(companionImageVersion("sootsqueak")).toBe(first);
+        expect(companionImageVersion("sootsqueak", "M")).toBe(male);
+    } finally {
+        setStoredCompanionImage("sootsqueak", "default", null);
+    }
+    expect(companionImageVersion("sootsqueak")).toBe(original);
+});

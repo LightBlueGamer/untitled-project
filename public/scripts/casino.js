@@ -598,6 +598,8 @@ async function drop(auto = false) {
   return ok;
 }
 
+(window.siteReloadGuards ??= []).push(() => autoRunning || betInput.disabled);
+
 async function toggleAuto() {
   if (autoRunning) {
     autoRunning = false;
@@ -850,6 +852,8 @@ autoButton.addEventListener('click', toggleAuto);
 
   // Only newly dealt cards animate, so a hit doesn't replay the whole table.
   let shown = { dealer: 0, player: 0, finished: true };
+
+  (window.siteReloadGuards ??= []).push(() => !shown.finished || dealButton.disabled);
 
   function cardElement(card, index, animateFrom) {
     const element = document.createElement('div');
@@ -1210,6 +1214,7 @@ autoButton.addEventListener('click', toggleAuto);
   });
   betInput.addEventListener('input', updatePreview);
   playButton.addEventListener('click', play);
+  (window.siteReloadGuards ??= []).push(() => playButton.disabled);
   document.querySelectorAll('[data-billsbet]').forEach(button => {
     button.addEventListener('click', () => {
       const current = Number(betInput.value) || 1;

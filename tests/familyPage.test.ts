@@ -127,7 +127,7 @@ test("family graph uses compact routes and separates connections from different 
             expect(path.segments.some(segment => other.segments.some(otherSegment => intersects(segment, otherSegment)))).toBe(false);
         }
     }
-    const css = readFileSync("public/styles/main.css", "utf8");
+    const css = readFileSync("public/styles/family.css", "utf8");
     expect(css).toMatch(/\.family-edges path\[data-role="father"\]\s*\{\s*stroke:\s*#6cb4ff/);
     expect(css).toMatch(/\.family-edges path\[data-role="mother"\]\s*\{\s*stroke:\s*#ff8fc7/);
 });

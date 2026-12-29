@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
 import { get } from "node:http";
+import { createHash } from "node:crypto";
 import { websiteAssets } from "../src/web/websiteAssets.js";
 
 vi.mock("node:fs/promises", async importOriginal => {
@@ -81,21 +82,23 @@ describe("website update versions", () => {
         }
     });
 
-    test("tracks website content changes and embeds the page version", async () => {
+    async function withSite(run: (site: ReturnType<typeof websiteAssets>, root: string, base: string) => Promise<void>) {
         const root = await mkdtemp(join(tmpdir(), "website-updates-"));
         try {
             await mkdir(join(root, "public", "scripts"), { recursive: true });
+            await mkdir(join(root, "public", "styles"));
             await mkdir(join(root, "private"));
-            const page = join(root, "public", "index.html");
-            const script = join(root, "public", "scripts", "app.js");
-            await writeFile(page, '<html><head><link rel="stylesheet" href="/styles/main.css?v=old"></head><body><script src="/scripts/app.js"></script></body></html>');
-            await writeFile(script, "old");
+            await writeFile(join(root, "public", "index.html"),
+                '<html><head><link rel="stylesheet" href="/styles/main.css?v=old"></head><body><script src="/scripts/app.js"></script></body></html>');
+            await writeFile(join(root, "public", "other.html"), '<html><head></head><body><script src="/scripts/other.js"></script></body></html>');
             await writeFile(join(root, "private", "admin.html"), "<html><head></head><body>Admin</body></html>");
+            await writeFile(join(root, "public", "styles", "main.css"), "style");
+            for (const name of ["app", "other", "site-update", "error-report"]) {
+                await writeFile(join(root, "public", "scripts", `${name}.js`), name);
+            }
             const site = websiteAssets(root);
-            const initial = await site.version();
-            expect(await site.version()).toBe(initial);
             const app = express();
-            app.get("/", async (_request, response) => { await site.sendPage(response, page); });
+            app.get("/", async (_request, response) => { await site.sendPage(response, join(root, "public", "index.html")); });
             app.use(site.cacheHeaders);
             app.use(express.static(join(root, "public")));
             const server = app.listen(0);
@@ -103,47 +106,89 @@ describe("website update versions", () => {
                 await new Promise<void>(resolve => server.once("listening", resolve));
                 const address = server.address();
                 if (!address || typeof address === "string") throw new Error("Missing test address");
-                const response = await fetch(`http://127.0.0.1:${address.port}/`);
-                expect(response.headers.get("cache-control")).toBe("no-store");
-                const html = await response.text();
-                expect(html).toContain(`data-website-version="${initial}"`);
-                expect(html).toContain(`/styles/main.css?v=${initial}`);
-                expect(html).toContain(`/scripts/app.js?v=${initial}`);
-                expect(html).toContain(`/scripts/site-update.js?v=${initial}`);
-                expect(html).toContain(`<head><script src="/scripts/error-report.js?v=${initial}"></script>`);
-                expect(await (await fetch(`http://127.0.0.1:${address.port}/scripts/app.js`)).text()).toBe("old");
-                const versioned = await fetch(`http://127.0.0.1:${address.port}/scripts/app.js?v=${initial}`);
-                expect(versioned.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
-                expect(await versioned.text()).toBe("old");
-                const unversioned = await fetch(`http://127.0.0.1:${address.port}/scripts/app.js`);
-                expect(unversioned.headers.get("cache-control")).toBe("no-cache");
-                const etag = unversioned.headers.get("etag");
-                expect(etag).toBeTruthy();
-                const conditionalStatus = await new Promise<number | undefined>((resolve, reject) => {
-                    get(`http://127.0.0.1:${address.port}/scripts/app.js`, {
-                        headers: { "If-None-Match": etag! },
-                    }, result => { result.resume(); result.on("end", () => resolve(result.statusCode)); }).on("error", reject);
-                });
-                expect(conditionalStatus).toBe(304);
-                await writeFile(`${script}.new`, "new");
-                await rename(`${script}.new`, script);
-                expect(await (await fetch(`http://127.0.0.1:${address.port}/scripts/app.js`)).text()).toBe("new");
-                vi.useFakeTimers({ toFake: ["Date"] });
-                vi.setSystemTime(Date.now() + 5_001);
-                const stale = await fetch(`http://127.0.0.1:${address.port}/scripts/app.js?v=${initial}`);
-                expect(stale.headers.get("cache-control")).toBe("no-cache");
-                expect(await stale.text()).toBe("new");
+                await run(site, root, `http://127.0.0.1:${address.port}`);
             } finally {
                 await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
             }
-            vi.setSystemTime(Date.now() + 5_001);
-            const updated = await site.version();
-            expect(updated).not.toBe(initial);
-            expect(await websiteAssets(root).version()).toBe(updated);
-            await writeFile(join(root, "private", "admin.html"), "<html><head></head><body>Other</body></html>");
-            vi.setSystemTime(Date.now() + 5_001);
-            expect(await site.version()).not.toBe(updated);
         } finally { await rm(root, { recursive: true, force: true }); }
+    }
+    const digest = (contents: string) => createHash("sha256").update(contents).digest("hex");
+    const expireVersion = () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(Date.now() + 5_001);
+    };
+
+    test("gives each script and stylesheet its own version", async () => {
+        await withSite(async (site, root, base) => {
+            const response = await fetch(`${base}/`);
+            expect(response.headers.get("cache-control")).toBe("no-store");
+            const html = await response.text();
+            expect(html).toContain(`data-website-version="${await site.version("public/index.html")}" data-website-page="public/index.html"`);
+            expect(html).toContain(`href="/styles/main.css?v=${digest("style")}"`);
+            expect(html).toContain(`src="/scripts/app.js?v=${digest("app")}"`);
+            expect(html).toContain(`src="/scripts/site-update.js?v=${digest("site-update")}"`);
+            expect(html).toContain(`<head><script src="/scripts/error-report.js?v=${digest("error-report")}"></script>`);
+
+            await writeFile(join(root, "public", "scripts", "app.js"), "new");
+            expireVersion();
+            const updated = await (await fetch(`${base}/`)).text();
+            expect(updated).toContain(`/scripts/app.js?v=${digest("new")}`);
+            expect(updated).toContain(`/styles/main.css?v=${digest("style")}`);
+        });
+    });
+
+    test("only caches a file for good under the version of its current contents", async () => {
+        await withSite(async (_site, root, base) => {
+            const script = join(root, "public", "scripts", "app.js");
+            const url = `${base}/scripts/app.js`;
+            const versioned = await fetch(`${url}?v=${digest("app")}`);
+            expect(versioned.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+            expect(await versioned.text()).toBe("app");
+            expect((await fetch(`${url}?v=${digest("other")}`)).headers.get("cache-control")).toBe("no-cache");
+            const unversioned = await fetch(url);
+            expect(unversioned.headers.get("cache-control")).toBe("no-cache");
+            const etag = unversioned.headers.get("etag");
+            expect(etag).toBeTruthy();
+            const conditionalStatus = await new Promise<number | undefined>((resolve, reject) => {
+                get(url, { headers: { "If-None-Match": etag! } }, result => {
+                    result.resume();
+                    result.on("end", () => resolve(result.statusCode));
+                }).on("error", reject);
+            });
+            expect(conditionalStatus).toBe(304);
+
+            await writeFile(`${script}.new`, "new");
+            await rename(`${script}.new`, script);
+            const justChanged = await fetch(`${url}?v=${digest("app")}`);
+            expect(justChanged.headers.get("cache-control")).toBe("no-cache");
+            expect(await justChanged.text()).toBe("new");
+            expireVersion();
+            expect((await fetch(`${url}?v=${digest("app")}`)).headers.get("cache-control")).toBe("no-cache");
+            expect((await fetch(`${url}?v=${digest("new")}`)).headers.get("cache-control")).toContain("immutable");
+        });
+    });
+
+    test("changes a page's version only when that page or its files change", async () => {
+        await withSite(async (site, root) => {
+            const pages = ["public/index.html", "public/other.html", "private/admin.html"];
+            const versions = () => Promise.all(pages.map(page => site.version(page)));
+            const changedBy = async (path: string, contents: string) => {
+                const before = await versions();
+                const total = await site.version();
+                await writeFile(join(root, path), contents);
+                expireVersion();
+                const after = await versions();
+                expect(await site.version()).not.toBe(total);
+                return pages.filter((_page, index) => before[index] !== after[index]);
+            };
+            expect(await changedBy("public/scripts/app.js", "new")).toEqual(["public/index.html"]);
+            expect(await changedBy("public/styles/main.css", "new")).toEqual(["public/index.html"]);
+            expect(await changedBy("private/admin.html", "<html><head></head><body>Other</body></html>")).toEqual(["private/admin.html"]);
+            expect(await changedBy("public/scripts/unused.js", "new")).toEqual([]);
+            expect(await changedBy("public/scripts/site-update.js", "new")).toEqual(pages);
+            expect(await site.version("public/missing.html")).toBe(await site.version());
+            expect(await site.version("../outside.html")).toBe(await site.version());
+        });
     });
 });
 
@@ -231,5 +276,39 @@ describe("open website tabs", () => {
         await interval();
         listeners.pageshow({ persisted: true });
         expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    test("asks about its own page and waits until a game has been over for a full check", async () => {
+        let playing = true;
+        let interval: () => Promise<void> = async () => { throw new Error("Update polling was not initialized"); };
+        const reload = vi.fn();
+        const fetch = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ version: "b".repeat(64) }) }));
+        const context = createContext({
+            document: {
+                currentScript: { dataset: { websiteVersion: "a".repeat(64), websitePage: "public/casino.html" } },
+                visibilityState: "visible", addEventListener: vi.fn(),
+            },
+            window: {
+                siteReloadGuards: [() => false, () => playing],
+                location: { reload }, setInterval: (handler: () => Promise<void>) => { interval = handler; },
+                addEventListener: vi.fn(),
+            },
+            fetch, console,
+        });
+        runInContext(await readFile("public/scripts/site-update.js", "utf8"), context);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(fetch.mock.calls[0][0]).toBe("/api/site-version?page=public%2Fcasino.html");
+        await interval();
+        expect(reload).not.toHaveBeenCalled();
+        playing = false;
+        await interval();
+        expect(reload).not.toHaveBeenCalled();
+        playing = true;
+        await interval();
+        playing = false;
+        await interval();
+        expect(reload).not.toHaveBeenCalled();
+        await interval();
+        expect(reload).toHaveBeenCalledOnce();
     });
 });

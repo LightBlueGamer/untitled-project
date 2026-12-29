@@ -288,4 +288,5 @@
   });
   $('#houseRefresh').addEventListener('click', () => window.refreshHouseLearns());
   wagerInput.addEventListener('input', updateEstimate);
+  (window.siteReloadGuards ??= []).push(() => match?.status === 'active');
 })();

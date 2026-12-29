@@ -1,0 +1,246 @@
+#profileView .profile-header-actions > span {
+    color: var(--muted);
+    font: 700 10px system-ui, sans-serif;
+    letter-spacing: .14em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+#profileView .overview-group {
+    min-height: 182px;
+}
+
+#profileView .profile-team-grid {
+    grid-template-columns: repeat(5, minmax(120px, 1fr));
+}
+
+#profileView .profile-team-slot {
+    min-height: 180px;
+}
+
+#profileView .profile-settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 1100px) {
+
+    #profileView .profile-team-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 820px) {
+
+    #profileView .profile-settings-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 720px) {
+
+    #profileView .overview-group {
+        min-height: 0;
+    }
+
+    #profileView .profile-device-status,
+    #profileView .profile-setting-toggle,
+    #profileView .notification-preference-row {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    #profileView .notification-preference-row .profile-theme-select {
+        width: 100%;
+    }
+}
+
+/* Profile visual system */
+#profileView {
+    --profile-surface: #111925;
+    --profile-surface-raised: #172130;
+    --profile-surface-soft: #0d1520;
+    --profile-border: #314153;
+    --profile-accent-soft: #d7ad6a18;
+    --profile-success: #78d6a5;
+    --profile-info: #78b8e8;
+    --profile-danger: #ef8992;
+}
+
+#profileView .avatar-frame {
+    width: 120px;
+    height: 120px;
+}
+
+#profileView .avatar,
+#profileView .profile-avatar {
+    width: 120px;
+    height: 120px;
+    border-width: 3px;
+    box-shadow: 0 0 0 5px #d7ad6a16, 0 14px 34px #0006;
+}
+
+#profileView .profile-username,
+#profileView .profile-progress,
+#profileView .profile-section-heading p,
+#profileView .overview-group dt,
+#profileView .profile-settings-hint {
+    font-family: system-ui, sans-serif;
+}
+
+#profileView .overview-summary,
+#profileView .profile-section-summary,
+#profileView .profile-team-summary {
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--profile-border);
+    border-radius: 14px;
+    background: var(--profile-border);
+}
+
+#profileView .overview-summary > div,
+#profileView .profile-section-summary > div,
+#profileView .profile-team-summary > div {
+    border: 0;
+    border-radius: 0;
+    background: var(--profile-surface);
+}
+
+#profileView .overview-summary span,
+#profileView .profile-section-summary span,
+#profileView .profile-team-summary span {
+    font-family: system-ui, sans-serif;
+    letter-spacing: .08em;
+}
+
+#profileView .overview-summary strong,
+#profileView .profile-section-summary strong,
+#profileView .profile-team-summary strong {
+    color: var(--text);
+}
+
+#profileView .overview-group,
+#profileView .profile-settings-card,
+#profileView .profile-collection-card,
+#profileView .boost-card,
+#profileView .profile-team-slot,
+#profileView .profile-inventory-summary p,
+#profileView .profile-item-filters,
+#profileView .profile-companion-filters,
+#profileView .base-storage-card {
+    border-color: var(--profile-border);
+    border-radius: 14px;
+    background: var(--profile-surface);
+    box-shadow: inset 0 1px #ffffff08, 0 8px 24px #0002;
+}
+
+#profileView .overview-group {
+    border-left: 3px solid #d7ad6a55;
+}
+
+#profileView .overview-group h4,
+#profileView .boost-card h4,
+#profileView .profile-settings-card h4 {
+    font-family: system-ui, sans-serif;
+    letter-spacing: -.015em;
+}
+
+#profileView .overview-icon,
+#profileView .boost-icon {
+    border: 0;
+    background: var(--profile-accent-soft);
+}
+
+#profileView .overview-group dl div {
+    border-top-color: #ffffff0d;
+}
+
+#profileView .overview-group dd,
+#profileView .boost-expiry {
+    color: var(--gold2);
+}
+
+#profileView .profile-collection-card {
+    border-left-width: 3px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--rarity-color) 8%, var(--profile-surface)), var(--profile-surface-soft));
+}
+
+#profileView .profile-companion-list .profile-collection-card.companion-equipped {
+    outline: 2px solid var(--gold);
+    box-shadow: 0 0 20px #d7ad6a24;
+}
+
+#profileView .profile-companion-list .profile-collection-card.companion-on-team {
+    border-color: var(--profile-info);
+    border-left-width: 3px;
+    background: linear-gradient(135deg, #78b8e81c, var(--profile-surface));
+}
+
+#profileView .companion-new-badge {
+    color: #071b12;
+    background: var(--profile-success);
+}
+
+#profileView .profile-team-slot-filled {
+    border-style: solid;
+}
+
+#profileView .profile-team-slot > strong {
+    color: var(--text);
+}
+
+#profileView .profile-team-slot-number {
+    color: var(--gold);
+}
+
+#profileView .profile-empty-state {
+    border-color: var(--profile-border);
+    background: var(--profile-surface-soft);
+}
+
+#profileView .profile-empty-state::before {
+    content: "◇";
+    display: block;
+    margin-bottom: 8px;
+    color: var(--gold);
+    font-size: 24px;
+}
+
+#profileView .profile-panel [role="status"]:not(:empty) {
+    margin-block: 8px;
+    padding: 8px 10px;
+    border-left: 2px solid var(--profile-info);
+    border-radius: 6px;
+    background: #78b8e80d;
+    color: var(--muted);
+    font-family: system-ui, sans-serif;
+    font-size: 13px;
+}
+
+:root[data-theme="light"] #profileView {
+    --profile-surface: #f8fbfe;
+    --profile-surface-raised: #edf4fa;
+    --profile-surface-soft: #e5eef7;
+    --profile-border: #bcccdc;
+    --profile-accent-soft: #75501912;
+    --profile-success: #2d7a49;
+    --profile-info: #2f729f;
+    --profile-danger: #b23842;
+}
+
+:root[data-theme="light"] #profileView .overview-group dl div {
+    border-top-color: #31415318;
+}
+
+:root[data-theme="light"] #profileView .profile-collection-card {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--rarity-color) 8%, #fff), #edf4fa);
+}
+
+@media (max-width: 720px) {
+
+    #profileView .avatar-frame,
+    #profileView .avatar,
+    #profileView .profile-avatar {
+        width: 92px;
+        height: 92px;
+    }
+}

@@ -272,13 +272,18 @@ export async function createAuction(seller: string, input: { kind: AssetKind; ke
     });
 }
 
+export function minimumBid(auction: Pick<Auction, "starting_price" | "high_bid">): number {
+    const current = Number(auction.high_bid ?? 0);
+    return current ? current + Math.max(1, Math.ceil(current * .05)) : Number(auction.starting_price);
+}
+
 export async function bidAuction(id: string, bidder: string, amount: number) {
     return transaction(async client => {
         const auction = await lockAuction(client, id);
         if (auction.status !== "active") throw new AuctionError("Auction has ended.", 409);
         if (auction.seller_id === bidder) throw new AuctionError("You cannot bid on your own listing.", 409);
         const current = Number(auction.high_bid ?? 0);
-        const minimum = current ? current + Math.max(1, Math.ceil(current * .05)) : Number(auction.starting_price);
+        const minimum = minimumBid(auction);
         if (amount < minimum) throw new AuctionError(`Minimum bid is $${minimum}.`, 409);
         await assertCanDeal(client, bidder);
         const additional = auction.high_bidder === bidder ? amount - current : amount;
@@ -351,14 +356,35 @@ export async function claimAuction(id: string, user: string) {
     });
 }
 
-export async function listAuctions(page = 0) {
-    return (await getPool().query(`SELECT a.id::text, a.seller_id, COALESCE(p.data->>'name',a.seller_id) AS seller_name,
+export type AuctionListing = Pick<Auction, "id" | "seller_id" | "asset" | "title" | "description" | "starting_price" | "high_bid"
+    | "high_bidder" | "ends_at" | "status" | "promotion_ends_at" | "promotion_price"> & { seller_name: string };
+
+export async function listAuctions(page = 0, pageSize = 50): Promise<AuctionListing[]> {
+    return (await getPool().query<AuctionListing>(`SELECT a.id::text, a.seller_id, COALESCE(p.data->>'name',a.seller_id) AS seller_name,
             a.asset, a.title, a.description, a.starting_price::text, a.high_bid::text, a.high_bidder,
             a.ends_at, a.status, a.promotion_ends_at, a.promotion_price::text
             FROM auctions a JOIN players p ON p.id=a.seller_id WHERE a.status='active' AND a.ends_at > clock_timestamp()
             ORDER BY CASE WHEN a.promotion_ends_at > clock_timestamp() THEN 0 ELSE 1 END,
             CASE WHEN a.promotion_ends_at > clock_timestamp() THEN a.promotion_price END DESC NULLS LAST, a.created_at DESC, a.id DESC
-            LIMIT 51 OFFSET $1`, [page * 50])).rows;
+            LIMIT $2 OFFSET $1`, [page * pageSize, pageSize + 1])).rows;
+}
+
+export type PlayerAuction = Pick<Auction, "id" | "seller_id" | "asset" | "title" | "starting_price" | "high_bid" | "high_bidder" | "ends_at">;
+
+export async function playerAuctions(user: string) {
+    const db = getPool();
+    const [auctions, claims] = await Promise.all([
+        db.query<PlayerAuction>(`SELECT a.id::text,a.seller_id,a.asset,a.title,a.starting_price::text,a.high_bid::text,a.high_bidder,a.ends_at
+            FROM auctions a WHERE a.status='active' AND a.ends_at>clock_timestamp()
+            AND (a.seller_id=$1 OR EXISTS (SELECT 1 FROM auction_bids b WHERE b.auction_id=a.id AND b.bidder_id=$1))
+            ORDER BY a.ends_at,a.id`, [user]),
+        db.query<{ count: number }>("SELECT count(*)::int AS count FROM auction_claims WHERE player_id=$1 AND claimed_at IS NULL", [user]),
+    ]);
+    return {
+        listings: auctions.rows.filter(auction => auction.seller_id === user),
+        bids: auctions.rows.filter(auction => auction.seller_id !== user),
+        claims: claims.rows[0].count,
+    };
 }
 
 export async function auctionDetail(id: string) {

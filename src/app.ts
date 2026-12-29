@@ -45,9 +45,10 @@ app.use('/api', rateLimit({ name: 'api-writes', limit: 120, windowSeconds: 60, b
 app.use('/api', rateLimit({ name: 'api-reads', limit: 600, windowSeconds: 60, by: 'user', methods: 'reads' }))
 app.use('/auth', authLimit)
 
-app.get('/api/site-version', async (_request, response) => {
+app.get('/api/site-version', async (request, response) => {
     response.setHeader('Cache-Control', 'no-store')
-    response.json({ version: await website.version() })
+    const { page } = request.query
+    response.json({ version: await website.version(typeof page === 'string' ? page : undefined) })
 })
 app.use(changelogPages(projectRoot, website.sendPage))
 app.use('/api/topgg/vote', votesRouter)

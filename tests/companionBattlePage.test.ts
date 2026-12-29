@@ -5,6 +5,7 @@ import {
     BATTLE_RULES, companionBattleView, companionDuelView, newCompanionBattle, newCompanionDuel,
     playCompanionDuelRound, playCompanionRound,
 } from "../src/game/companions/companionBattle.js";
+import { versionedPicture } from "./pictureUrl.js";
 
 class Element {
     children: Element[] = [];
@@ -69,13 +70,13 @@ describe("companion arena page", () => {
         const images = (element: Element): Element[] => [
             ...(element.tag === "img" ? [element] : []), ...element.children.flatMap(images),
         ];
-        const portrait = images(arena).find(image => image.src === "/api/companions/thumbnail/sootsqueak?size=288");
+        const portrait = images(arena).find(image => versionedPicture("/api/companions/thumbnail/sootsqueak?size=288").test(image.src));
         expect(portrait).toBeDefined();
         portrait!.listeners.error();
-        expect(portrait!.src).toBe("/api/companions/image/sootsqueak");
+        expect(portrait!.src).toMatch(versionedPicture("/api/companions/image/sootsqueak"));
         expect(console.error).toHaveBeenCalledOnce();
         await find(arena, "Switch companion")!.click();
-        expect(images(arena).some(image => image.src === "/api/companions/image/mossprout~gold")).toBe(true);
+        expect(images(arena).some(image => versionedPicture("/api/companions/image/mossprout~gold").test(image.src))).toBe(true);
     });
 
     test("loads music on demand and prefers MP3 while retaining the FLAC fallback", () => {

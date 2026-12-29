@@ -1,6 +1,15 @@
+import { readFileSync } from 'node:fs'
 import js from '@eslint/js'
 import { defineConfig } from 'eslint/config'
 import tseslint from 'typescript-eslint'
+
+const playerPageScripts = [
+  'players', 'leaderboard', 'profile', 'profile-overview', 'profile-settings', 'profile-scavenge',
+  'profile-items', 'profile-companions', 'profile-team', 'profile-init',
+].map(name => `public/scripts/${name}.js`)
+const playerPageGlobals = Object.fromEntries(playerPageScripts.flatMap(file =>
+  [...readFileSync(`${import.meta.dirname}/${file}`, 'utf8').matchAll(/^(?:async )?(?:function|const|let) ([\w$]+)/gm)]
+    .map(match => [match[1], 'writable'])))
 
 export default defineConfig(
   {
@@ -83,6 +92,14 @@ export default defineConfig(
         'error',
         { varsIgnorePattern: '^(authReady|setNavCurrent|showLeaderboard|showOwnProfile)$' },
       ],
+    },
+  },
+  {
+    files: playerPageScripts,
+    languageOptions: { sourceType: 'script', globals: playerPageGlobals },
+    rules: {
+      'no-redeclare': ['error', { builtinGlobals: false }],
+      '@typescript-eslint/no-unused-vars': ['error', { vars: 'local' }],
     },
   },
 )

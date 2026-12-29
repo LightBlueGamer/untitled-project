@@ -1,0 +1,36 @@
+.beta-mode-badge {
+    padding: 8px 12px;
+    border: 1px solid var(--gold);
+    border-radius: 999px;
+    color: var(--gold2);
+    font: bold 12px Arial, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+.beta-controls .beta-summary-grid { margin: 10px 0 16px; }
+.beta-nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 20px; border-bottom: 1px solid var(--line); }
+.beta-nav .nav-link.active { color: var(--gold2); border-bottom-color: var(--gold); }
+.beta-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 12px; }
+.beta-stat { display: grid; gap: 6px; padding: 18px; }
+.beta-stat strong { color: var(--gold2); font-size: clamp(26px, 4vw, 42px); }
+.beta-stat small, .beta-controls p, .beta-wrap > main > p { color: var(--muted); }
+.beta-controls { margin: 20px 0; }
+.beta-profile-form { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)) auto; align-items: end; gap: 12px; }
+.beta-profile-form label { display: grid; gap: 5px; color: var(--muted); }
+.beta-profile-form input {
+    width: 100%;
+    padding: 9px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel2);
+    color: var(--text);
+}
+.beta-view { margin-bottom: 16px; }
+.beta-companion-roster { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.beta-companion h3 { margin: 0 0 7px; color: var(--gold2); }
+.beta-companion p { margin: 0; color: var(--muted); }
+
+@media (max-width: 760px) {
+    .beta-summary-grid, .beta-companion-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .beta-profile-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

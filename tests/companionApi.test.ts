@@ -30,6 +30,7 @@ import { companionSelectionWeights, companions } from "../src/resources/companio
 import { rarityWeights } from "../src/resources/rarities.js";
 import { getCachedAssetHighlights } from "../src/game/players/assetHighlights.js";
 import { setStoredCompanionImage } from "../src/resources/companionImages.js";
+import { versionedPicture } from "./pictureUrl.js";
 
 let server: Server;
 let url: string;
@@ -70,10 +71,10 @@ describe("companion API", () => {
                 { id: "4", key: "mossprout~gold", gender: "F", pregnant: false },
             ] });
             const result = await (await fetch(`${url}/instances/1/tree`)).json();
-            expect(result.members[0].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout?gender=M&size=288");
-            expect(result.members[1].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout?gender=F&appearance=pregnant&size=288");
-            expect(result.members[2].thumbnailUrl).toBe("/api/companions/thumbnail/puddlefin?size=288");
-            expect(result.members[2].imageUrl).toBe("/api/companions/image/puddlefin");
+            expect(result.members[0].thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/mossprout?gender=M&size=288"));
+            expect(result.members[1].thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/mossprout?gender=F&appearance=pregnant&size=288"));
+            expect(result.members[2].thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/puddlefin?size=288"));
+            expect(result.members[2].imageUrl).toMatch(versionedPicture("/api/companions/image/puddlefin"));
             expect(result.members[3].imageUrl).toContain("~gold");
             expect(result.members[3]).not.toHaveProperty("thumbnailUrl");
         } finally {
@@ -132,7 +133,7 @@ describe("companion API", () => {
                 { key: "mossprout", quantity: 1 }, { key: "mossprout~gold", quantity: 1 },
             ], equippedCompanions: [] };
             const groups = (await (await fetch(`${url}/player/owner`)).json()).companions;
-            expect(groups[0].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout");
+            expect(groups[0].thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/mossprout"));
             expect(groups[1].imageUrl).toContain("mossprout~gold");
             expect(groups[1]).not.toHaveProperty("thumbnailUrl");
             const potential = { HP: 1, DMG: 1, DEF: 1, SPD: 1, CRIT: 1 };
@@ -143,10 +144,10 @@ describe("companion API", () => {
                 { id: "4", key: "mossprout~gold", gender: "M", potential, pregnant: false },
             ]);
             const copies = (await (await fetch(`${url}/player/owner/instances`)).json()).companions;
-            expect(copies[0].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout?gender=M&size=288");
-            expect(copies[1].thumbnailUrl).toBe("/api/companions/thumbnail/mossprout?gender=F&appearance=pregnant&size=288");
-            expect(copies[2].thumbnailUrl).toBe("/api/companions/thumbnail/puddlefin?size=288");
-            expect(copies[2].imageUrl).toBe("/api/companions/image/puddlefin");
+            expect(copies[0].thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/mossprout?gender=M&size=288"));
+            expect(copies[1].thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/mossprout?gender=F&appearance=pregnant&size=288"));
+            expect(copies[2].thumbnailUrl).toMatch(versionedPicture("/api/companions/thumbnail/puddlefin?size=288"));
+            expect(copies[2].imageUrl).toMatch(versionedPicture("/api/companions/image/puddlefin"));
             expect(copies[3]).not.toHaveProperty("thumbnailUrl");
 
             const pixels = async (path: string) => {

@@ -9,6 +9,7 @@ vi.mock("../src/web/discordProfile.js", () => ({ getDiscordProfile: profiles.get
 const identity = vi.hoisted(() => ({ names: vi.fn(async () => new Map<string, string>()) }));
 vi.mock("../src/web/anonymousPlayers.js", () => ({ anonymousName: "Anonymous", anonymousNames: identity.names }));
 import creditsRouter from "../src/api/routes/credits.js";
+import { versionedPicture } from "./pictureUrl.js";
 
 let server: Server;
 let url: string;
@@ -97,7 +98,7 @@ describe("credits API", () => {
         });
         expect(new Set(paths).size).toBe(paths.length);
         expect(body.artwork).toEqual(expect.arrayContaining([
-            expect.objectContaining({ name: "Cloverhop", imageUrl: "/api/companions/thumbnail/cloverhop?size=288" }),
+            expect.objectContaining({ name: "Cloverhop", imageUrl: expect.stringMatching(versionedPicture("/api/companions/thumbnail/cloverhop?size=288")) }),
         ]));
         const keys = body.artwork.map(art => new URL(art.imageUrl, url).pathname);
         expect(new Set(keys).size).toBe(keys.length);

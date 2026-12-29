@@ -48,7 +48,9 @@ export function createClientErrorAlerts() {
         alerts.push(now);
         groups.set(location, { alertedAt: now, repeats: 0 });
 
-        const lines = [report.message, `At ${location}:${report.column} on ${report.page}`];
+        const loadFailure = `${report.script} failed to load`;
+        const failedToLoad = report.line === 0 && report.message === loadFailure;
+        const lines = [report.message, failedToLoad ? `On ${report.page}` : `At ${location}:${report.column} on ${report.page}`];
         if (known?.repeats) lines.push(`Reported ${known.repeats} more times since the last alert.`);
         if (alerts.length === MAX_ALERTS_PER_WINDOW) lines.push("Alert limit reached: other new page errors are held back for up to an hour.");
         if (report.stack) lines.push("", report.stack);
@@ -56,7 +58,7 @@ export function createClientErrorAlerts() {
             source: "web",
             kind: "page_error",
             level: "error",
-            title: `${location} crashed on ${report.page.replace(/\/[^/]*\d[^/]*/g, "/:id")}`,
+            title: `${failedToLoad ? loadFailure : `${location} crashed`} on ${report.page.replace(/\/[^/]*\d[^/]*/g, "/:id")}`,
             body: lines.join("\n"),
         };
     };

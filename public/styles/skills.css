@@ -1,3 +1,15 @@
+.skill-details {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 20px 24px;
+    background: #171d29;
+    border-top: 1px solid #334053;
+}
+:root[data-palette="legacy"][data-theme="dark"] .skill-tree-guide { background: #211a2d; }
+
 .embedded-skill-tree .wrap {
     width: 100%;
     padding: 0;

@@ -29,10 +29,13 @@ vi.mock("../src/game/players/accountDeletion.js", () => ({ dealProblem: vi.fn(as
 vi.mock("../src/game/players/betaTesters.js", () => ({
     isBetaTester: vi.fn(async () => true),
 }));
-vi.mock("node:crypto", () => ({ randomInt: vi.fn(() => 0) }));
+vi.mock("node:crypto", async importOriginal => ({
+    ...await importOriginal<typeof import("node:crypto")>(), randomInt: vi.fn(() => 0),
+}));
 
 import casinoRouter from "../src/api/casino.js";
 import { plinkoMultipliers } from "../src/api/casino/plinko.js";
+import { versionedPicture } from "./pictureUrl.js";
 
 let server: Server;
 let baseUrl: string;
@@ -150,11 +153,11 @@ describe("Painiataro runs", () => {
         const response = await fetch(`${baseUrl}/painiataro`, { headers: { "X-Beta-Mode": "1" } });
         expect(response.status).toBe(200);
         const result = await response.json();
-        expect(result.powers[0]).toMatchObject({ imageUrl: "/api/companions/image/sootsqueak",
-            thumbnailUrl: "/api/companions/thumbnail/sootsqueak" });
+        expect(result.powers[0]).toMatchObject({ imageUrl: expect.stringMatching(versionedPicture("/api/companions/image/sootsqueak")),
+            thumbnailUrl: expect.stringMatching(versionedPicture("/api/companions/thumbnail/sootsqueak")) });
         expect(result.powers[0]).not.toHaveProperty("effect");
-        expect(result.powerOffers[0]).toMatchObject({ imageUrl: "/api/companions/image/coinling",
-            thumbnailUrl: "/api/companions/thumbnail/coinling" });
+        expect(result.powerOffers[0]).toMatchObject({ imageUrl: expect.stringMatching(versionedPicture("/api/companions/image/coinling")),
+            thumbnailUrl: expect.stringMatching(versionedPicture("/api/companions/thumbnail/coinling")) });
         expect(result.powerOffers[0]).not.toHaveProperty("effect");
     });
     test("persists checkpoint offers and enforces a single purchase before continuing", async () => {

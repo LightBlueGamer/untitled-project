@@ -1,0 +1,415 @@
+.game-card:hover,
+.game-card[aria-selected="true"] {
+    border-color: var(--gold);
+    background: var(--panel2);
+}
+
+.bills-seat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    padding: 10px;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
+    border-radius: 10px;
+    min-height: 64px;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.bills-seat.active {
+    border-color: #f5c542;
+    background: rgba(245, 197, 66, 0.12);
+}
+
+.bills-seat.winner {
+    border-color: #4ade80;
+    background: rgba(74, 222, 128, 0.15);
+}
+
+.house-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel2);
+}
+
+.house-stat strong.win {
+    color: var(--green);
+}
+
+.house-stat strong.loss {
+    color: var(--red);
+}
+
+.history-chip.win {
+    color: var(--green);
+}
+
+.history-chip.loss {
+    color: var(--red);
+}
+
+.bj-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    min-height: 112px;
+    margin-top: 2px;
+}
+
+.lobby-seats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.lobby-seat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 10px;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.lobby-seat.turn {
+    border-color: #f5c542;
+    background: rgba(245, 197, 66, 0.12);
+}
+
+.lobby-seat.winner {
+    border-color: #4ade80;
+    background: rgba(74, 222, 128, 0.15);
+}
+
+.lobby-seat .bj-cards {
+    min-height: 0;
+    gap: 4px;
+}
+
+.lobby-seat .poker-hole .bj-card {
+    width: 78px;
+    height: 110px;
+    border-radius: 10px;
+    font-size: 0.7em;
+}
+
+.lobby-centre,
+.poker-info,
+.poker-status {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 0;
+    text-align: center;
+}
+
+.poker-table {
+    padding: 14px;
+    border-radius: 14px;
+    background: rgba(20, 90, 55, 0.35);
+}
+
+.house-poker-table .poker-community {
+    flex-wrap: nowrap;
+}
+
+.poker-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 6px;
+    margin: 6px 0;
+}
+
+.poker-chip-stack {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    position: relative;
+}
+
+.poker-chip,
+.poker-chip-edge {
+    --chip: #e5e7eb;
+    --chip-ink: #111827;
+    --chip-mark: #f8fafc;
+    box-sizing: border-box;
+    width: 34px;
+    border: 1px solid rgba(0, 0, 0, 0.45);
+}
+
+/* The face of the top chip, seen at an angle, carrying the chip's value. */
+.poker-chip {
+    display: grid;
+    place-items: center;
+    height: 22px;
+    margin-bottom: -5px;
+    border-radius: 50%;
+    background:
+        radial-gradient(ellipse, var(--chip) 0 52%, transparent 53%),
+        repeating-conic-gradient(var(--chip) 0 30deg, var(--chip-mark) 30deg 45deg);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.12);
+    color: var(--chip-ink);
+    font: 700 9px/1 Arial, sans-serif;
+}
+
+/* One chip in the pile, seen side-on: a thin striped edge so the chips can be counted. */
+.poker-chip-edge {
+    height: 6px;
+    border-radius: 0 0 6px 6px / 0 0 3px 3px;
+    background: repeating-linear-gradient(90deg, var(--chip) 0 5px, var(--chip-mark) 5px 8px);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.poker-chip-edge:not(:first-child) {
+    margin-bottom: -1px;
+}
+
+.chip-1 { --chip: #e5e7eb; --chip-ink: #111827; --chip-mark: #111827; }
+.chip-5 { --chip: #dc2626; --chip-ink: #fff; }
+.chip-25 { --chip: #16a34a; --chip-ink: #fff; }
+.chip-100 { --chip: #1f2937; --chip-ink: #fff; }
+.chip-500 { --chip: #7c3aed; --chip-ink: #fff; }
+.chip-1000 { --chip: #f59e0b; --chip-ink: #111827; }
+
+.poker-chip-count {
+    position: absolute;
+    top: -16px;
+    font: 700 11px/1 Arial, sans-serif;
+    color: var(--gold2);
+}
+
+.poker-chip-total {
+    flex-basis: 100%;
+    text-align: center;
+    font-size: 0.9em;
+}
+
+.house-poker-seats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 560px) {
+    .house-poker-table .poker-community {
+        gap: 5px;
+        min-height: 76px;
+    }
+
+    .house-poker-table .bj-card {
+        width: min(52px, 16vw);
+        height: 74px;
+    }
+
+    .house-poker-table .bj-card .corner {
+        font-size: 13px;
+    }
+
+    .house-poker-table .bj-card .pip {
+        font-size: 28px;
+    }
+}
+
+.bj-card.empty {
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: none;
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+}
+
+.bj-card {
+    position: relative;
+    width: 78px;
+    height: 110px;
+    border-radius: 12px;
+    color: #17121f;
+    background: linear-gradient(160deg, #ffffff, #ece8f2);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5);
+    font-family: Georgia, serif;
+    font-weight: bold;
+}
+
+.bj-card.dealt {
+    animation: bj-deal 0.35s ease-out backwards;
+}
+
+.bj-card.poker-dealt {
+    animation: poker-deal 360ms cubic-bezier(.2, .75, .3, 1) both;
+}
+
+@keyframes poker-deal {
+    from {
+        opacity: 0;
+        transform: translate(45px, -38px) rotate(12deg) scale(.8);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes bj-deal {
+    from {
+        opacity: 0;
+        transform: translate(60px, -80px) rotate(12deg) scale(0.8);
+    }
+}
+
+.poker-showdown .bj-card:not(.winning-card):not(.empty):not(.back) {
+    opacity: 0.5;
+}
+
+.bj-card.winning-card {
+    outline: 3px solid var(--gold2);
+    outline-offset: 2px;
+    box-shadow: 0 0 14px rgba(255, 215, 0, 0.55);
+}
+
+.poker-made-hand {
+    font-weight: 700;
+}
+
+.poker-made-hand.won {
+    color: var(--gold2);
+}
+
+.bj-card.red {
+    color: #c0392b;
+}
+
+.bj-card .corner {
+    position: absolute;
+    font-size: 18px;
+    line-height: 1.05;
+    text-align: center;
+    white-space: pre;
+}
+
+.bj-card .corner.top {
+    top: 8px;
+    left: 10px;
+}
+
+.bj-card .corner.bottom {
+    right: 10px;
+    bottom: 8px;
+    transform: rotate(180deg);
+}
+
+.bj-card .pip {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 42px;
+}
+
+.lobby-seat .poker-hole .bj-card .corner {
+    font-size: 16px;
+    line-height: 1;
+}
+
+.lobby-seat .poker-hole .bj-card .corner.top {
+    top: 6px;
+    left: 5px;
+}
+
+.lobby-seat .poker-hole .bj-card .corner.bottom {
+    right: 5px;
+    bottom: 6px;
+}
+
+.lobby-seat .poker-hole .bj-card .pip {
+    font-size: 36px;
+}
+
+@media (max-width: 420px) {
+    .house-poker-seats {
+        grid-template-columns: 1fr;
+    }
+}
+
+.bj-card.back {
+    border: 6px solid #fff;
+    background: repeating-linear-gradient(45deg, #5b3a8c, #5b3a8c 10px, #7a52b3 10px, #7a52b3 20px);
+}
+
+.blackjack-controls {
+    padding: 10px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.04);
+    text-align: center;
+}
+
+.bj-card {
+    transition: transform 0.15s ease;
+}
+
+.bj-card:hover {
+    transform: translateY(-4px);
+}
+
+.painiataro-checkpoint {
+    width: min(520px, 100%);
+}
+
+.painiataro-checkpoint h3 {
+    margin: 8px 0;
+}
+
+.game-name {
+    font-family: Georgia, "Times New Roman", serif;
+}
+
+.house-stat {
+    background: linear-gradient(145deg, #111925, #0b121c);
+    border-color: #364555;
+}
+
+.game-card:hover,
+.game-card[aria-selected="true"] {
+    border-color: var(--gold);
+    background: linear-gradient(145deg, #253449, #101b2a);
+}
+
+.blackjack-controls,
+.bills-seat,
+.lobby-seat {
+    border-color: #806b8059;
+    background-color: #ffffff08;
+}
+
+[data-theme="light"] .house-stat,
+[data-theme="light"] .game-card,
+[data-theme="light"] .total-bet,
+[data-theme="light"] .history-chip {
+    color: var(--text);
+    border-color: var(--line);
+    background: var(--panel2);
+}
+
+[data-theme="light"] .house-stat {
+    background: #e6eff8;
+}
+
+[data-theme="light"] .blackjack-controls,
+[data-theme="light"] .bills-seat,
+[data-theme="light"] .lobby-seat {
+    border-color: var(--line);
+    background-color: #f5ebef;
+}
+:root[data-palette="legacy"][data-theme="dark"] .house-stat {
+    border-color: #806b8059;
+    background: linear-gradient(145deg, #302438, #1c1626);
+}
+:root[data-palette="legacy"][data-theme="light"] .house-stat { background: var(--panel2); }

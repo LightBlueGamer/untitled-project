@@ -1,0 +1,70 @@
+.wiki-content {
+    padding: clamp(16px, 3vw, 30px);
+}
+
+.wiki-content section + section {
+    margin-top: 24px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+}
+
+.wiki-content h2 {
+    margin: 0 0 8px;
+    color: var(--gold2);
+}
+
+.wiki-content p,
+.wiki-content li {
+    color: var(--muted);
+    line-height: 1.55;
+}
+
+.wiki-content a {
+    color: var(--gold2);
+}
+
+.changelog-content > * {
+    max-width: 85ch;
+    overflow-wrap: anywhere;
+}
+
+.changelog-content h2 {
+    margin: 32px 0 16px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+}
+
+.changelog-content h3 {
+    margin: 24px 0 8px;
+}
+
+.wiki-content h2 {
+    letter-spacing: -.025em;
+}
+
+.wiki-content {
+    padding: clamp(24px, 5vw, 48px);
+}
+
+.wiki-content section {
+    max-width: 85ch;
+}
+
+.wiki-content section + section {
+    margin-top: 32px;
+    padding-top: 28px;
+    border-color: #ffffff16;
+}
+
+.wiki-content p,
+.wiki-content li {
+    font-size: 15px;
+    line-height: 1.8;
+}
+
+.wiki-content code {
+    padding: 2px 6px;
+    border-radius: 5px;
+    color: var(--gold2);
+    background: #d7ad6a18;
+}
