@@ -3,6 +3,13 @@
 Notable changes to Prestigious are recorded here, newest release first.
 For instructions and gameplay details, see the [feature guide](README.md).
 
+## Unreleased
+
+### Discord
+
+- Harvest ready crops and plant seeds from `/base`.
+- Add `/shop` to privately see the Bot Shop's current stock and buy items.
+
 ## [1.3.0] - 2026-12-30
 
 ### Base

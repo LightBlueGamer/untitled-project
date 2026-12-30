@@ -409,7 +409,8 @@ parents and children. Before demolishing the Hatchery, let all eggs hatch.
 
 Plant seeds in up to four fields; each seed matches a companion rarity.
 Higher rarities cost more, grow longer, and yield more feed. Seeds are paid
-from the base vault, and you harvest ready fields for Companion Feed.
+from the base vault, and you harvest ready fields for Companion Feed. Use the
+Base tab on the website, or plant and harvest with `/base` in Discord.
 
 | Seed | Cost | Growth | Feed |
 | --- | --- | --- | --- |
@@ -537,7 +538,9 @@ Vote Crates, backpacks, and boxes with saved rewards cannot be auctioned.
 
 The Bot Shop offers a rotating selection of items with **globally shared stock**.
 Selections normally refresh every 24 hours. Search by name, rarity, or type,
-and check restock alerts for new stock.
+and check restock alerts for new stock. In Discord, `/shop` privately shows the
+current selection and lets you buy 1, 5, or 10 of an item. The Mall is only on the
+website.
 
 Item sell values change with circulation. An item's supply compared with other
 items of the same rarity has the strongest effect: scarce items are worth more,
@@ -875,10 +878,11 @@ your Discord activity-sharing settings.
 | `/trade invite`, `/trade list`, `/trade view` | Start or find a player trade. |
 | `/trade add`, `/trade remove`, `/trade claim` | Manage offers and collect overflow claims. |
 | `/auction browse`, `/auction mine` | Browse auctions, or check your bids, listings, and claims. |
-| `/base` | Privately check your base's timers and storage. |
+| `/base` | Privately check your base's timers and storage, harvest crops, and plant seeds. |
+| `/shop` | Privately browse the Bot Shop's current stock and buy items. |
 | `/rob` | Attempt to rob another player's wallet. |
 | `/vote` | View your voting streak and reward links. |
 | `/server-level profile`, `/server-level leaderboard` | View server-specific progression. |
 
-Managing your base, breeding, egg acceleration, bidding and selling at auction,
-the Bot Shop, and casino games are available through the website.
+Building and moving things in your base, breeding, egg acceleration, bidding and
+selling at auction, The Mall, and casino games are available through the website.

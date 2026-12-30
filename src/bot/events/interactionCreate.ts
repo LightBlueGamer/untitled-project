@@ -1,5 +1,6 @@
 import { InteractionType, type BaseInteraction } from "discord.js";
 import Player from "../../classes/Player.js";
+import { isGameComponent } from "../gameComponents.js";
 
 export default {
     name: "interactionCreate",
@@ -39,5 +40,7 @@ export default {
             return interaction.client.emit("buttonInteraction", interaction);
         if (interaction.isStringSelectMenu() && interaction.customId === "help:topic")
             return interaction.client.emit("helpSelectMenuInteraction", interaction);
+        if (interaction.isStringSelectMenu() && isGameComponent(interaction.customId))
+            return interaction.client.emit("selectMenuInteraction", interaction);
     },
 };
