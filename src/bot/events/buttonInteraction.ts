@@ -16,6 +16,7 @@ import { handleEquipmentReplacement } from "../equipmentInteractions.js";
 import { handleDuelButton, handlePracticeButton } from "../companionDuels.js";
 import { handleTradeButton } from "../commands/trade.js";
 import { handleStartFlowButton } from "../commands/start.js";
+import { handleGameComponent, isGameComponent } from "../gameComponents.js";
 import { reportBotError } from "../errorReporting.js";
 
 export default {
@@ -73,6 +74,11 @@ export default {
                 if (interaction.deferred) await interaction.editReply({ content: "Could not load the leaderboard. Please try again." });
                 else if (!interaction.replied) await interaction.reply({ content: "Could not load the leaderboard. Please try again.", flags: [MessageFlags.Ephemeral] });
             }
+            return;
+        }
+
+        if (isGameComponent(interaction.customId)) {
+            await handleGameComponent(interaction);
             return;
         }
 

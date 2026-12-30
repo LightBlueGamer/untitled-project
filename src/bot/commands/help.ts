@@ -52,12 +52,12 @@ const topics: HelpTopic[] = [
     {
         value: "items",
         label: "Items",
-        optionDescription: "Scavenge, craft, use, and sell items",
+        optionDescription: "Scavenge, craft, use, buy, and sell items",
         title: "Items and scavenging",
         description: "Find materials, craft tools, and manage your inventory.",
         fields: [
-            { name: "Useful commands", value: "`/scavenge` · `/tool equip` · `/craft` · `/use` · `/sell` · `/compendium`" },
-            { name: "Tip", value: "Crafting and selling can help make room in your inventory. The compendium explains items and companions." },
+            { name: "Useful commands", value: "`/scavenge` · `/tool equip` · `/craft` · `/use` · `/sell` · `/shop` · `/compendium`" },
+            { name: "Tip", value: "Crafting and selling can help make room in your inventory. `/shop` sells a rotating stock shared by all players. The compendium explains items and companions." },
         ],
     },
     {
@@ -100,8 +100,8 @@ const topics: HelpTopic[] = [
         title: "Base",
         description: "Store money, items, and companions, breed companions, and grow feed.",
         fields: [
-            { name: "Command", value: "`/base` shows your timers and storage. Only you can see the reply." },
-            { name: "Managing your base", value: "Build, breed, plant, and move things in the Base tab of your profile on the website." },
+            { name: "Command", value: "`/base` shows your timers and storage, and lets you harvest crops and plant seeds. Only you can see the reply." },
+            { name: "Managing your base", value: "Build, breed, and move things in the Base tab of your profile on the website." },
         ],
     },
     {
